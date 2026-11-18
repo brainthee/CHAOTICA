@@ -51,13 +51,45 @@
         <div class="col-12 col-xl-8">
           <h4 class="mb-3">Name</h4>
           {{ form.name|as_crispy_field }}
-        </div>
-      </div>
 
-      <div class="row g-5">
-        <div class="col-12 col-xl-8">
-          <h4 class="mb-3">Description</h4>
+          <h4 class="mb-3 mt-4">Description &amp; scope</h4>
+          <p class="text-body-tertiary fs-9 mb-2">What this skill covers, including the techniques / tools it absorbs.</p>
           {{ form.description|as_crispy_field }}
+
+          <h4 class="mb-3 mt-5">Rating descriptors</h4>
+          <p class="text-body-tertiary fs-9 mb-3">What each rating level looks like <em>for this skill</em>. Left blank, the global rating labels are shown instead.</p>
+          <div class="mb-3">
+            <label class="form-label fw-semibold mb-1"><span class="badge badge-phoenix badge-phoenix-warning me-1">1</span> Require Support</label>
+            {{ form.rating_desc_support|as_crispy_field }}
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold mb-1"><span class="badge badge-phoenix badge-phoenix-success me-1">2</span> Independent</label>
+            {{ form.rating_desc_independent|as_crispy_field }}
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold mb-1"><span class="badge badge-phoenix badge-phoenix-primary me-1">3</span> Specialist</label>
+            {{ form.rating_desc_specialist|as_crispy_field }}
+          </div>
+        </div>
+
+        <div class="col-12 col-xl-4">
+          <div class="card">
+            <div class="card-body">
+              <h5 class="mb-0 text-1000 me-2">Category</h5>
+              <p class="text-body-tertiary fs-9 mb-2">Which group this skill belongs to.</p>
+              {{ form.category|as_crispy_field }}
+
+              <hr class="my-3">
+              <h5 class="mb-0 text-1000 me-2">Prerequisites</h5>
+              <p class="text-body-tertiary fs-9 mb-2">Skills best learned before this one.</p>
+              {{ form.prerequisites|as_crispy_field }}
+
+              <hr class="my-3">
+              <h5 class="mb-0 text-1000 me-2">Related skills</h5>
+              <p class="text-body-tertiary fs-9 mb-2">Skills commonly used alongside this one.</p>
+              {{ form.related_skills|as_crispy_field }}
+            </div>
+          </div>
         </div>
       </div>
     </form>

@@ -88,6 +88,16 @@
               <td class="text-body-tertiary fw-semibold">Validity</td>
               <td>{{ qualification.validity_period_display }}</td>
             </tr>
+            <tr>
+              <td class="text-body-tertiary fw-semibold">Verification</td>
+              <td>
+                {% if qualification.verification_required %}
+                  <span class="badge badge-phoenix badge-phoenix-warning">Manager verification required</span>
+                {% else %}
+                  <span class="text-body-tertiary">Not required</span>
+                {% endif %}
+              </td>
+            </tr>
             {% if qualification.tags.all %}
             <tr>
               <td class="text-body-tertiary fw-semibold">Tags</td>
@@ -163,11 +173,35 @@
         <h5 class="mb-0"><i class="fa-solid fa-screwdriver-wrench me-2 text-body-tertiary"></i>Skills Demonstrated</h5>
       </div>
       <div class="card-body">
-        {% for skill in qualification.demonstrated_skills.all %}
-          {% include 'partials/skill/skill_badge.html' with skill=skill %}
-        {% empty %}
+        {% if qualification.skill_links.all %}
+          <p class="text-body-tertiary fs-9 mb-3">Awarding this qualification suggests the following skill ratings for the holder.</p>
+          <table class="table table-sm fs-9 mb-0 align-middle">
+            <thead>
+              <tr class="text-body-secondary">
+                <th>Skill</th>
+                <th class="text-end">Suggested rating</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for link in qualification.skill_links.all %}
+                <tr>
+                  <td><a href="{{ link.skill.get_absolute_url }}">{{ link.skill.category }} — {{ link.skill.name }}</a></td>
+                  <td class="text-end">
+                    {% if link.suggested_rating == 3 %}
+                      <span class="badge badge-phoenix badge-phoenix-primary">Specialist</span>
+                    {% elif link.suggested_rating == 2 %}
+                      <span class="badge badge-phoenix badge-phoenix-success">Independent</span>
+                    {% else %}
+                      <span class="badge badge-phoenix badge-phoenix-warning">Require Support</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
           <span class="text-body-tertiary">No skills have been mapped to this qualification yet.</span>
-        {% endfor %}
+        {% endif %}
       </div>
     </div>
   </div>

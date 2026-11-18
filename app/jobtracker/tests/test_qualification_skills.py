@@ -68,5 +68,6 @@ class QualificationSkillRenderTests(TestCase):
         url = reverse("skill_detail", kwargs={"slug": self.skill.slug})
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Evidenced By")
-        self.assertContains(resp, str(self.qual))
+        self.assertContains(resp, "Evidenced by")
+        # The skill-detail "Evidenced by" cell shows the qualification's code.
+        self.assertContains(resp, self.qual.short_name)

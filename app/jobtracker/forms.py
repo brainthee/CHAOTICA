@@ -10,6 +10,7 @@ from .models import (
     SupportBudgetDraw,
     Qualification,
     QualificationRecord,
+    QualificationSkill,
     AwardingBody,
     Feedback,
     Team,
@@ -27,6 +28,7 @@ from .models import (
     SupportProfile,
     Skill,
     Service,
+    ServiceSkillRequirementGroup,
     WorkflowTask,
     SkillCategory,
     BillingCode,
@@ -3780,19 +3782,9 @@ class OrganisationalUnitForm(forms.ModelForm):
 
 
 class QualificationForm(forms.ModelForm):
-    demonstrated_skills = forms.ModelMultipleChoiceField(
-        required=False,
-        queryset=Skill.objects.all().prefetch_related("category"),
-        widget=s2forms.ModelSelect2MultipleWidget(
-            attrs={
-                "class": "select2-widget",
-                "data-minimum-input-length": 2,
-                "data-ajax--url": "/autocomplete/skills",
-                "data-ajax--cache": "true",
-                "data-ajax--type": "GET",
-            },
-        ),
-    )
+    # ``demonstrated_skills`` is edited through the QualificationSkill inline
+    # formset (skill + suggested rating), not a flat multiselect — see
+    # QualificationSkillFormSet below and the qualification_form template.
 
     def __init__(self, *args, **kwargs):
         super(QualificationForm, self).__init__(*args, **kwargs)
@@ -3804,21 +3796,60 @@ class QualificationForm(forms.ModelForm):
         self.fields["validity_period"].label = False
         self.fields["tags"].label = False
         self.fields["description"].label = False
-        self.fields["demonstrated_skills"].label = False
+        self.fields["awarding_body"].label = False
+        self.fields["awarding_body"].widget.attrs["class"] = "form-select"
 
     class Meta:
         model = Qualification
         fields = [
+            "awarding_body",
             "name",
             "short_name",
             "tags",
-            "demonstrated_skills",
             "description",
             "validity_period",
             "verification_required",
             "url",
             "guidance_url",
         ]
+
+
+class QualificationSkillForm(forms.ModelForm):
+    """One skill this qualification evidences, with the rating it suggests —
+    the row form for the inline formset on the qualification editor."""
+
+    skill = forms.ModelChoiceField(
+        queryset=Skill.objects.all().select_related("category"),
+        widget=s2forms.ModelSelect2Widget(
+            attrs={
+                "class": "select2-widget",
+                "data-minimum-input-length": 0,
+                "data-ajax--url": "/autocomplete/skills",
+                "data-ajax--cache": "true",
+                "data-ajax--type": "GET",
+            },
+            search_fields=["name__icontains", "category__name__icontains"],
+        ),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["skill"].label = False
+        self.fields["suggested_rating"].label = False
+        self.fields["suggested_rating"].widget.attrs["class"] = "form-select form-select-sm"
+
+    class Meta:
+        model = QualificationSkill
+        fields = ["skill", "suggested_rating"]
+
+
+QualificationSkillFormSet = forms.inlineformset_factory(
+    Qualification,
+    QualificationSkill,
+    form=QualificationSkillForm,
+    extra=1,
+    can_delete=True,
+)
 
 
 class QualificationSelect2Widget(s2forms.ModelSelect2Widget):
@@ -4408,6 +4439,8 @@ class ServiceForm(forms.ModelForm):
         self.fields["skillsDesired"].label = False
         self.fields["qualificationsRequired"].label = False
         self.fields["qualificationsDesired"].label = False
+        self.fields["scoping_template"].label = False
+        self.fields["scoping_template"].widget.attrs["class"] = "form-select"
 
     def save(self, commit=True):
         instance = super().save(commit=commit)
@@ -4437,11 +4470,54 @@ class ServiceForm(forms.ModelForm):
             "description",
             "link",
             "is_core",
+            "scoping_template",
             "skillsRequired",
             "skillsDesired",
             "qualificationsRequired",
             "qualificationsDesired",
         ]
+
+
+class ServiceSkillRequirementGroupForm(forms.ModelForm):
+    """One 'any one of' skill group for a service — a label plus the set of
+    skills, holding any one of which (at the evaluated tier) satisfies it."""
+
+    skills = forms.ModelMultipleChoiceField(
+        required=False,
+        queryset=Skill.objects.all().select_related("category"),
+        widget=s2forms.ModelSelect2MultipleWidget(
+            attrs={
+                "class": "select2-widget",
+                "data-minimum-input-length": 0,
+                "data-ajax--url": "/autocomplete/skills",
+                "data-ajax--cache": "true",
+                "data-ajax--type": "GET",
+            },
+            search_fields=["name__icontains", "category__name__icontains"],
+        ),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["name"].label = False
+        self.fields["skills"].label = False
+        self.fields["name"].widget.attrs.setdefault("class", "form-control")
+        self.fields["name"].widget.attrs.setdefault(
+            "placeholder", "e.g. Mobile platform, Code-review language"
+        )
+
+    class Meta:
+        model = ServiceSkillRequirementGroup
+        fields = ["name", "skills"]
+
+
+ServiceSkillRequirementGroupFormSet = forms.inlineformset_factory(
+    Service,
+    ServiceSkillRequirementGroup,
+    form=ServiceSkillRequirementGroupForm,
+    extra=1,
+    can_delete=True,
+)
 
 
 class WFTaskForm(forms.ModelForm):
@@ -4501,6 +4577,14 @@ class SkillForm(forms.ModelForm):
         self.helper = FormHelper(self)
         self.fields["name"].label = False
         self.fields["description"].label = False
+        self.fields["category"].widget.attrs["class"] = "form-select"
+        for f in (
+            "rating_desc_support",
+            "rating_desc_independent",
+            "rating_desc_specialist",
+        ):
+            self.fields[f].label = False
+            self.fields[f].widget.attrs.setdefault("rows", 3)
 
         # Exclude the current skill from prerequisites and related skills to avoid self-reference
         if self.instance and self.instance.pk:
@@ -4513,7 +4597,16 @@ class SkillForm(forms.ModelForm):
 
     class Meta:
         model = Skill
-        fields = ["name", "description", "prerequisites", "related_skills"]
+        fields = [
+            "category",
+            "name",
+            "description",
+            "rating_desc_support",
+            "rating_desc_independent",
+            "rating_desc_specialist",
+            "prerequisites",
+            "related_skills",
+        ]
 
 
 class SkillCatForm(forms.ModelForm):

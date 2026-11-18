@@ -11,7 +11,7 @@ from chaotica_utils.decorators import permission_required_or_403
 from chaotica_utils.views import ChaoticaBaseView, ProtectedDeleteMixin
 from ..models import Service
 from ..enums import PhaseStatuses
-from ..forms import ServiceForm
+from ..forms import ServiceForm, ServiceSkillRequirementGroupFormSet
 from ..mixins import PrefetchRelatedMixin
 from ..selectors.catalogue import service_list_with_risk
 from ..utils import phases_visible_to
@@ -107,7 +107,41 @@ class ServiceDetailView(
         return context
 
 
-class ServiceCreateView(ServiceBaseView, PermissionRequiredMixin, CreateView):
+class ServiceGroupFormsetMixin:
+    """Manages the 'one-of' skill requirement group inline formset alongside the
+    main ServiceForm, for both create and update."""
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        if "group_formset" not in context:
+            context["group_formset"] = ServiceSkillRequirementGroupFormSet(
+                self.request.POST or None,
+                instance=getattr(self, "object", None),
+                prefix="groups",
+            )
+        return context
+
+    def form_valid(self, form):
+        from django.db import transaction
+        from django.http import HttpResponseRedirect
+
+        formset = self.get_context_data()["group_formset"]
+        # Validate the rows before creating/updating the service, so an invalid
+        # group can't leave an orphaned or half-saved record.
+        if not formset.is_valid():
+            return self.render_to_response(
+                self.get_context_data(group_formset=formset)
+            )
+        with transaction.atomic():
+            self.object = form.save()
+            formset.instance = self.object
+            formset.save()
+        return HttpResponseRedirect(self.get_success_url())
+
+
+class ServiceCreateView(
+    ServiceGroupFormsetMixin, ServiceBaseView, PermissionRequiredMixin, CreateView
+):
     form_class = ServiceForm
     fields = None
 
@@ -117,7 +151,9 @@ class ServiceCreateView(ServiceBaseView, PermissionRequiredMixin, CreateView):
     return_403 = True
 
 
-class ServiceUpdateView(ServiceBaseView, PermissionRequiredMixin, UpdateView):
+class ServiceUpdateView(
+    ServiceGroupFormsetMixin, ServiceBaseView, PermissionRequiredMixin, UpdateView
+):
     form_class = ServiceForm
     fields = None
 

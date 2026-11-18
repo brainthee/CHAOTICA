@@ -6,11 +6,12 @@ from django.views.generic.edit import CreateView, UpdateView, DeleteView
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.db.models import Count, Q, Prefetch
+from django.db.models.functions import Lower
 from datetime import timedelta
 from chaotica_utils.views import ChaoticaBaseView, ProtectedDeleteMixin
 from ..models import Qualification, AwardingBody, QualificationRecord, QualificationTag
 from ..enums import QualificationStatus
-from ..forms import QualificationForm, AwardingBodyForm
+from ..forms import QualificationForm, AwardingBodyForm, QualificationSkillFormSet
 import logging
 
 
@@ -53,6 +54,25 @@ class QualificationAwardingDeleteView(
     permission_required = "jobtracker.delete_awardingbody"
     return_403 = True
     accept_global_perms = True
+
+
+class QualificationAwardingBodyDetailView(
+    QualificationAwardingBodyBaseView, PermissionRequiredMixin, DetailView
+):
+    permission_required = "jobtracker.view_awardingbody"
+    accept_global_perms = True
+    return_403 = True
+    template_name = "jobtracker/awardingbody_detail.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["qualifications"] = self.object.qualifications.all().annotate(
+            awarded=Count(
+                "users",
+                filter=Q(users__status=QualificationStatus.AWARDED),
+            ),
+        ).order_by(Lower("name"))
+        return context
 
 
 class QualificationBaseView(PermissionRequiredMixin, ChaoticaBaseView):
@@ -161,8 +181,41 @@ class QualificationDetailView(
         return context
 
 
+class QualificationSkillFormsetMixin:
+    """Manages the QualificationSkill (skill → suggested rating) inline formset
+    alongside the main QualificationForm, for both create and update."""
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        if "skill_formset" not in context:
+            context["skill_formset"] = QualificationSkillFormSet(
+                self.request.POST or None,
+                instance=getattr(self, "object", None),
+                prefix="skills",
+            )
+        return context
+
+    def form_valid(self, form):
+        from django.db import transaction
+        from django.http import HttpResponseRedirect
+
+        formset = self.get_context_data()["skill_formset"]
+        if not formset.is_valid():
+            return self.render_to_response(
+                self.get_context_data(skill_formset=formset)
+            )
+        with transaction.atomic():
+            self.object = form.save()
+            formset.instance = self.object
+            formset.save()
+        return HttpResponseRedirect(self.get_success_url())
+
+
 class QualificationCreateView(
-    QualificationBaseView, PermissionRequiredMixin, CreateView
+    QualificationSkillFormsetMixin,
+    QualificationBaseView,
+    PermissionRequiredMixin,
+    CreateView,
 ):
     form_class = QualificationForm
     fields = None
@@ -176,15 +229,27 @@ class QualificationCreateView(
         context["awardingbody"] = AwardingBody.objects.get(slug=self.kwargs["bodySlug"])
         return context
 
-    def form_valid(self, form):
-        form.instance.awarding_body = AwardingBody.objects.get(
+    def get_initial(self):
+        initial = super().get_initial()
+        initial["awarding_body"] = AwardingBody.objects.filter(
             slug=self.kwargs["bodySlug"]
-        )
-        return super(QualificationCreateView, self).form_valid(form)
+        ).first()
+        return initial
+
+    def form_valid(self, form):
+        # Safety net if the body select came back empty.
+        if not form.cleaned_data.get("awarding_body"):
+            form.instance.awarding_body = AwardingBody.objects.get(
+                slug=self.kwargs["bodySlug"]
+            )
+        return super().form_valid(form)
 
 
 class QualificationUpdateView(
-    QualificationBaseView, PermissionRequiredMixin, UpdateView
+    QualificationSkillFormsetMixin,
+    QualificationBaseView,
+    PermissionRequiredMixin,
+    UpdateView,
 ):
     form_class = QualificationForm
     fields = None

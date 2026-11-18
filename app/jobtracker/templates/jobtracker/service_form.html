@@ -57,6 +57,64 @@
               {{ form.description|as_crispy_field }}
             </div>
           </div>
+
+          <div class="row mb-6">
+            <div class="col-12">
+              <h4 class="mb-1">"One-of" skill requirements</h4>
+              <p class="text-body-tertiary fs-9 mb-3">
+                Optional OR-sets layered on top of the required skills: holding <strong>any one</strong>
+                of a group's skills (at the evaluated rating) satisfies it — e.g. a mobile platform
+                (iOS <em>or</em> Android) or a code-review language.
+              </p>
+              {{ group_formset.management_form }}
+              <div id="group-formset-rows">
+                {% for gform in group_formset %}
+                  <div class="card mb-3 group-form-row">
+                    <div class="card-body">
+                      {{ gform.id }}
+                      {% for hidden in gform.hidden_fields %}{{ hidden }}{% endfor %}
+                      <div class="row g-3 align-items-start">
+                        <div class="col-12 col-md-4">
+                          <label class="form-label fs-9 fw-semibold mb-1">Group label</label>
+                          {{ gform.name }}
+                        </div>
+                        <div class="col-12 col-md-7">
+                          <label class="form-label fs-9 fw-semibold mb-1">Any one of these skills</label>
+                          {{ gform.skills }}
+                        </div>
+                        <div class="col-12 col-md-1 text-md-end">
+                          {% if gform.instance.pk %}
+                            <label class="form-label fs-10 text-danger d-block mb-1">Remove</label>
+                            <div class="form-check d-inline-block">{{ gform.DELETE }}</div>
+                          {% endif %}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+              <template id="group-empty-form">
+                <div class="card mb-3 group-form-row">
+                  <div class="card-body">
+                    <div class="row g-3 align-items-start">
+                      <div class="col-12 col-md-4">
+                        <label class="form-label fs-9 fw-semibold mb-1">Group label</label>
+                        {{ group_formset.empty_form.name }}
+                      </div>
+                      <div class="col-12 col-md-7">
+                        <label class="form-label fs-9 fw-semibold mb-1">Any one of these skills</label>
+                        {{ group_formset.empty_form.skills }}
+                      </div>
+                      <div class="col-12 col-md-1"></div>
+                    </div>
+                  </div>
+                </div>
+              </template>
+              <button type="button" class="btn btn-sm btn-phoenix-secondary" id="add-group-row">
+                <span class="fas fa-plus me-1"></span> Add a group
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="col-12 col-xl-4">
@@ -89,6 +147,16 @@
                           <h5 class="mb-0 text-1000 me-2">Core Service</h5>
                         </div>
                         {{ form.is_core|as_crispy_field }}
+                      </div>
+                    </div>
+
+                    <div class="col-12 col-sm-6 col-xl-12">
+                      <div class="mb-4">
+                        <div class="d-flex flex-wrap mb-2">
+                          <h5 class="mb-0 text-1000 me-2">Scoping template</h5>
+                        </div>
+                        <p class="text-body-tertiary fs-9 mb-2">Questionnaire shown when this service is added to a phase.</p>
+                        {{ form.scoping_template|as_crispy_field }}
                       </div>
                     </div>
                   </div>
@@ -140,4 +208,28 @@
       </div>
     </form>
   </div>
+
+  <script>
+    (function () {
+      var addBtn = document.getElementById('add-group-row');
+      if (!addBtn) { return; }
+      var rows = document.getElementById('group-formset-rows');
+      var tmpl = document.getElementById('group-empty-form');
+      var totalInput = document.getElementById('id_groups-TOTAL_FORMS');
+
+      addBtn.addEventListener('click', function () {
+        var idx = parseInt(totalInput.value, 10);
+        var html = tmpl.innerHTML.replace(/__prefix__/g, idx);
+        var wrap = document.createElement('div');
+        wrap.innerHTML = html.trim();
+        var node = wrap.firstChild;
+        rows.appendChild(node);
+        totalInput.value = idx + 1;
+        // (Re)initialise any django_select2 widgets in the new row.
+        if (window.jQuery && jQuery.fn.djangoSelect2) {
+          jQuery(node).find('.django-select2').djangoSelect2();
+        }
+      });
+    })();
+  </script>
 {% endblock %}

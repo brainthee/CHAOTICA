@@ -40,10 +40,43 @@ class SkillSerializer(serializers.ModelSerializer):
             "description",
             "category",
             "slug",
+            "rating_desc_support",
+            "rating_desc_independent",
+            "rating_desc_specialist",
             "prerequisites",
             "related_skills",
             "web_url",
         ]
+
+
+class QualSkillLinkSerializer(serializers.Serializer):
+    """A QualificationSkill row seen from the skill side: which qualification
+    evidences this skill, and at what suggested rating."""
+
+    qualification = RefField()
+    suggested_rating = serializers.IntegerField()
+    suggested_rating_display = serializers.CharField(
+        source="get_suggested_rating_display"
+    )
+
+
+class SkillQualLinkSerializer(serializers.Serializer):
+    """A QualificationSkill row seen from the qualification side: which skill is
+    evidenced, and at what suggested rating."""
+
+    skill = RefField()
+    suggested_rating = serializers.IntegerField()
+    suggested_rating_display = serializers.CharField(
+        source="get_suggested_rating_display"
+    )
+
+
+class ServiceSkillGroupSerializer(serializers.Serializer):
+    """A service's 'one-of' skill requirement group."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    skills = RefListField()
 
 
 class QualificationSerializer(serializers.ModelSerializer):
@@ -74,8 +107,10 @@ class QualificationSerializer(serializers.ModelSerializer):
 class ServiceSerializer(serializers.ModelSerializer):
     skillsRequired = RefListField()
     skillsDesired = RefListField()
+    skill_requirement_groups = ServiceSkillGroupSerializer(many=True, read_only=True)
     qualificationsRequired = RefListField()
     qualificationsDesired = RefListField()
+    scoping_template = RefField()
     web_url = WebUrlField()
 
     class Meta:
@@ -87,8 +122,10 @@ class ServiceSerializer(serializers.ModelSerializer):
             "description",
             "link",
             "is_core",
+            "scoping_template",
             "skillsRequired",
             "skillsDesired",
+            "skill_requirement_groups",
             "qualificationsRequired",
             "qualificationsDesired",
             "web_url",
@@ -97,6 +134,9 @@ class ServiceSerializer(serializers.ModelSerializer):
 
 class SkillDetailSerializer(SkillSerializer):
     qualifications = RefListField()
+    evidenced_by = QualSkillLinkSerializer(
+        source="qualification_links", many=True, read_only=True
+    )
     services_required = RefListField(source="services_skill_required")
     services_desired = RefListField(source="services_skill_desired")
     rating_counts = serializers.SerializerMethodField()
@@ -104,6 +144,7 @@ class SkillDetailSerializer(SkillSerializer):
     class Meta(SkillSerializer.Meta):
         fields = SkillSerializer.Meta.fields + [
             "qualifications",
+            "evidenced_by",
             "services_required",
             "services_desired",
             "rating_counts",
@@ -133,13 +174,16 @@ class ServiceListSerializer(ServiceSerializer):
 
 
 class AwardingBodySerializer(serializers.ModelSerializer):
+    web_url = WebUrlField()
+
     class Meta:
         model = AwardingBody
-        fields = ["id", "name", "slug", "url"]
+        fields = ["id", "name", "slug", "url", "description", "web_url"]
 
 
 class QualificationDetailSerializer(QualificationSerializer):
     demonstrated_skills = RefListField()
+    skill_links = SkillQualLinkSerializer(many=True, read_only=True)
     services_required = RefListField(source="services_qual_required")
     services_desired = RefListField(source="services_qual_desired")
     record_counts = serializers.SerializerMethodField()
@@ -147,6 +191,7 @@ class QualificationDetailSerializer(QualificationSerializer):
     class Meta(QualificationSerializer.Meta):
         fields = QualificationSerializer.Meta.fields + [
             "demonstrated_skills",
+            "skill_links",
             "services_required",
             "services_desired",
             "record_counts",

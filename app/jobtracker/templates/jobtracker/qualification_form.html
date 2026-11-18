@@ -38,6 +38,13 @@
     <div class="row">
       <div class="col-12 col-xl-8 g-2 ">
         <div class="row mb-6">
+          <div class="col-12">
+            <h4 class="mb-3">Awarding body</h4>
+            {{ form.awarding_body|as_crispy_field }}
+          </div>
+        </div>
+
+        <div class="row mb-6">
           <div class="col-12 col-xl-6">
             <h4 class="mb-3">Name</h4>
             {{ form.name|as_crispy_field }}
@@ -65,6 +72,64 @@
           <div class="col-12">
             <h4 class="mb-3">Description</h4>
             {{ form.description|as_crispy_field }}
+          </div>
+        </div>
+
+        <div class="row mb-6">
+          <div class="col-12">
+            <h4 class="mb-1">Skills demonstrated</h4>
+            <p class="text-body-tertiary fs-9 mb-3">
+              The skills this qualification evidences, each with the rating it suggests. When a
+              holder is awarded this qualification, CHAOTICA proposes raising these skills to the
+              suggested rating (never lowering a higher self-rating).
+            </p>
+            {{ skill_formset.management_form }}
+            <div id="qskill-formset-rows">
+              {% for sform in skill_formset %}
+                <div class="card mb-2 qskill-form-row">
+                  <div class="card-body py-2">
+                    {{ sform.id }}
+                    {% for hidden in sform.hidden_fields %}{{ hidden }}{% endfor %}
+                    <div class="row g-3 align-items-start">
+                      <div class="col-12 col-md-7">
+                        <label class="form-label fs-9 fw-semibold mb-1">Skill</label>
+                        {{ sform.skill }}
+                      </div>
+                      <div class="col-8 col-md-4">
+                        <label class="form-label fs-9 fw-semibold mb-1">Suggested rating</label>
+                        {{ sform.suggested_rating }}
+                      </div>
+                      <div class="col-4 col-md-1 text-md-end">
+                        {% if sform.instance.pk %}
+                          <label class="form-label fs-10 text-danger d-block mb-1">Remove</label>
+                          <div class="form-check d-inline-block">{{ sform.DELETE }}</div>
+                        {% endif %}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+            <template id="qskill-empty-form">
+              <div class="card mb-2 qskill-form-row">
+                <div class="card-body py-2">
+                  <div class="row g-3 align-items-start">
+                    <div class="col-12 col-md-7">
+                      <label class="form-label fs-9 fw-semibold mb-1">Skill</label>
+                      {{ skill_formset.empty_form.skill }}
+                    </div>
+                    <div class="col-8 col-md-4">
+                      <label class="form-label fs-9 fw-semibold mb-1">Suggested rating</label>
+                      {{ skill_formset.empty_form.suggested_rating }}
+                    </div>
+                    <div class="col-4 col-md-1"></div>
+                  </div>
+                </div>
+              </div>
+            </template>
+            <button type="button" class="btn btn-sm btn-phoenix-secondary" id="add-qskill-row">
+              <span class="fas fa-plus me-1"></span> Add a skill
+            </button>
           </div>
         </div>
       </div>
@@ -95,15 +160,6 @@
                   </div>
 
                   <div class="col-12 col-sm-6 col-xl-12">
-                    <div class="mb-4">
-                      <div class="d-flex flex-wrap mb-2">
-                        <h5 class="mb-0 text-1000 me-2">Skills Demonstrated</h5>
-                      </div>
-                      {{ form.demonstrated_skills|as_crispy_field }}
-                    </div>
-                  </div>
-
-                  <div class="col-12 col-sm-6 col-xl-12">
                     <div class="mb-0">
                       {{ form.verification_required|as_crispy_field }}
                     </div>
@@ -119,4 +175,27 @@
 
   </form>
 </div>
+
+<script>
+  (function () {
+    var addBtn = document.getElementById('add-qskill-row');
+    if (!addBtn) { return; }
+    var rows = document.getElementById('qskill-formset-rows');
+    var tmpl = document.getElementById('qskill-empty-form');
+    var totalInput = document.getElementById('id_skills-TOTAL_FORMS');
+
+    addBtn.addEventListener('click', function () {
+      var idx = parseInt(totalInput.value, 10);
+      var html = tmpl.innerHTML.replace(/__prefix__/g, idx);
+      var wrap = document.createElement('div');
+      wrap.innerHTML = html.trim();
+      var node = wrap.firstChild;
+      rows.appendChild(node);
+      totalInput.value = idx + 1;
+      if (window.jQuery && jQuery.fn.djangoSelect2) {
+        jQuery(node).find('.django-select2').djangoSelect2();
+      }
+    });
+  })();
+</script>
 {% endblock content %}

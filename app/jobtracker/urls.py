@@ -1049,6 +1049,21 @@ urlpatterns = [
         name="qualification_awardingbody_create",
     ),
     path(
+        "ops/qualifications/awardingbody/<slug:slug>/",
+        views.QualificationAwardingBodyDetailView.as_view(),
+        name="awardingbody_detail",
+    ),
+    path(
+        "ops/qualifications/awardingbody/<slug:slug>/update/",
+        views.QualificationAwardingUpdateView.as_view(),
+        name="awardingbody_update",
+    ),
+    path(
+        "ops/qualifications/awardingbody/<slug:slug>/delete/",
+        views.QualificationAwardingDeleteView.as_view(),
+        name="awardingbody_delete",
+    ),
+    path(
         "ops/qualification/<str:bodySlug>/create",
         views.QualificationCreateView.as_view(),
         name="qualification_create",

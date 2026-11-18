@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% load menu %}{% load static %}
+
+{% block pageTitle %}{{ awardingbody }}{% endblock pageTitle %}
+{% block head_title %}{{ awardingbody }}{% endblock head_title %}
+
+{% block breadcrumbItem %}
+<li class="breadcrumb-item"><a class="opacity-50 text-body-emphasis" href="{% url 'qualification_list' %}">Qualifications</a></li>
+<li class="breadcrumb-item text-body-emphasis active" aria-current="page">{{ awardingbody.name }}</li>
+{% endblock breadcrumbItem %}
+
+{% block content_classes %}pt-15 px-0 {% endblock content_classes %}
+{% block breadcrumb_classes %}px-5{% endblock breadcrumb_classes %}
+
+{% block content %}
+
+{# Header #}
+<div class="row px-5">
+  <div class="col-12">
+    <div class="row align-items-center justify-content-between g-3 mt-0 mb-0">
+      <div class="col-6 col-md-auto d-flex align-items-center gap-3">
+        {% if awardingbody.logo %}
+          <img src="{{ awardingbody.logo.url }}" alt="{{ awardingbody.name }}" class="rounded" style="max-height: 48px; max-width: 120px;">
+        {% endif %}
+        <div>
+          <h2 class="mb-0">{{ awardingbody.name }}</h2>
+          <p class="text-body-tertiary fs-9 mb-0">Awarding body · {{ qualifications|length }} qualification{{ qualifications|length|pluralize }}</p>
+        </div>
+      </div>
+
+      <div class="col-md-auto">
+        <div class="d-flex gap-2">
+          {% if awardingbody.url %}
+          <a href="{{ awardingbody.url }}" target="_blank" class="btn btn-phoenix-secondary">
+            <i class="fa-solid fa-up-right-from-square me-1"></i> Website
+          </a>
+          {% endif %}
+          {% if perms.jobtracker.change_awardingbody %}
+          <a href="{% url 'awardingbody_update' awardingbody.slug %}" class="btn btn-outline-secondary">Edit</a>
+          {% endif %}
+          {% if perms.jobtracker.delete_awardingbody %}
+          <a href="{% url 'awardingbody_delete' awardingbody.slug %}" class="btn btn-outline-danger">Delete</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# Info + qualifications #}
+<div class="row px-5 g-3 mt-3 mb-3">
+
+  {# Left: Body details #}
+  <div class="col-12 col-xl-5">
+    <div class="card h-100">
+      <div class="card-header pb-0">
+        <h5 class="mb-0">Awarding Body Details</h5>
+      </div>
+      <div class="card-body">
+        <table class="table table-sm fs-9 mb-0 align-middle">
+          <tbody>
+            <tr>
+              <td class="text-body-tertiary fw-semibold">Name</td>
+              <td>{{ awardingbody.name }}</td>
+            </tr>
+            {% if awardingbody.url %}
+            <tr>
+              <td class="text-body-tertiary fw-semibold">Website</td>
+              <td><a href="{{ awardingbody.url }}" target="_blank">{{ awardingbody.url }}</a></td>
+            </tr>
+            {% endif %}
+            <tr>
+              <td class="text-body-tertiary fw-semibold">Qualifications</td>
+              <td>{{ qualifications|length }}</td>
+            </tr>
+          </tbody>
+        </table>
+        {% if awardingbody.description %}
+        <div class="border-top border-translucent pt-3 mt-2">
+          <p class="text-body-secondary fs-9 mb-0">{{ awardingbody.description|linebreaksbr }}</p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {# Right: Qualifications from this body #}
+  <div class="col-12 col-xl-7">
+    <div class="card h-100">
+      <div class="card-header">
+        <h5 class="mb-0"><i class="fa-solid fa-certificate me-2 text-body-tertiary"></i>Qualifications</h5>
+      </div>
+      <div class="card-body">
+        {% if qualifications %}
+        <table class="table table-sm fs-9 mb-0 align-middle">
+          <thead>
+            <tr class="text-body-secondary">
+              <th>Qualification</th>
+              <th>Code</th>
+              <th class="text-end">Awarded</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for qual in qualifications %}
+              <tr>
+                <td><a href="{{ qual.get_absolute_url }}">{{ qual.name }}</a></td>
+                <td>{% if qual.short_name %}<span class="badge badge-phoenix badge-phoenix-secondary">{{ qual.short_name }}</span>{% endif %}</td>
+                <td class="text-end">{{ qual.awarded }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+          <span class="text-body-tertiary">No qualifications are recorded for this awarding body yet.</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% endblock content %}

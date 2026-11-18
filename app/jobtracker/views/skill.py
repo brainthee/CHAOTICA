@@ -73,8 +73,21 @@ class SkillCreateView(SkillBaseView, PermissionRequiredMixin, CreateView):
         context["category"] = SkillCategory.objects.get(slug=self.kwargs["catSlug"])
         return context
 
+    def get_initial(self):
+        initial = super().get_initial()
+        # Pre-select the category the "Add skill" link came from; still editable.
+        initial["category"] = SkillCategory.objects.filter(
+            slug=self.kwargs["catSlug"]
+        ).first()
+        return initial
+
     def form_valid(self, form):
-        form.instance.category = SkillCategory.objects.get(slug=self.kwargs["catSlug"])
+        # Safety net: if the category select somehow came back empty, fall back to
+        # the one in the URL so the FK is never null.
+        if not form.cleaned_data.get("category"):
+            form.instance.category = SkillCategory.objects.get(
+                slug=self.kwargs["catSlug"]
+            )
         return super(SkillCreateView, self).form_valid(form)
 
 
