@@ -187,11 +187,22 @@ def unique_slug_generator(instance, value=None):
         _type_: _description_
     """
     slug = slugify(value)
-    new_slug = slug
     Klass = instance.__class__
+    # Keep the slug within the field's max_length, else a long name (e.g. a
+    # category+skill slug) overflows the column on insert. Reserve room for the
+    # uniqueness suffix and trim trailing hyphens left by truncation.
+    try:
+        max_length = Klass._meta.get_field("slug").max_length or 50
+    except Exception:
+        max_length = 50
+    slug = slug[:max_length].rstrip("-")
+    new_slug = slug
     numb = 1
     while Klass.objects.filter(slug=new_slug).exists():
-        new_slug = "{slug}-{num}".format(slug=slug, num=numb)
+        suffix = "-{num}".format(num=numb)
+        new_slug = "{slug}{suffix}".format(
+            slug=slug[: max_length - len(suffix)].rstrip("-"), suffix=suffix
+        )
         numb += 1
     return new_slug
 

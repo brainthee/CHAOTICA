@@ -1,0 +1,2274 @@
+{
+  "_meta": {
+    "source": "chaotica-skills-taxonomy-v4.html",
+    "generated_by": "generate_skills_seed.py",
+    "note": "Qualification->service desired links are derived at load time (req+desired skill overlap), not stored here."
+  },
+  "categories": [
+    {
+      "name": "Infrastructure & Network Testing",
+      "skills": [
+        {
+          "name": "External Infrastructure Testing",
+          "description": "Internet-facing hosts, perimeter services, patch/config gaps, credential exposure",
+          "rating_desc_support": "Runs the toolchain against a defined scope and triages output with guidance.",
+          "rating_desc_independent": "Scopes and delivers an external test end-to-end; validates findings and reports them.",
+          "rating_desc_specialist": "Handles large/complex estates, chains weak findings into impact, owns the methodology."
+        },
+        {
+          "name": "Internal Infrastructure Testing",
+          "description": "Initial access & internal host/service exploitation (AD, lateral movement & protocol attacks are separate skills)",
+          "rating_desc_support": "Executes internal testing steps under direction.",
+          "rating_desc_independent": "Owns an internal engagement; maps and exploits common paths to impact.",
+          "rating_desc_specialist": "Navigates hostile/segmented networks with bespoke pivoting; sets internal method."
+        },
+        {
+          "name": "Active Directory Security",
+          "description": "AD assessment + exploitation: Kerberos, ACLs, delegation, ADCS, trusts, tiering",
+          "rating_desc_support": "Enumerates AD and runs known checks with support.",
+          "rating_desc_independent": "Identifies and exploits standard AD weaknesses (kerberoast, ACLs, delegation) to escalate.",
+          "rating_desc_specialist": "Abuses ADCS/trusts/complex delegation; advises on AD hardening architecture."
+        },
+        {
+          "name": "Network Protocols & Services",
+          "description": "Common protocols, MITM, relay/poisoning, service misconfiguration",
+          "rating_desc_support": "Identifies services and tests known protocol issues with help.",
+          "rating_desc_independent": "Independently exploits protocol/service weaknesses in context.",
+          "rating_desc_specialist": "Deep protocol-level and novel service abuse; team reference."
+        },
+        {
+          "name": "Network Device & Firewall Review",
+          "description": "Cisco/Juniper/Palo Alto/Check Point configs, rule-base, segmentation/VLAN, IPv6",
+          "rating_desc_support": "Reviews a device config against a checklist with support.",
+          "rating_desc_independent": "Independently reviews rule-bases and segmentation; articulates real risk.",
+          "rating_desc_specialist": "Assesses complex multi-vendor estates and segmentation architecture; sets the standard."
+        },
+        {
+          "name": "Build & Hardening Review",
+          "description": "Windows, Unix/Linux, macOS desktop/server builds vs hardening baselines",
+          "rating_desc_support": "Runs build-review tooling against a baseline with guidance.",
+          "rating_desc_independent": "Independently reviews a build on ≥1 major OS; reports gaps with impact.",
+          "rating_desc_specialist": "Covers all major OSes, tailors baselines to context, owns the methodology."
+        },
+        {
+          "name": "Citrix / Kiosk / Application Breakout",
+          "description": "Escaping locked-down desktop/kiosk/Citrix environments",
+          "rating_desc_support": "Attempts known breakout techniques with direction.",
+          "rating_desc_independent": "Independently escapes common locked-down environments and escalates.",
+          "rating_desc_specialist": "Defeats hardened/novel kiosk setups; documents new techniques."
+        },
+        {
+          "name": "Thick Client / Desktop Application Testing",
+          "description": "Native app logic, local storage, IPC, traffic, binary",
+          "rating_desc_support": "Tests a thick client against a checklist with support.",
+          "rating_desc_independent": "Independently assesses a desktop app incl. traffic, storage and privilege.",
+          "rating_desc_specialist": "Reverse-engineers protocols/binaries; handles obscure stacks; sets method."
+        },
+        {
+          "name": "Wireless Network Security (Wi-Fi)",
+          "description": "WPA2/3-Enterprise, EAP, rogue AP, guest segregation",
+          "rating_desc_support": "Runs a wireless assessment with support.",
+          "rating_desc_independent": "Independently tests enterprise Wi-Fi incl. EAP and segmentation.",
+          "rating_desc_specialist": "Advanced Wi-Fi/RF attacks and secure-design advice."
+        },
+        {
+          "name": "Vulnerability Scanning & Triage",
+          "description": "Authenticated/unauth scanning, false-positive triage, risk prioritisation",
+          "rating_desc_support": "Runs scans and compiles output with guidance.",
+          "rating_desc_independent": "Independently scopes scans; triages and prioritises by real risk.",
+          "rating_desc_specialist": "Tunes at scale, validates/dedupes, advises on VM tooling and process."
+        }
+      ]
+    },
+    {
+      "name": "Web & API Security",
+      "skills": [
+        {
+          "name": "Core Web Vulnerabilities",
+          "description": "Injection, XSS, SSRF, deserialisation, file handling and other OWASP core web flaws (auth & access control tracked separately)",
+          "rating_desc_support": "Tests for common web vulnerabilities against a methodology with support.",
+          "rating_desc_independent": "Independently finds and exploits core web vulnerabilities, incl. chaining, in heavy SPA/JS apps.",
+          "rating_desc_specialist": "Finds novel/business-critical web flaws; sets the testing method."
+        },
+        {
+          "name": "API Security Testing",
+          "description": "REST/GraphQL/SOAP, schema abuse, mass assignment, legacy XML/web services",
+          "rating_desc_support": "Tests documented API endpoints with guidance.",
+          "rating_desc_independent": "Independently assesses REST/GraphQL APIs incl. authorisation and schema abuse.",
+          "rating_desc_specialist": "Undocumented/complex APIs and depth attacks; reference."
+        },
+        {
+          "name": "Authentication & Authorisation Testing",
+          "description": "SSO, OAuth/OIDC, SAML, sessions, MFA, privilege boundaries",
+          "rating_desc_support": "Tests common auth flows against a checklist with support.",
+          "rating_desc_independent": "Independently assesses SSO/OAuth/session handling and privilege boundaries.",
+          "rating_desc_specialist": "Breaks complex federation/token flows; advises on secure auth design."
+        },
+        {
+          "name": "Business Logic Testing",
+          "description": "Workflow abuse, race conditions, financial/economic logic flaws",
+          "rating_desc_support": "Follows logic test cases with direction.",
+          "rating_desc_independent": "Independently identifies and exploits workflow/logic abuse in context.",
+          "rating_desc_specialist": "Uncovers subtle multi-step/economic flaws others miss."
+        },
+        {
+          "name": "Open Banking / Financial API Testing",
+          "description": "FAPI, consent models, PSD2 flows",
+          "rating_desc_support": "Tests OB endpoints against the standard with support.",
+          "rating_desc_independent": "Independently assesses FAPI/consent flows for a provider.",
+          "rating_desc_specialist": "Deep OB/financial-protocol expertise; advises clients and standards work."
+        }
+      ]
+    },
+    {
+      "name": "Mobile Security",
+      "skills": [
+        {
+          "name": "iOS Security",
+          "description": "iOS app + device: storage, transport, runtime, jailbreak, MDM interaction",
+          "rating_desc_support": "Tests an iOS app against a checklist with support.",
+          "rating_desc_independent": "Independently assesses an iOS app incl. storage, transport and runtime.",
+          "rating_desc_specialist": "Runtime manipulation, protection bypasses, device-level attacks; reference."
+        },
+        {
+          "name": "Android Security",
+          "description": "Android app + device: storage, IPC, root, native, MDM",
+          "rating_desc_support": "Tests an Android app with guidance.",
+          "rating_desc_independent": "Independently assesses an Android app incl. IPC and storage.",
+          "rating_desc_specialist": "Deep runtime/native and device-level work; sets method."
+        },
+        {
+          "name": "Mobile Device Management (MDM) Assessment",
+          "description": "Enrolment, policy enforcement, bypass",
+          "rating_desc_support": "Reviews MDM policy against a checklist with support.",
+          "rating_desc_independent": "Independently assesses MDM config and enrolment controls.",
+          "rating_desc_specialist": "Defeats hardened MDM; advises on secure mobile-fleet design."
+        },
+        {
+          "name": "Mobile Reverse Engineering",
+          "description": "Static/dynamic reversing of mobile binaries & native code",
+          "rating_desc_support": "Performs basic static analysis with direction.",
+          "rating_desc_independent": "Independently reverses mobile apps to recover logic/secrets.",
+          "rating_desc_specialist": "Defeats obfuscation/anti-tamper and native code; reference."
+        }
+      ]
+    },
+    {
+      "name": "Cloud & Container Security",
+      "skills": [
+        {
+          "name": "Amazon Web Services (AWS) Security",
+          "description": "IAM, S3, config review, privilege-escalation paths",
+          "rating_desc_support": "Runs AWS checks against a benchmark with support.",
+          "rating_desc_independent": "Independently reviews/attacks an AWS estate incl. IAM paths.",
+          "rating_desc_specialist": "Complex multi-account/IAM escalation and secure-architecture advice."
+        },
+        {
+          "name": "Microsoft Azure Security",
+          "description": "Entra, RBAC, resource config, hybrid attacks",
+          "rating_desc_support": "Runs Azure checks with guidance.",
+          "rating_desc_independent": "Independently assesses Azure/Entra config and privilege paths.",
+          "rating_desc_specialist": "Advanced Entra/hybrid attacks and architecture advice."
+        },
+        {
+          "name": "Google Cloud Platform (GCP) Security",
+          "description": "IAM, org policy, resource config",
+          "rating_desc_support": "Runs GCP checks with support.",
+          "rating_desc_independent": "Independently reviews a GCP estate and escalation paths.",
+          "rating_desc_specialist": "Complex GCP IAM/org-level work; reference."
+        },
+        {
+          "name": "Microsoft 365 & Entra ID Security",
+          "description": "Tenancy, Conditional Access, identity & app consent",
+          "rating_desc_support": "Reviews M365 config against a baseline with support.",
+          "rating_desc_independent": "Independently assesses tenancy, CA policies and identity risk.",
+          "rating_desc_specialist": "Advanced identity/abuse paths; advises secure tenant design."
+        },
+        {
+          "name": "Cloud Configuration & Architecture Review",
+          "description": "Multi-cloud config/architecture vs CIS/best practice",
+          "rating_desc_support": "Checks config against benchmarks with guidance.",
+          "rating_desc_independent": "Independently reviews cloud architecture and articulates risk.",
+          "rating_desc_specialist": "Designs/critiques secure cloud architecture at scale."
+        },
+        {
+          "name": "Container & Kubernetes Security",
+          "description": "Docker, K8s, runtime, RBAC, escape, supply chain",
+          "rating_desc_support": "Runs container/K8s checks with support.",
+          "rating_desc_independent": "Independently assesses cluster config, RBAC and escape paths.",
+          "rating_desc_specialist": "Advanced escape/supply-chain and secure design; reference."
+        },
+        {
+          "name": "Infrastructure-as-Code Review",
+          "description": "Terraform/CloudFormation/ARM security review",
+          "rating_desc_support": "Reviews IaC against a checklist with guidance.",
+          "rating_desc_independent": "Independently reviews IaC for misconfiguration and drift.",
+          "rating_desc_specialist": "Builds IaC guardrails/policy-as-code; reference."
+        }
+      ]
+    },
+    {
+      "name": "Red Teaming & Adversary Simulation",
+      "skills": [
+        {
+          "name": "OSINT & Reconnaissance",
+          "description": "Footprinting, people/tech recon, exposure analysis",
+          "rating_desc_support": "Gathers OSINT with defined tools and direction.",
+          "rating_desc_independent": "Independently builds a target picture and attack surface from OSINT.",
+          "rating_desc_specialist": "Deep/covert recon and analysis; sets tradecraft."
+        },
+        {
+          "name": "Command & Control (C2) Operations",
+          "description": "C2 frameworks, redirectors, resilient infra",
+          "rating_desc_support": "Operates a C2 under direction.",
+          "rating_desc_independent": "Independently stands up and operates resilient C2 infra.",
+          "rating_desc_specialist": "Builds custom/evasive C2 and infra; reference."
+        },
+        {
+          "name": "Initial Access & Payload Development",
+          "description": "Phishing payloads, loaders, exploit entry points",
+          "rating_desc_support": "Uses existing payloads/tooling with support.",
+          "rating_desc_independent": "Independently develops working initial-access payloads for a context.",
+          "rating_desc_specialist": "Bespoke loaders defeating modern defences; reference."
+        },
+        {
+          "name": "Defence Evasion (AV / EDR bypass)",
+          "description": "Evasion of AV/EDR/logging controls",
+          "rating_desc_support": "Applies known evasion techniques with direction.",
+          "rating_desc_independent": "Independently evades common EDR to achieve objectives.",
+          "rating_desc_specialist": "Develops novel bypasses against hardened EDR; reference."
+        },
+        {
+          "name": "Lateral Movement & Privilege Escalation",
+          "description": "Pivoting, credential theft, Win/Linux escalation",
+          "rating_desc_support": "Performs known lateral/escalation steps with support.",
+          "rating_desc_independent": "Independently escalates and moves toward objectives across a domain.",
+          "rating_desc_specialist": "Novel/complex escalation and stealthy movement; sets method."
+        },
+        {
+          "name": "Physical Security & Facility Breakout",
+          "description": "Physical entry, control bypass, on-site ops",
+          "rating_desc_support": "Supports a physical engagement under supervision.",
+          "rating_desc_independent": "Independently plans and executes a physical intrusion.",
+          "rating_desc_specialist": "Defeats advanced physical controls; leads complex ops."
+        },
+        {
+          "name": "Adversary Emulation & Attack Path Mapping",
+          "description": "MITRE ATT&CK, assumed breach, scenario, simulated targeted attack (CBEST/STAR/TIBER)",
+          "rating_desc_support": "Executes scenario steps mapped to ATT&CK with direction.",
+          "rating_desc_independent": "Independently runs an assumed-breach/scenario engagement end-to-end.",
+          "rating_desc_specialist": "Designs intelligence-led simulated attacks to regulatory frameworks; leads."
+        }
+      ]
+    },
+    {
+      "name": "Application Security & Code Review",
+      "skills": [
+        {
+          "name": "Secure Code Review — C# / .NET",
+          "description": "",
+          "rating_desc_support": "Reviews code for known vulnerable patterns with support.",
+          "rating_desc_independent": "Independently reviews a C#/.NET codebase with data-flow context.",
+          "rating_desc_specialist": "Audits large/complex codebases; finds subtle flaws; advises secure patterns."
+        },
+        {
+          "name": "Secure Code Review — Java",
+          "description": "",
+          "rating_desc_support": "Reviews code for known patterns with support.",
+          "rating_desc_independent": "Independently reviews a Java codebase for security flaws.",
+          "rating_desc_specialist": "Audits complex Java estates; reference for secure Java."
+        },
+        {
+          "name": "Secure Code Review — Python",
+          "description": "",
+          "rating_desc_support": "Reviews code for known patterns with support.",
+          "rating_desc_independent": "Independently reviews a Python codebase for security flaws.",
+          "rating_desc_specialist": "Audits complex Python/ML code; reference."
+        },
+        {
+          "name": "Secure Code Review — JavaScript / TypeScript",
+          "description": "",
+          "rating_desc_support": "Reviews code for known patterns with support.",
+          "rating_desc_independent": "Independently reviews a JS/TS (Node/front-end) codebase.",
+          "rating_desc_specialist": "Audits complex JS/TS estates; reference."
+        },
+        {
+          "name": "Secure Code Review — C / C++",
+          "description": "",
+          "rating_desc_support": "Reviews code for memory-safety patterns with support.",
+          "rating_desc_independent": "Independently reviews C/C++ for memory and logic flaws.",
+          "rating_desc_specialist": "Audits complex native codebases; reference."
+        },
+        {
+          "name": "Secure Code Review — Other (Go, PHP, Swift…)",
+          "description": "Catch-all for additional language ecosystems",
+          "rating_desc_support": "Reviews code for known patterns with support.",
+          "rating_desc_independent": "Independently reviews a codebase in the relevant language.",
+          "rating_desc_specialist": "Deep expertise in one or more of these languages; reference."
+        },
+        {
+          "name": "SAST / DAST Tooling",
+          "description": "Tool configuration, triage, pipeline integration",
+          "rating_desc_support": "Runs SAST/DAST and compiles results with guidance.",
+          "rating_desc_independent": "Independently configures and triages SAST/DAST, cutting false positives.",
+          "rating_desc_specialist": "Builds/tunes pipelines and custom rules at scale; reference."
+        },
+        {
+          "name": "Secure SDLC / DevSecOps",
+          "description": "Secure design, pipeline controls, advisory",
+          "rating_desc_support": "Contributes to SDLC review with direction.",
+          "rating_desc_independent": "Independently advises on secure-SDLC controls for a team.",
+          "rating_desc_specialist": "Designs org-wide DevSecOps programmes; reference."
+        }
+      ]
+    },
+    {
+      "name": "Specialist & Emerging Technology",
+      "skills": [
+        {
+          "name": "AI / LLM Security",
+          "description": "Prompt injection, model/data abuse, agentic & RAG risk (OWASP-LLM)",
+          "rating_desc_support": "Runs known LLM tests with support.",
+          "rating_desc_independent": "Independently assesses an LLM/AI feature for OWASP-LLM risks.",
+          "rating_desc_specialist": "Novel model/agent attacks and secure-AI advisory; reference."
+        },
+        {
+          "name": "Operational Technology (OT) / ICS / SCADA Security",
+          "description": "ICS protocols, safe testing, PLC/HMI",
+          "rating_desc_support": "Supports OT assessment under supervision.",
+          "rating_desc_independent": "Independently and safely assesses an ICS/SCADA environment.",
+          "rating_desc_specialist": "Deep protocol/PLC work and OT architecture advice; reference."
+        },
+        {
+          "name": "IoT & Embedded Device Security",
+          "description": "Firmware, hardware interfaces, device comms",
+          "rating_desc_support": "Runs IoT checks with direction.",
+          "rating_desc_independent": "Independently assesses an IoT device across firmware and comms.",
+          "rating_desc_specialist": "Advanced firmware/hardware exploitation; reference."
+        },
+        {
+          "name": "Hardware Security & Reverse Engineering",
+          "description": "JTAG/UART, chip-off, binary RE, side-channel",
+          "rating_desc_support": "Performs basic hardware tasks with support.",
+          "rating_desc_independent": "Independently extracts and analyses firmware via hardware interfaces.",
+          "rating_desc_specialist": "Advanced side-channel/fault/RE; reference."
+        },
+        {
+          "name": "Automotive Security",
+          "description": "CAN bus, ECUs, telematics",
+          "rating_desc_support": "Supports automotive testing under direction.",
+          "rating_desc_independent": "Independently assesses vehicle components/CAN.",
+          "rating_desc_specialist": "Deep ECU/telematics exploitation; reference."
+        },
+        {
+          "name": "Product / Consumer Security",
+          "description": "Whole-product assessment across HW/FW/app/cloud",
+          "rating_desc_support": "Supports product assessments with guidance.",
+          "rating_desc_independent": "Independently assesses a connected product across its stack.",
+          "rating_desc_specialist": "Leads complex product-security programmes; reference."
+        },
+        {
+          "name": "Telecommunications Security",
+          "description": "Mobile core, SS7/Diameter, 4G/5G",
+          "rating_desc_support": "Supports telco testing with guidance.",
+          "rating_desc_independent": "Independently assesses telco components/protocols.",
+          "rating_desc_specialist": "Deep signalling/core-network expertise; reference."
+        },
+        {
+          "name": "Blockchain / Smart Contract Security",
+          "description": "Contract audit, DeFi logic, chain tooling",
+          "rating_desc_support": "Reviews contracts for known issues with support.",
+          "rating_desc_independent": "Independently audits a smart contract for common vulnerabilities.",
+          "rating_desc_specialist": "Complex DeFi/economic exploits; reference."
+        },
+        {
+          "name": "Applied Cryptography Review",
+          "description": "Protocol/implementation crypto review",
+          "rating_desc_support": "Checks crypto use against best practice with guidance.",
+          "rating_desc_independent": "Independently reviews crypto implementations for weaknesses.",
+          "rating_desc_specialist": "Assesses novel/custom cryptography; advisory; reference."
+        }
+      ]
+    },
+    {
+      "name": "Social Engineering",
+      "skills": [
+        {
+          "name": "Phishing & Vishing Campaigns",
+          "description": "Email/voice pretext design, delivery, metrics, evasion",
+          "rating_desc_support": "Runs a campaign from a template with support.",
+          "rating_desc_independent": "Independently designs and delivers phishing/vishing with reporting.",
+          "rating_desc_specialist": "Advanced targeted pretexts and evasion; sets method."
+        },
+        {
+          "name": "Physical Social Engineering / Pretexting",
+          "description": "In-person pretext, tailgating, impersonation",
+          "rating_desc_support": "Supports a pretext engagement under supervision.",
+          "rating_desc_independent": "Independently plans and executes in-person social engineering.",
+          "rating_desc_specialist": "Complex multi-stage pretext operations; leads."
+        },
+        {
+          "name": "Security Awareness Assessment",
+          "description": "Human-risk measurement & advisory",
+          "rating_desc_support": "Helps run awareness exercises with direction.",
+          "rating_desc_independent": "Independently assesses and reports on human risk.",
+          "rating_desc_specialist": "Designs org awareness programmes; advisory."
+        }
+      ]
+    },
+    {
+      "name": "Detection & Defensive Security",
+      "skills": [
+        {
+          "name": "Purple Team Exercise Delivery",
+          "description": "Collaborative attack/detect, control improvement",
+          "rating_desc_support": "Supports purple exercises under direction.",
+          "rating_desc_independent": "Independently runs a purple engagement mapping attacks to detections.",
+          "rating_desc_specialist": "Designs intelligence-led purple programmes; reference."
+        },
+        {
+          "name": "Detection Engineering (Sigma / YARA)",
+          "description": "Detection logic authoring, testing, coverage",
+          "rating_desc_support": "Writes basic detections from templates with support.",
+          "rating_desc_independent": "Independently authors and tunes detections for real TTPs.",
+          "rating_desc_specialist": "Builds detection frameworks and coverage strategy; reference."
+        },
+        {
+          "name": "SIEM & Log Analysis",
+          "description": "SIEM queries, correlation, use-cases, SOAR/automation",
+          "rating_desc_support": "Runs queries and triages alerts with guidance.",
+          "rating_desc_independent": "Independently builds correlation/use-cases and investigates.",
+          "rating_desc_specialist": "Architects SIEM content and automation at scale; reference."
+        },
+        {
+          "name": "Threat Hunting",
+          "description": "Hypothesis-led hunting across endpoint/network",
+          "rating_desc_support": "Executes defined hunts with support.",
+          "rating_desc_independent": "Independently runs hypothesis-led hunts and reports findings.",
+          "rating_desc_specialist": "Develops hunting methodology and novel analytics; reference."
+        },
+        {
+          "name": "Security Monitoring & EDR/XDR Operations",
+          "description": "EDR/XDR tuning, monitoring operations, coverage",
+          "rating_desc_support": "Operates EDR/monitoring under direction.",
+          "rating_desc_independent": "Independently tunes and operates EDR/XDR detection.",
+          "rating_desc_specialist": "Designs monitoring architecture and coverage; reference."
+        },
+        {
+          "name": "Security Operations (SOC) Consultancy",
+          "description": "SOC design, maturity assessment, process",
+          "rating_desc_support": "Contributes to SOC reviews with guidance.",
+          "rating_desc_independent": "Independently assesses SOC maturity and advises improvements.",
+          "rating_desc_specialist": "Designs SOC target operating models; reference."
+        }
+      ]
+    },
+    {
+      "name": "Digital Forensics & Incident Response for the IR team",
+      "skills": [
+        {
+          "name": "Incident Response Management",
+          "description": "NIST lifecycle: triage → containment → eradication → recovery; stakeholder mgmt",
+          "rating_desc_support": "Supports an IR under direction; documents actions.",
+          "rating_desc_independent": "Independently leads a contained incident end-to-end.",
+          "rating_desc_specialist": "Commands major/complex incidents across stakeholders; sets IR process."
+        },
+        {
+          "name": "Host Forensics (Windows / Linux / macOS)",
+          "description": "Disk artefacts, registry, filesystem, user-activity reconstruction",
+          "rating_desc_support": "Collects and processes host artefacts with support.",
+          "rating_desc_independent": "Independently performs host forensics on ≥1 major OS and reconstructs activity.",
+          "rating_desc_specialist": "Covers all OSes, defeats anti-forensics, sets forensic method."
+        },
+        {
+          "name": "Memory Forensics",
+          "description": "RAM capture, Volatility, injected/fileless code",
+          "rating_desc_support": "Runs memory tools against defined plugins with guidance.",
+          "rating_desc_independent": "Independently analyses memory images for malicious activity.",
+          "rating_desc_specialist": "Recovers novel in-memory threats; develops techniques; reference."
+        },
+        {
+          "name": "Network Forensics & Packet Analysis",
+          "description": "PCAP, NetFlow, C2/exfil reconstruction",
+          "rating_desc_support": "Analyses captures with defined filters and support.",
+          "rating_desc_independent": "Independently reconstructs activity from network evidence.",
+          "rating_desc_specialist": "Deep protocol/encrypted-traffic analysis; reference."
+        },
+        {
+          "name": "Log Analysis & Timeline Reconstruction",
+          "description": "Multi-source correlation, super-timeline, incident narrative",
+          "rating_desc_support": "Parses logs into a timeline with direction.",
+          "rating_desc_independent": "Independently builds cross-source timelines establishing the narrative.",
+          "rating_desc_specialist": "Correlates vast/disparate sources into defensible timelines; reference."
+        },
+        {
+          "name": "Cloud & M365/Entra Incident Response",
+          "description": "AWS/Azure/GCP + M365/Entra logs, identity compromise",
+          "rating_desc_support": "Pulls and reviews cloud/M365 logs with support.",
+          "rating_desc_independent": "Independently investigates a cloud/M365 compromise.",
+          "rating_desc_specialist": "Complex multi-cloud/identity intrusions; sets cloud-IR method."
+        },
+        {
+          "name": "Mobile Device Forensics",
+          "description": "iOS/Android acquisition and analysis",
+          "rating_desc_support": "Performs guided mobile acquisition.",
+          "rating_desc_independent": "Independently acquires and analyses a mobile device.",
+          "rating_desc_specialist": "Advanced acquisition/decryption of locked devices; reference."
+        },
+        {
+          "name": "Malware Analysis & Reverse Engineering",
+          "description": "Triage, dynamic/sandbox, static RE (Ghidra/IDA)",
+          "rating_desc_support": "Detonates samples in a sandbox and reports IOCs with support.",
+          "rating_desc_independent": "Independently analyses malware behaviour and extracts IOCs/capability.",
+          "rating_desc_specialist": "Full static RE of obfuscated/packed malware; reference."
+        },
+        {
+          "name": "Cyber Threat Intelligence (CTI)",
+          "description": "Actor/TTP analysis, attribution, intel products",
+          "rating_desc_support": "Collects and tags intel with direction.",
+          "rating_desc_independent": "Independently produces actionable intel linking TTPs to defence.",
+          "rating_desc_specialist": "Strategic intel and attribution; briefs leadership; reference."
+        },
+        {
+          "name": "Ransomware & Extortion Response",
+          "description": "Containment, recovery, negotiation support",
+          "rating_desc_support": "Supports ransomware response under direction.",
+          "rating_desc_independent": "Independently manages the technical response to a ransomware incident.",
+          "rating_desc_specialist": "Leads complex extortion cases incl. negotiation/recovery strategy; reference."
+        },
+        {
+          "name": "Business Email Compromise (BEC) Investigation",
+          "description": "M365/Google mailbox, inbox rules, token theft",
+          "rating_desc_support": "Reviews mailbox/audit logs with support.",
+          "rating_desc_independent": "Independently investigates a BEC and establishes scope.",
+          "rating_desc_specialist": "Complex token/identity-driven BEC; sets investigation method."
+        },
+        {
+          "name": "OT / ICS Incident Response",
+          "description": "Safe response in OT, process safety & continuity",
+          "rating_desc_support": "Supports OT incident response under supervision.",
+          "rating_desc_independent": "Independently responds to an OT incident preserving safety/continuity.",
+          "rating_desc_specialist": "Leads major OT incidents; sets OT-IR method; reference."
+        },
+        {
+          "name": "Evidence Handling & Chain of Custody",
+          "description": "Forensically sound acquisition, continuity, legal admissibility",
+          "rating_desc_support": "Follows evidence procedures under direction.",
+          "rating_desc_independent": "Independently acquires and documents evidence to a defensible standard.",
+          "rating_desc_specialist": "Expert-witness-grade handling; defines evidence policy."
+        },
+        {
+          "name": "IR Readiness & Crisis Management",
+          "description": "Playbooks, tabletop facilitation, breach communications",
+          "rating_desc_support": "Helps prepare/run readiness exercises with support.",
+          "rating_desc_independent": "Independently facilitates tabletops and builds playbooks.",
+          "rating_desc_specialist": "Leads board-level crisis simulations and breach comms; reference."
+        }
+      ]
+    },
+    {
+      "name": "Governance, Risk & Compliance",
+      "skills": [
+        {
+          "name": "Threat Modelling",
+          "description": "STRIDE, attack trees, data-flow/attack-surface analysis",
+          "rating_desc_support": "Contributes to a threat model under direction.",
+          "rating_desc_independent": "Independently leads a threat-modelling workshop and output.",
+          "rating_desc_specialist": "Models complex systems and embeds the practice in the SDLC; reference."
+        },
+        {
+          "name": "Security Architecture Review",
+          "description": "Design review vs best practice/standards",
+          "rating_desc_support": "Checks architecture against a checklist with support.",
+          "rating_desc_independent": "Independently reviews a system architecture and articulates risk.",
+          "rating_desc_specialist": "Critiques/designs enterprise security architecture; reference."
+        },
+        {
+          "name": "Risk Assessment & Management",
+          "description": "Risk identification, scoring, treatment",
+          "rating_desc_support": "Documents risks under direction.",
+          "rating_desc_independent": "Independently runs a risk assessment and advises treatment.",
+          "rating_desc_specialist": "Designs risk frameworks; advises leadership; reference."
+        },
+        {
+          "name": "Vulnerability Management Programme Consultancy",
+          "description": "VM process, tooling, metrics, SLAs",
+          "rating_desc_support": "Supports VM reviews with guidance.",
+          "rating_desc_independent": "Independently assesses and improves a VM programme.",
+          "rating_desc_specialist": "Designs enterprise VM operating models; reference."
+        },
+        {
+          "name": "Compliance & Standards Assessment",
+          "description": "ISO 27001 / PCI DSS / NIST CSF gap & audit",
+          "rating_desc_support": "Maps controls to a standard with support.",
+          "rating_desc_independent": "Independently runs a gap assessment against a standard.",
+          "rating_desc_specialist": "Leads certification/complex multi-standard programmes; reference."
+        },
+        {
+          "name": "Cyber Essentials / CE+ Assessment",
+          "description": "CE/CE+ assessment to the IASME scheme",
+          "rating_desc_support": "Supports a CE assessment under direction.",
+          "rating_desc_independent": "Independently conducts CE/CE+ assessments.",
+          "rating_desc_specialist": "Senior/lead assessor; complex scopes; mentors assessors."
+        }
+      ]
+    },
+    {
+      "name": "Consultancy & Professional Delivery",
+      "skills": [
+        {
+          "name": "Report Writing",
+          "description": "Clear, risk-led client reporting",
+          "rating_desc_support": "Drafts findings to a template with review.",
+          "rating_desc_independent": "Independently writes a full client-ready report with sound risk articulation.",
+          "rating_desc_specialist": "Authors complex/exec-level reports; sets the reporting standard; mentors."
+        },
+        {
+          "name": "Technical Quality Assurance (QA)",
+          "description": "Technical + editorial review of deliverables",
+          "rating_desc_support": "Performs editorial checks with guidance.",
+          "rating_desc_independent": "Independently QAs technical accuracy and quality of a report.",
+          "rating_desc_specialist": "Final-line QA on complex work; defines QA standards."
+        },
+        {
+          "name": "Engagement Scoping",
+          "description": "Requirements gathering, effort estimation, proposals",
+          "rating_desc_support": "Drafts scopes from a template with support.",
+          "rating_desc_independent": "Independently scopes engagements and estimates effort accurately.",
+          "rating_desc_specialist": "Scopes large/complex/novel programmes; sets scoping methodology."
+        },
+        {
+          "name": "Project / Engagement Management",
+          "description": "Delivery coordination, risk & stakeholder mgmt",
+          "rating_desc_support": "Supports delivery coordination under direction.",
+          "rating_desc_independent": "Independently manages engagements to time/quality/budget.",
+          "rating_desc_specialist": "Runs complex multi-workstream programmes; reference."
+        },
+        {
+          "name": "Client Relationship Management",
+          "description": "Account handling, expectation mgmt, growth",
+          "rating_desc_support": "Supports client comms with guidance.",
+          "rating_desc_independent": "Independently owns a client relationship through delivery.",
+          "rating_desc_specialist": "Manages strategic accounts and difficult situations; reference."
+        },
+        {
+          "name": "Presentation & Debrief Delivery",
+          "description": "Findings presentation to technical & exec audiences",
+          "rating_desc_support": "Presents sections with support.",
+          "rating_desc_independent": "Independently delivers a findings debrief to a client.",
+          "rating_desc_specialist": "Presents to boards/hostile rooms; sets the bar."
+        },
+        {
+          "name": "Mentoring & Knowledge Sharing",
+          "description": "Developing others, internal enablement",
+          "rating_desc_support": "Shares knowledge informally with encouragement.",
+          "rating_desc_independent": "Independently mentors juniors and runs internal sessions.",
+          "rating_desc_specialist": "Shapes capability development across the practice; reference."
+        }
+      ]
+    }
+  ],
+  "awarding_bodies": [
+    {
+      "name": "Altered Security"
+    },
+    {
+      "name": "Amazon"
+    },
+    {
+      "name": "CREST"
+    },
+    {
+      "name": "CompTIA"
+    },
+    {
+      "name": "EC-Council"
+    },
+    {
+      "name": "GIAC"
+    },
+    {
+      "name": "IASME"
+    },
+    {
+      "name": "INE Security"
+    },
+    {
+      "name": "ISACA"
+    },
+    {
+      "name": "ISC2"
+    },
+    {
+      "name": "Microsoft"
+    },
+    {
+      "name": "Offensive Security"
+    },
+    {
+      "name": "PortSwigger"
+    },
+    {
+      "name": "Security Blue Team"
+    },
+    {
+      "name": "The Cyber Scheme"
+    },
+    {
+      "name": "Zero-Point Security"
+    }
+  ],
+  "services": [
+    {
+      "name": "External Infrastructure Assessment",
+      "is_core": true,
+      "required": [
+        "External Infrastructure Testing"
+      ],
+      "desired": [
+        "OSINT & Reconnaissance",
+        "Vulnerability Scanning & Triage"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Internal Infrastructure Assessment",
+      "is_core": true,
+      "required": [
+        "Active Directory Security",
+        "Internal Infrastructure Testing"
+      ],
+      "desired": [
+        "Lateral Movement & Privilege Escalation",
+        "Network Protocols & Services",
+        "Vulnerability Scanning & Triage"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Build Review",
+      "is_core": true,
+      "required": [
+        "Build & Hardening Review"
+      ],
+      "desired": [
+        "Active Directory Security",
+        "Vulnerability Scanning & Triage"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Web Application Assessment",
+      "is_core": true,
+      "required": [
+        "Authentication & Authorisation Testing",
+        "Core Web Vulnerabilities"
+      ],
+      "desired": [
+        "API Security Testing",
+        "Business Logic Testing"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Web API Assessment",
+      "is_core": true,
+      "required": [
+        "API Security Testing"
+      ],
+      "desired": [
+        "Authentication & Authorisation Testing",
+        "Business Logic Testing",
+        "Core Web Vulnerabilities"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Red Team",
+      "is_core": true,
+      "required": [
+        "Command & Control (C2) Operations",
+        "Defence Evasion (AV / EDR bypass)",
+        "Lateral Movement & Privilege Escalation"
+      ],
+      "desired": [
+        "Adversary Emulation & Attack Path Mapping",
+        "Initial Access & Payload Development",
+        "OSINT & Reconnaissance",
+        "Phishing & Vishing Campaigns",
+        "Physical Security & Facility Breakout"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Active Directory Assessment",
+      "is_core": false,
+      "required": [
+        "Active Directory Security"
+      ],
+      "desired": [
+        "Internal Infrastructure Testing",
+        "Lateral Movement & Privilege Escalation",
+        "Network Protocols & Services"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Network Device Review",
+      "is_core": false,
+      "required": [
+        "Network Device & Firewall Review",
+        "Network Protocols & Services"
+      ],
+      "desired": [
+        "Wireless Network Security (Wi-Fi)"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Breakout Assessment",
+      "is_core": false,
+      "required": [
+        "Citrix / Kiosk / Application Breakout"
+      ],
+      "desired": [
+        "Build & Hardening Review",
+        "Thick Client / Desktop Application Testing"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Thick Client / Desktop App Assessment",
+      "is_core": false,
+      "required": [
+        "Thick Client / Desktop Application Testing"
+      ],
+      "desired": [
+        "Citrix / Kiosk / Application Breakout",
+        "Hardware Security & Reverse Engineering",
+        "Secure Code Review — C# / .NET"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Wireless Security Assessment",
+      "is_core": false,
+      "required": [
+        "Wireless Network Security (Wi-Fi)"
+      ],
+      "desired": [
+        "Network Protocols & Services"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Vulnerability Assessment",
+      "is_core": false,
+      "required": [
+        "Vulnerability Scanning & Triage"
+      ],
+      "desired": [
+        "External Infrastructure Testing",
+        "Internal Infrastructure Testing",
+        "Report Writing"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Cloud Assessment",
+      "is_core": false,
+      "required": [
+        "Cloud Configuration & Architecture Review"
+      ],
+      "desired": [
+        "Amazon Web Services (AWS) Security",
+        "Container & Kubernetes Security",
+        "Google Cloud Platform (GCP) Security",
+        "Infrastructure-as-Code Review",
+        "Microsoft 365 & Entra ID Security",
+        "Microsoft Azure Security"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Containerisation Assessment",
+      "is_core": false,
+      "required": [
+        "Container & Kubernetes Security"
+      ],
+      "desired": [
+        "Cloud Configuration & Architecture Review",
+        "Infrastructure-as-Code Review"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Mobile Application Assessment",
+      "is_core": false,
+      "required": [],
+      "desired": [
+        "API Security Testing",
+        "Mobile Reverse Engineering"
+      ],
+      "one_of_groups": [
+        {
+          "name": "Mobile platform",
+          "skills": [
+            "iOS Security",
+            "Android Security"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mobile Device Assessment",
+      "is_core": false,
+      "required": [],
+      "desired": [
+        "Mobile Device Management (MDM) Assessment"
+      ],
+      "one_of_groups": [
+        {
+          "name": "Mobile platform",
+          "skills": [
+            "iOS Security",
+            "Android Security"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mobile MDM Assessment",
+      "is_core": false,
+      "required": [
+        "Mobile Device Management (MDM) Assessment"
+      ],
+      "desired": [
+        "Android Security",
+        "iOS Security"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Code Review",
+      "is_core": false,
+      "required": [],
+      "desired": [
+        "SAST / DAST Tooling",
+        "Secure SDLC / DevSecOps"
+      ],
+      "one_of_groups": [
+        {
+          "name": "Code-review language",
+          "skills": [
+            "Secure Code Review — Python",
+            "Secure Code Review — JavaScript / TypeScript",
+            "Secure Code Review — C / C++",
+            "Secure Code Review — Other (Go, PHP, Swift…)",
+            "Secure Code Review — C# / .NET",
+            "Secure Code Review — Java"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Open Banking Assessment",
+      "is_core": false,
+      "required": [
+        "API Security Testing",
+        "Open Banking / Financial API Testing"
+      ],
+      "desired": [
+        "Authentication & Authorisation Testing",
+        "Core Web Vulnerabilities"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "AI/LLM Assessment",
+      "is_core": false,
+      "required": [
+        "AI / LLM Security"
+      ],
+      "desired": [
+        "API Security Testing",
+        "Core Web Vulnerabilities",
+        "Secure Code Review — Python"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Product Security",
+      "is_core": false,
+      "required": [
+        "IoT & Embedded Device Security",
+        "Product / Consumer Security"
+      ],
+      "desired": [
+        "Automotive Security",
+        "Hardware Security & Reverse Engineering",
+        "Telecommunications Security"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "SCADA/ICS Assessment",
+      "is_core": false,
+      "required": [
+        "Operational Technology (OT) / ICS / SCADA Security"
+      ],
+      "desired": [
+        "Hardware Security & Reverse Engineering",
+        "Network Device & Firewall Review",
+        "OT / ICS Incident Response"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "OSINT Assessment",
+      "is_core": false,
+      "required": [
+        "OSINT & Reconnaissance"
+      ],
+      "desired": [
+        "Cyber Threat Intelligence (CTI)",
+        "Phishing & Vishing Campaigns"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Social Engineering",
+      "is_core": false,
+      "required": [
+        "Phishing & Vishing Campaigns",
+        "Physical Social Engineering / Pretexting"
+      ],
+      "desired": [
+        "OSINT & Reconnaissance",
+        "Security Awareness Assessment"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Scenario Testing",
+      "is_core": false,
+      "required": [
+        "Adversary Emulation & Attack Path Mapping"
+      ],
+      "desired": [
+        "Command & Control (C2) Operations",
+        "Lateral Movement & Privilege Escalation"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Purple Team",
+      "is_core": false,
+      "required": [
+        "Detection Engineering (Sigma / YARA)",
+        "Purple Team Exercise Delivery"
+      ],
+      "desired": [
+        "Defence Evasion (AV / EDR bypass)",
+        "SIEM & Log Analysis",
+        "Threat Hunting"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "SoC Consultancy",
+      "is_core": false,
+      "required": [
+        "SIEM & Log Analysis",
+        "Security Operations (SOC) Consultancy"
+      ],
+      "desired": [
+        "Cyber Threat Intelligence (CTI)",
+        "Detection Engineering (Sigma / YARA)",
+        "Security Monitoring & EDR/XDR Operations",
+        "Threat Hunting"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Threat Modelling",
+      "is_core": false,
+      "required": [
+        "Threat Modelling"
+      ],
+      "desired": [
+        "Risk Assessment & Management",
+        "Secure SDLC / DevSecOps",
+        "Security Architecture Review"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Vulnerability Management",
+      "is_core": false,
+      "required": [
+        "Vulnerability Management Programme Consultancy"
+      ],
+      "desired": [
+        "Compliance & Standards Assessment",
+        "Risk Assessment & Management",
+        "Vulnerability Scanning & Triage"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Project Management",
+      "is_core": false,
+      "required": [
+        "Project / Engagement Management"
+      ],
+      "desired": [
+        "Client Relationship Management",
+        "Engagement Scoping"
+      ],
+      "one_of_groups": []
+    },
+    {
+      "name": "Bespoke Consultancy",
+      "is_core": false,
+      "required": [
+        "Client Relationship Management",
+        "Engagement Scoping"
+      ],
+      "desired": [
+        "Presentation & Debrief Delivery",
+        "Report Writing",
+        "Risk Assessment & Management"
+      ],
+      "one_of_groups": []
+    }
+  ],
+  "qualifications": [
+    {
+      "short_name": "OSCP / OSCP+",
+      "name": "OSCP / OSCP+",
+      "awarding_body": "Offensive Security",
+      "skill_links": [
+        {
+          "skill": "External Infrastructure Testing",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Internal Infrastructure Testing",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Lateral Movement & Privilege Escalation",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Vulnerability Scanning & Triage",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "OSEP",
+      "name": "OSEP",
+      "awarding_body": "Offensive Security",
+      "skill_links": [
+        {
+          "skill": "Active Directory Security",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Defence Evasion (AV / EDR bypass)",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Lateral Movement & Privilege Escalation",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "OSWE",
+      "name": "OSWE",
+      "awarding_body": "Offensive Security",
+      "skill_links": [
+        {
+          "skill": "Core Web Vulnerabilities",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "OSWA",
+      "name": "OSWA",
+      "awarding_body": "Offensive Security",
+      "skill_links": [
+        {
+          "skill": "Core Web Vulnerabilities",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "OSWP",
+      "name": "OSWP",
+      "awarding_body": "Offensive Security",
+      "skill_links": [
+        {
+          "skill": "Wireless Network Security (Wi-Fi)",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "OSED",
+      "name": "OSED",
+      "awarding_body": "Offensive Security",
+      "skill_links": [
+        {
+          "skill": "Hardware Security & Reverse Engineering",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Initial Access & Payload Development",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "OSCE3",
+      "name": "OSCE3",
+      "awarding_body": "Offensive Security",
+      "skill_links": [
+        {
+          "skill": "Core Web Vulnerabilities",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Defence Evasion (AV / EDR bypass)",
+          "suggested_rating": 3
+        },
+        {
+          "skill": "Initial Access & Payload Development",
+          "suggested_rating": 3
+        }
+      ]
+    },
+    {
+      "short_name": "OSMR",
+      "name": "OSMR",
+      "awarding_body": "Offensive Security",
+      "skill_links": [
+        {
+          "skill": "Build & Hardening Review",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Malware Analysis & Reverse Engineering",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "OSDA",
+      "name": "OSDA",
+      "awarding_body": "Offensive Security",
+      "skill_links": [
+        {
+          "skill": "Detection Engineering (Sigma / YARA)",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "SIEM & Log Analysis",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Threat Hunting",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "OSTH",
+      "name": "OSTH",
+      "awarding_body": "Offensive Security",
+      "skill_links": [
+        {
+          "skill": "Cyber Threat Intelligence (CTI)",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Threat Hunting",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CRTO",
+      "name": "CRTO",
+      "awarding_body": "Zero-Point Security",
+      "skill_links": [
+        {
+          "skill": "Command & Control (C2) Operations",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Defence Evasion (AV / EDR bypass)",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Lateral Movement & Privilege Escalation",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CRTL",
+      "name": "CRTL",
+      "awarding_body": "Zero-Point Security",
+      "skill_links": [
+        {
+          "skill": "Adversary Emulation & Attack Path Mapping",
+          "suggested_rating": 3
+        },
+        {
+          "skill": "Command & Control (C2) Operations",
+          "suggested_rating": 3
+        }
+      ]
+    },
+    {
+      "short_name": "CRTP",
+      "name": "CRTP",
+      "awarding_body": "Altered Security",
+      "skill_links": [
+        {
+          "skill": "Active Directory Security",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Lateral Movement & Privilege Escalation",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CRTE",
+      "name": "CRTE",
+      "awarding_body": "Altered Security",
+      "skill_links": [
+        {
+          "skill": "Active Directory Security",
+          "suggested_rating": 3
+        }
+      ]
+    },
+    {
+      "short_name": "CCT INF",
+      "name": "CCT INF",
+      "awarding_body": "CREST",
+      "skill_links": [
+        {
+          "skill": "Active Directory Security",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "External Infrastructure Testing",
+          "suggested_rating": 3
+        },
+        {
+          "skill": "Internal Infrastructure Testing",
+          "suggested_rating": 3
+        },
+        {
+          "skill": "Network Device & Firewall Review",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CCT APP",
+      "name": "CCT APP",
+      "awarding_body": "CREST",
+      "skill_links": [
+        {
+          "skill": "API Security Testing",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Core Web Vulnerabilities",
+          "suggested_rating": 3
+        }
+      ]
+    },
+    {
+      "short_name": "CRT",
+      "name": "CRT",
+      "awarding_body": "CREST",
+      "skill_links": [
+        {
+          "skill": "Core Web Vulnerabilities",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "External Infrastructure Testing",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Internal Infrastructure Testing",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CPSA",
+      "name": "CPSA",
+      "awarding_body": "CREST",
+      "skill_links": [
+        {
+          "skill": "Vulnerability Scanning & Triage",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CCRTS",
+      "name": "CCRTS",
+      "awarding_body": "CREST",
+      "skill_links": [
+        {
+          "skill": "Adversary Emulation & Attack Path Mapping",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Command & Control (C2) Operations",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CCRTM",
+      "name": "CCRTM",
+      "awarding_body": "CREST",
+      "skill_links": [
+        {
+          "skill": "Adversary Emulation & Attack Path Mapping",
+          "suggested_rating": 3
+        }
+      ]
+    },
+    {
+      "short_name": "CCSAS",
+      "name": "CCSAS",
+      "awarding_body": "CREST",
+      "skill_links": [
+        {
+          "skill": "Adversary Emulation & Attack Path Mapping",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CCSAM",
+      "name": "CCSAM",
+      "awarding_body": "CREST",
+      "skill_links": [
+        {
+          "skill": "Adversary Emulation & Attack Path Mapping",
+          "suggested_rating": 3
+        }
+      ]
+    },
+    {
+      "short_name": "CSTL INF",
+      "name": "CSTL INF",
+      "awarding_body": "The Cyber Scheme",
+      "skill_links": [
+        {
+          "skill": "External Infrastructure Testing",
+          "suggested_rating": 3
+        },
+        {
+          "skill": "Internal Infrastructure Testing",
+          "suggested_rating": 3
+        }
+      ]
+    },
+    {
+      "short_name": "CSTL WebApp",
+      "name": "CSTL WebApp",
+      "awarding_body": "The Cyber Scheme",
+      "skill_links": [
+        {
+          "skill": "Core Web Vulnerabilities",
+          "suggested_rating": 3
+        }
+      ]
+    },
+    {
+      "short_name": "CSTM",
+      "name": "CSTM",
+      "awarding_body": "The Cyber Scheme",
+      "skill_links": [
+        {
+          "skill": "External Infrastructure Testing",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Internal Infrastructure Testing",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Vulnerability Scanning & Triage",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CSIP",
+      "name": "CSIP",
+      "awarding_body": "The Cyber Scheme",
+      "skill_links": [
+        {
+          "skill": "IoT & Embedded Device Security",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Operational Technology (OT) / ICS / SCADA Security",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "GPEN",
+      "name": "GPEN",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "Active Directory Security",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "External Infrastructure Testing",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Internal Infrastructure Testing",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "GWAPT",
+      "name": "GWAPT",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "API Security Testing",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Core Web Vulnerabilities",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "GMOB",
+      "name": "GMOB",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "Android Security",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "iOS Security",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "GCPN",
+      "name": "GCPN",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "Amazon Web Services (AWS) Security",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Cloud Configuration & Architecture Review",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Container & Kubernetes Security",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Microsoft Azure Security",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "GXPN",
+      "name": "GXPN",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "Defence Evasion (AV / EDR bypass)",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Hardware Security & Reverse Engineering",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Initial Access & Payload Development",
+          "suggested_rating": 3
+        }
+      ]
+    },
+    {
+      "short_name": "eCPPT",
+      "name": "eCPPT",
+      "awarding_body": "INE Security",
+      "skill_links": [
+        {
+          "skill": "External Infrastructure Testing",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Internal Infrastructure Testing",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Lateral Movement & Privilege Escalation",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "eWPTX",
+      "name": "eWPTX",
+      "awarding_body": "INE Security",
+      "skill_links": [
+        {
+          "skill": "API Security Testing",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Core Web Vulnerabilities",
+          "suggested_rating": 3
+        }
+      ]
+    },
+    {
+      "short_name": "eCXD",
+      "name": "eCXD",
+      "awarding_body": "INE Security",
+      "skill_links": [
+        {
+          "skill": "Initial Access & Payload Development",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "eJPT",
+      "name": "eJPT",
+      "awarding_body": "INE Security",
+      "skill_links": [
+        {
+          "skill": "External Infrastructure Testing",
+          "suggested_rating": 1
+        },
+        {
+          "skill": "Internal Infrastructure Testing",
+          "suggested_rating": 1
+        },
+        {
+          "skill": "Vulnerability Scanning & Triage",
+          "suggested_rating": 1
+        }
+      ]
+    },
+    {
+      "short_name": "BSCP",
+      "name": "BSCP",
+      "awarding_body": "PortSwigger",
+      "skill_links": [
+        {
+          "skill": "Authentication & Authorisation Testing",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Core Web Vulnerabilities",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CEH",
+      "name": "CEH",
+      "awarding_body": "EC-Council",
+      "skill_links": [
+        {
+          "skill": "External Infrastructure Testing",
+          "suggested_rating": 1
+        },
+        {
+          "skill": "Internal Infrastructure Testing",
+          "suggested_rating": 1
+        },
+        {
+          "skill": "Vulnerability Scanning & Triage",
+          "suggested_rating": 1
+        }
+      ]
+    },
+    {
+      "short_name": "CSA",
+      "name": "CSA",
+      "awarding_body": "EC-Council",
+      "skill_links": [
+        {
+          "skill": "Incident Response Management",
+          "suggested_rating": 1
+        },
+        {
+          "skill": "SIEM & Log Analysis",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Security Operations (SOC) Consultancy",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "C|ASE .NET",
+      "name": "C|ASE .NET",
+      "awarding_body": "EC-Council",
+      "skill_links": [
+        {
+          "skill": "Secure Code Review — C# / .NET",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Secure SDLC / DevSecOps",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "C|ASE Java",
+      "name": "C|ASE Java",
+      "awarding_body": "EC-Council",
+      "skill_links": [
+        {
+          "skill": "Secure Code Review — Java",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Secure SDLC / DevSecOps",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "Pentest+",
+      "name": "Pentest+",
+      "awarding_body": "CompTIA",
+      "skill_links": [
+        {
+          "skill": "External Infrastructure Testing",
+          "suggested_rating": 1
+        },
+        {
+          "skill": "Internal Infrastructure Testing",
+          "suggested_rating": 1
+        },
+        {
+          "skill": "Vulnerability Scanning & Triage",
+          "suggested_rating": 1
+        }
+      ]
+    },
+    {
+      "short_name": "Security+",
+      "name": "Security+",
+      "awarding_body": "CompTIA",
+      "skill_links": [
+        {
+          "skill": "Build & Hardening Review",
+          "suggested_rating": 1
+        }
+      ]
+    },
+    {
+      "short_name": "CASP+",
+      "name": "CASP+",
+      "awarding_body": "CompTIA",
+      "skill_links": [
+        {
+          "skill": "Risk Assessment & Management",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Security Architecture Review",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "SCS",
+      "name": "SCS",
+      "awarding_body": "Amazon",
+      "skill_links": [
+        {
+          "skill": "Amazon Web Services (AWS) Security",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Cloud Configuration & Architecture Review",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "SAA",
+      "name": "SAA",
+      "awarding_body": "Amazon",
+      "skill_links": [
+        {
+          "skill": "Amazon Web Services (AWS) Security",
+          "suggested_rating": 1
+        },
+        {
+          "skill": "Cloud Configuration & Architecture Review",
+          "suggested_rating": 1
+        }
+      ]
+    },
+    {
+      "short_name": "CCP",
+      "name": "CCP",
+      "awarding_body": "Amazon",
+      "skill_links": [
+        {
+          "skill": "Amazon Web Services (AWS) Security",
+          "suggested_rating": 1
+        }
+      ]
+    },
+    {
+      "short_name": "AZ-500",
+      "name": "AZ-500",
+      "awarding_body": "Microsoft",
+      "skill_links": [
+        {
+          "skill": "Microsoft 365 & Entra ID Security",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Microsoft Azure Security",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "AZ-900",
+      "name": "AZ-900",
+      "awarding_body": "Microsoft",
+      "skill_links": [
+        {
+          "skill": "Microsoft Azure Security",
+          "suggested_rating": 1
+        }
+      ]
+    },
+    {
+      "short_name": "CCSP",
+      "name": "CCSP",
+      "awarding_body": "ISC2",
+      "skill_links": [
+        {
+          "skill": "Cloud Configuration & Architecture Review",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CISSP",
+      "name": "CISSP",
+      "awarding_body": "ISC2",
+      "skill_links": [
+        {
+          "skill": "Risk Assessment & Management",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Security Architecture Review",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Threat Modelling",
+          "suggested_rating": 1
+        }
+      ]
+    },
+    {
+      "short_name": "CSSLP",
+      "name": "CSSLP",
+      "awarding_body": "ISC2",
+      "skill_links": [
+        {
+          "skill": "Secure SDLC / DevSecOps",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Threat Modelling",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "SSCP",
+      "name": "SSCP",
+      "awarding_body": "ISC2",
+      "skill_links": [
+        {
+          "skill": "Build & Hardening Review",
+          "suggested_rating": 1
+        },
+        {
+          "skill": "Security Operations (SOC) Consultancy",
+          "suggested_rating": 1
+        }
+      ]
+    },
+    {
+      "short_name": "CISM",
+      "name": "CISM",
+      "awarding_body": "ISACA",
+      "skill_links": [
+        {
+          "skill": "Incident Response Management",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Risk Assessment & Management",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CRISC",
+      "name": "CRISC",
+      "awarding_body": "ISACA",
+      "skill_links": [
+        {
+          "skill": "Risk Assessment & Management",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Vulnerability Management Programme Consultancy",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CISA",
+      "name": "CISA",
+      "awarding_body": "ISACA",
+      "skill_links": [
+        {
+          "skill": "Compliance & Standards Assessment",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Risk Assessment & Management",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CE",
+      "name": "CE",
+      "awarding_body": "IASME",
+      "skill_links": [
+        {
+          "skill": "Cyber Essentials / CE+ Assessment",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CE+",
+      "name": "CE+",
+      "awarding_body": "IASME",
+      "skill_links": [
+        {
+          "skill": "Cyber Essentials / CE+ Assessment",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Vulnerability Scanning & Triage",
+          "suggested_rating": 1
+        }
+      ]
+    },
+    {
+      "short_name": "GCIH",
+      "name": "GCIH",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "Incident Response Management",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "GCFA",
+      "name": "GCFA",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "Host Forensics (Windows / Linux / macOS)",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Log Analysis & Timeline Reconstruction",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Memory Forensics",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "GCFE",
+      "name": "GCFE",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "Evidence Handling & Chain of Custody",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Host Forensics (Windows / Linux / macOS)",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "GNFA",
+      "name": "GNFA",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "Network Forensics & Packet Analysis",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "GREM",
+      "name": "GREM",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "Malware Analysis & Reverse Engineering",
+          "suggested_rating": 3
+        }
+      ]
+    },
+    {
+      "short_name": "GCTI",
+      "name": "GCTI",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "Cyber Threat Intelligence (CTI)",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "GCDA",
+      "name": "GCDA",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "Detection Engineering (Sigma / YARA)",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "SIEM & Log Analysis",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "GMON",
+      "name": "GMON",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "Security Monitoring & EDR/XDR Operations",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "GCIA",
+      "name": "GCIA",
+      "awarding_body": "GIAC",
+      "skill_links": [
+        {
+          "skill": "Detection Engineering (Sigma / YARA)",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Network Forensics & Packet Analysis",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "ECIH",
+      "name": "ECIH",
+      "awarding_body": "EC-Council",
+      "skill_links": [
+        {
+          "skill": "Incident Response Management",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CHFI",
+      "name": "CHFI",
+      "awarding_body": "EC-Council",
+      "skill_links": [
+        {
+          "skill": "Evidence Handling & Chain of Custody",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Host Forensics (Windows / Linux / macOS)",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Mobile Device Forensics",
+          "suggested_rating": 1
+        }
+      ]
+    },
+    {
+      "short_name": "BTL1",
+      "name": "BTL1",
+      "awarding_body": "Security Blue Team",
+      "skill_links": [
+        {
+          "skill": "Business Email Compromise (BEC) Investigation",
+          "suggested_rating": 1
+        },
+        {
+          "skill": "Incident Response Management",
+          "suggested_rating": 1
+        },
+        {
+          "skill": "SIEM & Log Analysis",
+          "suggested_rating": 1
+        }
+      ]
+    },
+    {
+      "short_name": "BTL2",
+      "name": "BTL2",
+      "awarding_body": "Security Blue Team",
+      "skill_links": [
+        {
+          "skill": "Malware Analysis & Reverse Engineering",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Memory Forensics",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Threat Hunting",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "SC-200",
+      "name": "SC-200",
+      "awarding_body": "Microsoft",
+      "skill_links": [
+        {
+          "skill": "Cloud & M365/Entra Incident Response",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "SIEM & Log Analysis",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CPIA",
+      "name": "CPIA",
+      "awarding_body": "CREST",
+      "skill_links": [
+        {
+          "skill": "Incident Response Management",
+          "suggested_rating": 1
+        },
+        {
+          "skill": "Log Analysis & Timeline Reconstruction",
+          "suggested_rating": 1
+        }
+      ]
+    },
+    {
+      "short_name": "CRIA",
+      "name": "CRIA",
+      "awarding_body": "CREST",
+      "skill_links": [
+        {
+          "skill": "Host Forensics (Windows / Linux / macOS)",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Memory Forensics",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Network Forensics & Packet Analysis",
+          "suggested_rating": 2
+        }
+      ]
+    },
+    {
+      "short_name": "CCIM",
+      "name": "CCIM",
+      "awarding_body": "CREST",
+      "skill_links": [
+        {
+          "skill": "IR Readiness & Crisis Management",
+          "suggested_rating": 2
+        },
+        {
+          "skill": "Incident Response Management",
+          "suggested_rating": 3
+        }
+      ]
+    }
+  ]
+}
