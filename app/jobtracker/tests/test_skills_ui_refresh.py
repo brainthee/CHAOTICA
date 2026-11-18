@@ -204,9 +204,10 @@ class OperationsMenuTests(SkillsUIBase):
             "Billing &amp; Rates",
         ]:
             self.assertIn(group, content)
-        # child items still present, and the hover-flyout sub-menu markup is used
+        # child items still present, and the nested hover-flyout markup is used
+        # (Phoenix nested .dropdown with a right-pointing indicator icon)
         self.assertIn("Skills", content)
-        self.assertIn("dropdown-submenu", content)
+        self.assertIn("dropdown-indicator-icon", content)
 
     def test_group_menu_item_visibility(self):
         from django.test import RequestFactory
