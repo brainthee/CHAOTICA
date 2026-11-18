@@ -156,6 +156,10 @@ class FormRenderTests(SkillsUIBase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "id_skills-TOTAL_FORMS")
         self.assertContains(resp, "Skills demonstrated")
+        # Each row carries a remove control, and the skill picker's select2 media
+        # loads even though QualificationForm itself has no select2 fields.
+        self.assertContains(resp, "qskill-remove")
+        self.assertContains(resp, "django_select2")
 
     def test_skill_detail_renders(self):
         resp = self.client.get(reverse("skill_detail", kwargs={"slug": self.s1.slug}))
