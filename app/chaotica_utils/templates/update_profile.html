@@ -169,18 +169,20 @@
                         </td>
                         <td>
                            <div class="form-check form-switch mb-0 d-flex align-items-center justify-content-center">
-                              <input class="form-check-input" 
+                              <input class="form-check-input"
                               {% if userSkill.rating == 1 %}checked{% else %}{% endif %}
                                  value="1"
                                  type="radio" name="{{ skill.slug }}" id="{{ skill.slug }}">
+                              {% if skill.rating_desc_support %}<span class="fa fa-circle-info text-body-tertiary ms-2 fs-10" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ skill.rating_desc_support }}" aria-hidden="true"></span>{% endif %}
                            </div>
                         </td>
                         <td>
                            <div class="form-check form-switch mb-0 d-flex align-items-center justify-content-center">
-                              <input class="form-check-input" 
+                              <input class="form-check-input"
                               {% if userSkill.rating == 2 %}checked{% else %}{% endif %}
                                  value="2"
                                  type="radio" name="{{ skill.slug }}" id="{{ skill.slug }}">
+                              {% if skill.rating_desc_independent %}<span class="fa fa-circle-info text-body-tertiary ms-2 fs-10" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ skill.rating_desc_independent }}" aria-hidden="true"></span>{% endif %}
                            </div>
                         </td>
                         <td>
@@ -189,6 +191,7 @@
                               {% if userSkill.rating == 3 %}checked{% else %}{% endif %}
                                  value="3"
                                  type="radio" name="{{ skill.slug }}" id="{{ skill.slug }}">
+                              {% if skill.rating_desc_specialist %}<span class="fa fa-circle-info text-body-tertiary ms-2 fs-10" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ skill.rating_desc_specialist }}" aria-hidden="true"></span>{% endif %}
                            </div>
                         </td>
                         <td>
