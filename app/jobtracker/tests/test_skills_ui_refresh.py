@@ -189,6 +189,53 @@ class FormRenderTests(SkillsUIBase):
         self.assertContains(resp, "Independent")
 
 
+class OperationsMenuTests(SkillsUIBase):
+    """The Operations menu is now grouped into second-layer sub-menus."""
+
+    def test_grouped_ops_menu_renders(self):
+        # Any full page carries the top bar; the skill detail reliably 200s.
+        resp = self.client.get(reverse("skill_detail", kwargs={"slug": self.s1.slug}))
+        self.assertEqual(resp.status_code, 200)
+        content = resp.content.decode()
+        for group in [
+            "People &amp; Teams",
+            "Capability &amp; Catalogue",
+            "Delivery",
+            "Billing &amp; Rates",
+        ]:
+            self.assertIn(group, content)
+        # child items still present, and the nested-dropdown markup is used
+        self.assertIn("Skills", content)
+        self.assertIn("dropdown-inside", content)
+
+    def test_group_menu_item_visibility(self):
+        from django.test import RequestFactory
+        from chaotica_utils.utils import GroupMenuItem
+
+        req = RequestFactory().get("/")
+
+        # A plain (non-privileged) authenticated user.
+        plain = User.objects.create_user(email="plain@test.com", password="pw12345")
+        req.user = plain
+        billing = GroupMenuItem(
+            "Billing & Rates", "#", perms=["jobtracker.view_billingcode"]
+        )
+        billing.check(req)
+        self.assertFalse(billing.visible)
+
+        always = GroupMenuItem("People & Teams", "#", always=True)
+        always.check(req)
+        self.assertTrue(always.visible)
+
+        # The superuser sees a perm-gated group.
+        req.user = self.admin
+        billing2 = GroupMenuItem(
+            "Billing & Rates", "#", perms=["jobtracker.view_billingcode"]
+        )
+        billing2.check(req)
+        self.assertTrue(billing2.visible)
+
+
 class CatalogueSerializerTests(SkillsUIBase):
     def _ctx(self):
         return {"request": RequestFactory().get("/")}

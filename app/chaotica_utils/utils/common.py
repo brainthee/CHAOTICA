@@ -224,6 +224,33 @@ class PermMenuItem(MenuItem):
             self.visible = False
 
 
+class GroupMenuItem(MenuItem):
+    """A grouping (sub-menu) header that has no page of its own — it only holds
+    children. Visible when the signed-in user can see at least one child: pass
+    ``perms`` (visible if the user holds ANY of them) and/or ``visible_check``
+    (a ``request -> bool`` callable OR'd with the perms). ``always`` makes it
+    visible to any authenticated user (use when a child is unrestricted).
+
+    Keep each group's ``perms``/``visible_check`` in step with its children's
+    own checks so the group never shows with nothing inside it (there is no
+    reliable auto-hide for empty groups without ``MENU_HIDE_EMPTY``, which would
+    also hide ordinary leaf items)."""
+
+    def check(self, request):
+        if not request.user.is_authenticated:
+            self.visible = False
+            return
+        if getattr(self, "always", False):
+            self.visible = True
+            return
+        perms = getattr(self, "perms", None) or []
+        ok = any(request.user.has_perm(p) for p in perms)
+        extra = getattr(self, "visible_check", None)
+        if not ok and callable(extra):
+            ok = bool(extra(request))
+        self.visible = ok
+
+
 def group_permissions(perm_qs):
     """Group a ``Permission`` queryset by ``app_label · model`` for display.
 
