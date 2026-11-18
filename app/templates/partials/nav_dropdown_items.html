@@ -1,0 +1,43 @@
+{% comment %}
+Renders a list of django-simple-menu items inside a navbar dropdown, supporting
+one nested level (a group with `children`). Used by both the Operations and
+Administration menus so their nesting looks and behaves identically.
+
+A group renders as a header row with a right-pointing indicator and a nested
+`<ul class="dropdown-menu dropdown-submenu">` that flies out to the RIGHT on
+hover (see `.dropdown-submenu` rules in chaotica.css) — matching the top-level
+hover menus and the existing user-menu sub-menus, rather than a click-to-expand
+accordion.
+{% endcomment %}
+{% for item in items %}
+  {% if item.children %}
+    <li>
+      <a class="dropdown-item{% if item.selected %} active{% endif %}" href="#">
+        <div class="dropdown-item-wrapper d-flex align-items-center w-100">
+          {% if item.icon %}<span class="{{ item.icon_prefix|default:'fas fa-' }}{{ item.icon }} fs-8 me-2"></span>{% endif %}
+          <span>{{ item.title }}</span>
+          <span class="fas fa-angle-right ms-auto ps-4 text-body-tertiary"></span>
+        </div>
+      </a>
+      <ul class="dropdown-menu dropdown-submenu">
+        {% for child in item.children %}
+          <li>
+            <a class="dropdown-item{% if child.selected %} active{% endif %}" href="{{ child.url }}">
+              <div class="dropdown-item-wrapper">
+                {% if child.icon %}<span class="{{ child.icon_prefix|default:'fas fa-' }}{{ child.icon }} fs-8 me-2"></span>{% endif %}{{ child.title }}
+              </div>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </li>
+  {% else %}
+    <li>
+      <a class="dropdown-item{% if item.selected %} active{% endif %}" href="{{ item.url }}">
+        <div class="dropdown-item-wrapper">
+          {% if item.icon %}<span class="{{ item.icon_prefix|default:'fas fa-' }}{{ item.icon }} fs-8 me-2"></span>{% endif %}{{ item.title }}
+        </div>
+      </a>
+    </li>
+  {% endif %}
+{% endfor %}

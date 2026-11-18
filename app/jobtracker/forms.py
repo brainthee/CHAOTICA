@@ -3824,6 +3824,7 @@ class QualificationSkillForm(forms.ModelForm):
             attrs={
                 "class": "select2-widget",
                 "data-minimum-input-length": 0,
+                "data-width": "100%",
                 "data-ajax--url": "/autocomplete/skills",
                 "data-ajax--cache": "true",
                 "data-ajax--type": "GET",
@@ -4489,6 +4490,7 @@ class ServiceSkillRequirementGroupForm(forms.ModelForm):
             attrs={
                 "class": "select2-widget",
                 "data-minimum-input-length": 0,
+                "data-width": "100%",
                 "data-ajax--url": "/autocomplete/skills",
                 "data-ajax--cache": "true",
                 "data-ajax--type": "GET",
