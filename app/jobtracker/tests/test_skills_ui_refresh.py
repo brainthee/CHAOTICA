@@ -160,6 +160,8 @@ class FormRenderTests(SkillsUIBase):
         # loads even though QualificationForm itself has no select2 fields.
         self.assertContains(resp, "qskill-remove")
         self.assertContains(resp, "django_select2")
+        # Template comments must not leak into the page (multi-line {# #} don't work).
+        self.assertNotContains(resp, "one-line-per-skill")
 
     def test_skill_detail_renders(self):
         resp = self.client.get(reverse("skill_detail", kwargs={"slug": self.s1.slug}))

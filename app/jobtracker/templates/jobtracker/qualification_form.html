@@ -17,8 +17,7 @@
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
     {{ form.media }}
-    {# QualificationForm has no select2 fields, so pull the skill formset's media
-       (select2 + django_select2.js) in explicitly or the skill picker won't init. #}
+    {% comment %}QualificationForm has no select2 fields, so pull the skill formset's media (select2 + django_select2.js) in explicitly or the skill picker won't init.{% endcomment %}
     {{ skill_formset.media }}
 
     <div class="row g-3 flex-between-end mb-5">
@@ -90,8 +89,7 @@
             {% if skill_formset.non_form_errors %}
               <div class="alert alert-danger py-2 fs-9">{{ skill_formset.non_form_errors }}</div>
             {% endif %}
-            {# Compact, one-line-per-skill table. The suggested rating is the
-               level this qualification proposes to the holder when awarded. #}
+            {% comment %}Compact, one-line-per-skill table. The suggested rating is the level this qualification proposes to the holder when awarded.{% endcomment %}
             <div class="row g-2 px-1 mb-1 d-none d-md-flex fs-10 fw-semibold text-body-tertiary text-uppercase">
               <div class="col-md-7">Skill</div>
               <div class="col-md-4">Suggested rating</div>
