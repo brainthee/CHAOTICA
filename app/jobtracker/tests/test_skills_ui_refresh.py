@@ -243,6 +243,26 @@ class OperationsMenuTests(SkillsUIBase):
         self.assertTrue(billing2.visible)
 
 
+class SkillAutocompleteOrderingTests(SkillsUIBase):
+    def test_results_ordered_by_category_then_skill_name(self):
+        # Two categories out of alphabetical order vs their skills.
+        cat_z = SkillCategory.objects.create(name="Zeta Domain")
+        cat_a = SkillCategory.objects.create(name="Alpha Domain")
+        Skill.objects.create(category=cat_z, name="aaa first-by-name")
+        Skill.objects.create(category=cat_a, name="bravo")
+        Skill.objects.create(category=cat_a, name="alpha")
+        resp = self.client.get(reverse("skill-autocomplete"), {"page_size": 50})
+        texts = [r["text"] for r in resp.json()["results"]]
+        # Category name wins over skill name: Alpha Domain skills precede Zeta's,
+        # and within a category skills are alphabetical.
+        self.assertLess(
+            texts.index("Alpha Domain - alpha"), texts.index("Alpha Domain - bravo")
+        )
+        self.assertLess(
+            texts.index("Alpha Domain - bravo"), texts.index("Zeta Domain - aaa first-by-name")
+        )
+
+
 class CatalogueSerializerTests(SkillsUIBase):
     def _ctx(self):
         return {"request": RequestFactory().get("/")}

@@ -2,6 +2,7 @@ import re
 
 from django.http import JsonResponse
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django_select2.views import AutoResponseView
 from django.contrib.auth.mixins import LoginRequiredMixin
 from guardian.shortcuts import get_objects_for_user
@@ -245,7 +246,7 @@ class SkillAutocomplete(LoginRequiredMixin, AutoResponseView):
         self.page = int(request.GET.get('page', 1))
 
         # Get base queryset with prefetch
-        qs = Skill.objects.all().prefetch_related("category").order_by("category", "name")
+        qs = Skill.objects.all().prefetch_related("category")
 
         # Apply case-insensitive search using iregex for MySQL compatibility
         if self.term:
@@ -254,8 +255,9 @@ class SkillAutocomplete(LoginRequiredMixin, AutoResponseView):
                 Q(category__name__iregex=SEARCH_REGEX.format(re.escape(self.term)))
             )
 
-        # Order by name for consistent results
-        qs = qs.order_by('name')
+        # Order by category name then skill name, alphabetically (case-insensitive
+        # so it holds under prod's binary collation too).
+        qs = qs.order_by(Lower("category__name"), Lower("name"))
 
         # Pagination
         start = (self.page - 1) * self.page_size
