@@ -185,6 +185,18 @@
 
   <script>
     (function () {
+      // Explicitly init the skill pickers already rendered server-side, in
+      // addition to django_select2's own auto-init (guarded so we never
+      // double-init). Keeps the one-of group rows reliable on first paint.
+      function initExisting() {
+        if (window.jQuery && jQuery.fn.djangoSelect2) {
+          jQuery('#group-formset-rows .django-select2')
+            .not('.select2-hidden-accessible')
+            .djangoSelect2();
+        }
+      }
+      if (window.jQuery) { jQuery(initExisting); }
+
       var addBtn = document.getElementById('add-group-row');
       if (!addBtn) { return; }
       var rows = document.getElementById('group-formset-rows');

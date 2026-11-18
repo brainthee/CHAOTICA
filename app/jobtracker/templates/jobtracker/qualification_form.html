@@ -84,25 +84,32 @@
               suggested rating (never lowering a higher self-rating).
             </p>
             {{ skill_formset.management_form }}
+            {% if skill_formset.non_form_errors %}
+              <div class="alert alert-danger py-2 fs-9">{{ skill_formset.non_form_errors }}</div>
+            {% endif %}
             <div id="qskill-formset-rows">
               {% for sform in skill_formset %}
-                <div class="card mb-2 qskill-form-row">
-                  <div class="card-body py-2">
+                <div class="card bg-body-highlight mb-3 qskill-form-row">
+                  <div class="card-body">
                     {{ sform.id }}
                     {% for hidden in sform.hidden_fields %}{{ hidden }}{% endfor %}
-                    <div class="row g-3 align-items-start">
+                    <div class="row g-3 align-items-end">
                       <div class="col-12 col-md-7">
                         <label class="form-label fs-9 fw-semibold mb-1">Skill</label>
                         {{ sform.skill }}
+                        {% if sform.skill.errors %}<div class="text-danger fs-10 mt-1">{{ sform.skill.errors }}</div>{% endif %}
                       </div>
                       <div class="col-8 col-md-4">
                         <label class="form-label fs-9 fw-semibold mb-1">Suggested rating</label>
                         {{ sform.suggested_rating }}
+                        <p class="text-body-tertiary fs-10 mt-1 mb-0">Rating proposed to the holder when awarded.</p>
                       </div>
                       <div class="col-4 col-md-1 text-md-end">
                         {% if sform.instance.pk %}
-                          <label class="form-label fs-10 text-danger d-block mb-1">Remove</label>
-                          <div class="form-check d-inline-block">{{ sform.DELETE }}</div>
+                          <div class="form-check d-inline-flex align-items-center gap-1 mt-2">
+                            {{ sform.DELETE }}
+                            <label class="form-check-label fs-10 text-danger mb-0" for="{{ sform.DELETE.id_for_label }}">Remove</label>
+                          </div>
                         {% endif %}
                       </div>
                     </div>
@@ -111,9 +118,9 @@
               {% endfor %}
             </div>
             <template id="qskill-empty-form">
-              <div class="card mb-2 qskill-form-row">
-                <div class="card-body py-2">
-                  <div class="row g-3 align-items-start">
+              <div class="card bg-body-highlight mb-3 qskill-form-row">
+                <div class="card-body">
+                  <div class="row g-3 align-items-end">
                     <div class="col-12 col-md-7">
                       <label class="form-label fs-9 fw-semibold mb-1">Skill</label>
                       {{ skill_formset.empty_form.skill }}
@@ -121,6 +128,7 @@
                     <div class="col-8 col-md-4">
                       <label class="form-label fs-9 fw-semibold mb-1">Suggested rating</label>
                       {{ skill_formset.empty_form.suggested_rating }}
+                      <p class="text-body-tertiary fs-10 mt-1 mb-0">Rating proposed to the holder when awarded.</p>
                     </div>
                     <div class="col-4 col-md-1"></div>
                   </div>
@@ -178,6 +186,19 @@
 
 <script>
   (function () {
+    // Belt-and-braces: explicitly initialise any skill pickers already in the
+    // DOM. django_select2's auto-init normally handles these on ready, but doing
+    // it here too guarantees the server-rendered rows get a select2 widget
+    // (guarded by :not(.select2-hidden-accessible) so we never double-init).
+    function initExisting() {
+      if (window.jQuery && jQuery.fn.djangoSelect2) {
+        jQuery('#qskill-formset-rows .django-select2')
+          .not('.select2-hidden-accessible')
+          .djangoSelect2();
+      }
+    }
+    if (window.jQuery) { jQuery(initExisting); }
+
     var addBtn = document.getElementById('add-qskill-row');
     if (!addBtn) { return; }
     var rows = document.getElementById('qskill-formset-rows');
