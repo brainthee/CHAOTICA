@@ -187,6 +187,10 @@ def _add_support_draws(
             .select_related("support_role__job", "support_role__job__client")
             .prefetch_related("days")
         )
+    # Burns are budget-only adjustments: they lay no timesheet days and must
+    # never appear on the per-day panel. (They also have no SupportDrawDay rows,
+    # so they would otherwise hit the "older draw" even-spread fallback below.)
+    draws = [d for d in draws if not d.is_burn]
     if not draws:
         return
     if job_assignments is None:
