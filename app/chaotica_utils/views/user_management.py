@@ -272,11 +272,16 @@ def user_code_allocation(request, email):
         sum(1 for e in entries if e["code"]) > 1
         for entries in allocation["per_day"].values()
     )
-    # Per-day table: support can span hundreds of codes a day, so show the
-    # first few and roll the rest into one "+N more" line (the Per code table
-    # still has the full split).
-    per_day_rows = {}
-    for day, entries in allocation["per_day"].items():
+    # Per-day table: show every day in the period so gaps are obvious — a
+    # working day with no allocation renders as "Unallocated", weekends are
+    # muted. Support can span hundreds of codes a day, so show the first few and
+    # roll the rest into one "+N more" line (the Per code table has the full
+    # split).
+    per_day_source = allocation["per_day"]
+    per_day_rows = []
+    day = start
+    while day <= end:
+        entries = per_day_source.get(day, [])
         shown, hidden, support_shown = [], [], 0
         for entry in entries:
             if entry.get("kind") == "support":
@@ -285,7 +290,9 @@ def user_code_allocation(request, email):
                     continue
                 support_shown += 1
             shown.append(entry)
-        per_day_rows[day] = {
+        per_day_rows.append({
+            "day": day,
+            "is_weekend": day.weekday() >= 5,
             "entries": shown,
             "support_more": {
                 "count": len(hidden),
@@ -293,7 +300,8 @@ def user_code_allocation(request, email):
             }
             if hidden
             else None,
-        }
+        })
+        day += datetime.timedelta(days=1)
 
     from constance import config
 

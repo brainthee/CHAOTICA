@@ -136,10 +136,17 @@
               </tr>
             </thead>
             <tbody>
-              {% for day, row in per_day.items %}
-                <tr>
-                  <td class="ps-3">{{ day|date:'D d M Y' }}</td>
+              {% for row in per_day %}
+                <tr{% if row.is_weekend %} class="text-body-tertiary"{% endif %}>
+                  <td class="ps-3">{{ row.day|date:'D d M Y' }}</td>
                   <td>
+                    {% if not row.entries and not row.support_more %}
+                      {% if row.is_weekend %}
+                        <span class="badge badge-phoenix badge-phoenix-secondary">Weekend</span>
+                      {% else %}
+                        <span class="badge badge-phoenix badge-phoenix-warning"><i class="fas fa-circle-question me-1"></i>Unallocated</span>
+                      {% endif %}
+                    {% endif %}
                     {% for entry in row.entries %}
                       <div class="mb-1">
                         {% if entry.code %}
@@ -179,6 +186,7 @@
                       <div class="mb-1">{{ entry.hours|floatformat:2 }}</div>
                     {% endfor %}
                     {% if row.support_more %}<div class="mb-1">{{ row.support_more.hours|floatformat:2 }}</div>{% endif %}
+                    {% if not row.entries and not row.support_more %}<span class="text-body-tertiary">&mdash;</span>{% endif %}
                   </td>
                 </tr>
               {% empty %}
