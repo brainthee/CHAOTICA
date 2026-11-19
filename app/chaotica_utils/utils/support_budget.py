@@ -345,6 +345,9 @@ def build_user_support_budget(user, start=None, end=None):
             "drawn_hours": member["drawn_hours"],
             "period_drawn_hours": period_drawn,
             "remaining_hours": remaining,
+            # Per-job reasons (unprefixed) so the page can badge each row
+            # instead of listing them all in one block at the top.
+            "warnings": list(budget["warnings"]),
         }
         per_job.append(entry)
 

@@ -286,11 +286,6 @@
           {% endif %}
         </div>
         <div class="card-body p-0">
-          {% if support_budget.warnings %}
-          <div class="alert alert-subtle-warning fs-10 m-3 mb-0 py-2">
-            {% for w in support_budget.warnings %}<div>{{ w }}</div>{% endfor %}
-          </div>
-          {% endif %}
           <div class="table-responsive">
             <table class="table table-sm align-middle fs-9 mb-0">
               <thead>
@@ -306,7 +301,12 @@
               <tbody>
                 {% for entry in support_budget.per_job %}
                 <tr>
-                  <td class="ps-3"><a href="{{ entry.job.get_absolute_url }}">{{ entry.job }}</a></td>
+                  <td class="ps-3">
+                    <a href="{{ entry.job.get_absolute_url }}">{{ entry.job }}</a>
+                    {% for w in entry.warnings %}
+                    <span class="badge badge-phoenix badge-phoenix-warning fs-10 ms-1" title="{{ w }}"><i class="fas fa-triangle-exclamation me-1"></i>{{ w }}</span>
+                    {% endfor %}
+                  </td>
                   {% if can_view_loaded_costs %}<td class="text-end">{% if entry.can_view_money %}{{ entry.budget_money|floatformat:2 }}{% else %}<span class="text-body-tertiary" title="No finance permission for this unit">—</span>{% endif %}</td>{% endif %}
                   <td class="text-end">{% if entry.budget_hours != None %}{{ entry.budget_hours|floatformat:1 }}{% else %}—{% endif %}</td>
                   <td class="text-end">{{ entry.period_drawn_hours|floatformat:1 }}</td>
