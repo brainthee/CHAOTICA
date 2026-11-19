@@ -321,6 +321,19 @@ def user_code_allocation(request, email):
         e["can_view_money"] for e in support_budget["per_job"]
     )
 
+    # Per-day "undo": mark which cash-outs the viewer may reverse. A member can
+    # reverse their own; schedulers / managers / finance can reverse anyone's.
+    from jobtracker.views.job import can_reverse_support_draw
+
+    reversible_by_role = {
+        e["role"].pk: can_reverse_support_draw(request.user, e["role"])
+        for e in support_budget["per_job"]
+    }
+    for row in per_day_rows:
+        for pd_entry in row["entries"]:
+            for co in pd_entry.get("cashouts", []):
+                co["can_reverse"] = reversible_by_role.get(co["role_pk"], False)
+
     # Period navigation (prev/next jump by whole timesheet periods).
     from ..utils.periods import period_nav_context
 

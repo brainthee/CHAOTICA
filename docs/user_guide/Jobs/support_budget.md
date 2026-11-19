@@ -228,13 +228,19 @@ anyone into a negative balance.
 A support budget lowered after hours were cashed out (e.g. revenue reduced)
 shows a **negative** remaining balance; nothing is clawed back automatically.
 
-Mistakes are fixed from **Cash-out history**, which is in the job's Support row
-menu and behind the **History** button on the Billing Codes page.
+Mistakes are fixed in three places, all doing the same thing: **Cash-out
+history** (the job's Support row menu and the **History** button on the Billing
+Codes page), and the **Undo** link on each cashed-out day in the Billing Codes
+page's **Per day** panel. Undo from the Per day panel reverses the *whole*
+cash-out that day's hours belong to, not just that one day.
 
 - Members (and their managers) can see their history.
-- Only people with **scheduling rights on the job** or **Can view loaded cost
-  rates** on its unit can **reverse** a cash-out. Reversing deletes the cash-out,
-  returns its value to the remaining budget, and logs it in the job's activity.
+- A **member can reverse their own** cash-outs; in addition, anyone with
+  **scheduling rights on the job**, **support-team management** on its unit, or
+  **Can view loaded cost rates** on its unit can reverse anyone's.
+- Reversing deletes the cash-out, returns its value to the remaining budget, and
+  logs it in the job's activity. It's only possible while the job can still be
+  cashed out.
 
 ## The per-user Billing Codes page
 

@@ -215,7 +215,7 @@ def _add_support_draws(
     # One support entry per (day, code) with the jobs as targets — like
     # scheduled work — rather than one per draw per day (hundreds of draws
     # in a period would otherwise render thousands of rows).
-    merged = {}  # (day, code_id) -> (entry, {job_pk: target})
+    merged = {}  # (day, code_id) -> (entry, {job_pk: target}, {draw_pk: cashout})
     # Code-days already counted by scheduled work, so a day isn't counted twice.
     counted = {
         (day, e["code_id"])
@@ -226,6 +226,7 @@ def _add_support_draws(
     for draw in draws:
         job_pk = draw.support_role.job_id
         label, url, assignments = job_cache[job_pk]
+        job_slug = draw.support_role.job.slug
         planned = list(draw.days.all())
         if planned:
             # Days planned at cash-out (whole free days first).
@@ -256,15 +257,28 @@ def _add_support_draws(
                         "hours": Decimal(0),
                         "kind": "support",
                         "targets": [],
+                        "cashouts": [],
                     }
                     per_day.setdefault(day, []).append(entry)
-                    merged[key] = (entry, {})
-                entry, targets = merged[key]
+                    merged[key] = (entry, {}, {})
+                entry, targets, cashouts = merged[key]
                 entry["hours"] += hours
                 target = targets.setdefault(job_pk, {
                     "label": label, "url": url, "kind": "job", "hours": Decimal(0),
                 })
                 target["hours"] += hours
+                # Record the underlying cash-out (draw) so the page can offer a
+                # per-day "undo". A draw spans several days, so the same cash-out
+                # appears on each of its days; undoing any reverses the whole draw.
+                cashouts.setdefault(draw.pk, {
+                    "draw_id": draw.pk,
+                    "role_pk": draw.support_role_id,
+                    "job_slug": job_slug,
+                    "job_label": label,
+                    "total_hours": draw.hours_drawn,
+                    "period_start": draw.period_start,
+                    "period_end": draw.period_end,
+                })
                 alloc["stats"]["support_hours"] += hours
                 if code is not None:
                     summary = per_code.setdefault(code.id, {
@@ -277,8 +291,11 @@ def _add_support_draws(
                         summary["days"] += 1
                         counted.add(key)
 
-    for entry, targets in merged.values():
+    for entry, targets, cashouts in merged.values():
         entry["targets"] = sorted(targets.values(), key=lambda t: str(t["label"]))
+        entry["cashouts"] = sorted(
+            cashouts.values(), key=lambda c: (str(c["job_label"]), c["draw_id"])
+        )
 
     alloc["per_day"] = {d: per_day[d] for d in sorted(per_day)}
 

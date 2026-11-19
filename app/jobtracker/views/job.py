@@ -601,6 +601,25 @@ def can_reverse_support_draws(user, job):
     )
 
 
+def can_reverse_support_draw(user, support_role):
+    """Who may reverse a *specific* cash-out: anyone who can reverse the job's
+    draws (scheduler / manager / finance), plus the member themselves for their
+    own cash-out — while the job can still be cashed out.
+
+    Letting a member undo their own cash-out is deliberate: it's their budget,
+    and the reversal is logged in the job's activity either way.
+    """
+    if support_role.job.status not in JobStatuses.SUPPORT_DRAWABLE_STATUSES:
+        return False
+    if can_reverse_support_draws(user, support_role.job):
+        return True
+    return bool(
+        getattr(user, "is_authenticated", False)
+        and support_role.user_id
+        and support_role.user_id == user.id
+    )
+
+
 def can_cash_out_support_role(user, support_role):
     """Who may cash out a support role from the job page (on top of
     ``manage_members``): the member themselves, their managers, or unit
@@ -627,7 +646,7 @@ def _render_support_draws(request, job, support_role):
         "job": job,
         "instance": support_role,
         "draws": list(support_role.draws.select_related("created_by")),
-        "can_reverse": can_reverse_support_draws(request.user, job),
+        "can_reverse": can_reverse_support_draw(request.user, support_role),
         "can_view_money": can_view_money,
     }
     return loader.render_to_string(
@@ -664,7 +683,7 @@ def job_support_team_draw_delete(request, slug, pk, draw_pk):
     job = get_object_or_404(Job, slug=slug)
     support_role = get_object_or_404(JobSupportTeamRole, pk=pk, job=job)
     draw = get_object_or_404(support_role.draws, pk=draw_pk)
-    if not can_reverse_support_draws(request.user, job):
+    if not can_reverse_support_draw(request.user, support_role):
         return HttpResponseForbidden()
     with transaction.atomic():
         log_system_activity(

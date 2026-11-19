@@ -557,7 +557,45 @@ $(function() {
             syncAutoDrawHours(form);
         }
     });
-    
+
+    // Generic AJAX form for non-modal, inline actions (e.g. per-day cash-out
+    // undo): POST, then on {form_is_valid:true} reload keeping the active tab.
+    // Delegated so it works on lazily-rendered content. Put a native
+    // onsubmit="return confirm(...)" on the form for a prompt.
+    $(document).on("submit", ".js-ajax-reload-form", function() {
+        var form = $(this);
+        if (!lockSubmit(form)) {
+            return false;
+        }
+        $.ajax({
+            url: form.attr("action"),
+            data: form.serialize(),
+            type: form.attr("method") || "post",
+            dataType: "json",
+            success: function(data) {
+                if (data.form_is_valid) {
+                    if (data.next) { goNext(data.next); } else { reloadWithTabContext(); }
+                } else {
+                    unlockSubmit(form);
+                    Swal.fire({
+                        title: "Couldn't do that",
+                        text: data.error || "Please try again.",
+                        icon: "error"
+                    });
+                }
+            },
+            error: function() {
+                unlockSubmit(form);
+                Swal.fire({
+                    title: "Something went wrong",
+                    text: "The action could not be completed. Please try again.",
+                    icon: "error"
+                });
+            }
+        });
+        return false;
+    });
+
 
     const themeController = document.body;
 
