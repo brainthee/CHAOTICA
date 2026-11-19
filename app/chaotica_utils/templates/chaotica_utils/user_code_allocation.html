@@ -323,7 +323,7 @@
                     {% for b in entry.warning_badges %}
                     <span class="badge badge-phoenix badge-phoenix-warning me-1" title="{{ entry.warnings|join:' ' }}">{{ b }}</span>
                     {% endfor %}
-                    {% if entry.remaining_hours != None and entry.remaining_hours > 0 %}
+                    {% if entry.drawable_hours %}
                     <button class="btn btn-sm btn-phoenix-success py-0 px-2 fs-10 js-load-modal-form"
                        data-url="{% url 'user_support_draw' email=userProfile.email role_pk=entry.role.pk %}?start={{ start_date|date:'Y-m-d' }}&amp;end={{ end_date|date:'Y-m-d' }}">
                        Cash out
