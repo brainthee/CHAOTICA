@@ -1,0 +1,46 @@
+{% comment %}
+Renders a list of django-simple-menu items inside a navbar dropdown, supporting
+one nested level (a group with `children`). Used by both the Operations and
+Administration menus so their nesting looks and behaves identically.
+
+A group is a nested Phoenix `.dropdown` (NOT `.dropdown-inside`): the theme
+positions `.dropdown .dropdown .dropdown-menu` at `top:0; left:100%` (flies out
+to the RIGHT) and Phoenix's `data-dropdown-on-hover` handler opens any
+`.dropdown-toggle` on hover (it skips only `.dropdown-inside`). So the sub-menu
+opens to the right on hover, matching the top-level menus. The
+`dropdown-indicator-icon` chevron sits on the right (its wrapper is laid out
+row-reverse) and points right to signal the fly-out.
+{% endcomment %}
+{% for item in items %}
+  {% if item.children %}
+    <li class="dropdown">
+      <a class="dropdown-item dropdown-toggle{% if item.selected %} active{% endif %}" href="#" role="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+        <div class="dropdown-item-wrapper">
+          <span class="uil uil-angle-right dropdown-indicator-icon"></span>
+          <span class="flex-1">
+            {% if item.icon %}<span class="{{ item.icon_prefix|default:'fas fa-' }}{{ item.icon }} fs-8 me-2"></span>{% endif %}{{ item.title }}
+          </span>
+        </div>
+      </a>
+      <ul class="dropdown-menu">
+        {% for child in item.children %}
+          <li>
+            <a class="dropdown-item{% if child.selected %} active{% endif %}" href="{{ child.url }}">
+              <div class="dropdown-item-wrapper">
+                {% if child.icon %}<span class="{{ child.icon_prefix|default:'fas fa-' }}{{ child.icon }} fs-8 me-2"></span>{% endif %}{{ child.title }}
+              </div>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </li>
+  {% else %}
+    <li>
+      <a class="dropdown-item{% if item.selected %} active{% endif %}" href="{{ item.url }}">
+        <div class="dropdown-item-wrapper">
+          {% if item.icon %}<span class="{{ item.icon_prefix|default:'fas fa-' }}{{ item.icon }} fs-8 me-2"></span>{% endif %}{{ item.title }}
+        </div>
+      </a>
+    </li>
+  {% endif %}
+{% endfor %}

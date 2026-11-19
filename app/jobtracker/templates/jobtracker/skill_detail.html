@@ -25,208 +25,136 @@
 {% endblock %}
 
 {% block content %}
+  {# Header #}
   <div class="row px-5">
     <div class="col-12">
       <div class="row align-items-center justify-content-between g-3 mt-0 mb-0">
         <div class="col-6 col-md-auto">
-          <h2 class="mb-2">Skill Detail</h2>
+          <h2 class="mb-0">{{ skill.name }}</h2>
+          <p class="text-body-tertiary fs-9 mb-0">{{ skill.category }}</p>
         </div>
-
         <div class="col-md-auto">
-          <div class="d-flex">
+          <div class="d-flex gap-2">
             {% if perms.jobtracker.change_skill %}
-            <a href="{% url 'skill_update' skill.slug %}" class="btn btn-outline-secondary ms-auto m-1">Edit</a>
+            <a href="{% url 'skill_update' skill.slug %}" class="btn btn-outline-secondary">Edit</a>
             {% endif %}
             {% if perms.jobtracker.delete_skill %}
-            <a href="{% url 'skill_delete' skill.slug %}" class="btn btn-outline-danger ms-auto m-1">Delete</a>  
-            {% endif %}          
+            <a href="{% url 'skill_delete' skill.slug %}" class="btn btn-outline-danger">Delete</a>
+            {% endif %}
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <div class="row justify-content-between ms-3 me-3 g-3 mt-0 mb-0">
-    <div class="col-4 g-3">
-      <div class="card">
+  {# Info + team breakdown #}
+  <div class="row px-5 g-3 mt-3 mb-3">
+    <div class="col-12 col-xl-5">
+      <div class="card h-100">
+        <div class="card-header pb-0"><h5 class="mb-0">Skill Details</h5></div>
         <div class="card-body">
-          <div class="row align-items-center g-3">
-            <div class="col-12 col-sm-auto flex-1">
-              <h3 class="fw-bolder mb-2 line-clamp-1">{{ skill.name }}</h3>
-
-              <table class="w-100 table-stats table-stats">
-                <caption>Skill Info</caption>
-                <tbody>
-                  <tr>
-                    <th></th>
-                    <th></th>
-                    <th></th>
-                  </tr>
-                  <tr>
-                    <td class="py-2">
-                      <div class="d-flex align-items-center">
-                        <div class="d-flex bg-info rounded-circle flex-center me-3" style="width:24px; height:24px"></div>
-                        <p class="fw-bold mb-0">Category</p>
-                      </div>
-                    </td>
-                    <td class="py-2 d-none d-sm-block pe-sm-2">:</td>
-                    <td class="py-2">
-                      <p class="ps-6 ps-sm-0 fw-semi-bold mb-0">{{ skill.category }}</p>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td class="py-2">
-                      <div class="d-flex align-items-center">
-                        <div class="d-flex bg-info rounded-circle flex-center me-3" style="width:24px; height:24px"></div>
-                        <p class="fw-bold mb-0">Services Required For</p>
-                      </div>
-                    </td>
-                    <td class="py-2 d-none d-sm-block pe-sm-2">:</td>
-                    <td class="py-2">
-                      <div class="ps-6 ps-sm-0 fw-semi-bold mb-0">
-                        {% for service in skill.services_skill_required.all %}
-                          <a href="{% url 'service_detail' service.slug %}" class="badge badge-phoenix-info me-1 mb-1">{{ service.name }}</a>
-                        {% empty %}
-                          <span class="text-muted">None</span>
-                        {% endfor %}
-                      </div>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td class="py-2">
-                      <div class="d-flex align-items-center">
-                        <div class="d-flex bg-info rounded-circle flex-center me-3" style="width:24px; height:24px"></div>
-                        <p class="fw-bold mb-0">Services Desired For</p>
-                      </div>
-                    </td>
-                    <td class="py-2 d-none d-sm-block pe-sm-2">:</td>
-                    <td class="py-2">
-                      <div class="ps-6 ps-sm-0 fw-semi-bold mb-0">
-                        {% for service in skill.services_skill_desired.all %}
-                          <a href="{% url 'service_detail' service.slug %}" class="badge badge-phoenix-secondary me-1 mb-1">{{ service.name }}</a>
-                        {% empty %}
-                          <span class="text-muted">None</span>
-                        {% endfor %}
-                      </div>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td class="py-2">
-                      <div class="d-flex align-items-center">
-                        <div class="d-flex bg-info rounded-circle flex-center me-3" style="width:24px; height:24px"></div>
-                        <p class="fw-bold mb-0">Prerequisites</p>
-                      </div>
-                    </td>
-                    <td class="py-2 d-none d-sm-block pe-sm-2">:</td>
-                    <td class="py-2">
-                      <div class="ps-6 ps-sm-0 fw-semi-bold mb-0">
-                        {% for prereq in skill.prerequisites.all %}
-                          <a href="{{ prereq.get_absolute_url }}" class="badge badge-phoenix-warning me-1 mb-1">{{ prereq.name }}</a>
-                        {% empty %}
-                          <span class="text-muted">None</span>
-                        {% endfor %}
-                      </div>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td class="py-2">
-                      <div class="d-flex align-items-center">
-                        <div class="d-flex bg-info rounded-circle flex-center me-3" style="width:24px; height:24px"></div>
-                        <p class="fw-bold mb-0">Related Skills</p>
-                      </div>
-                    </td>
-                    <td class="py-2 d-none d-sm-block pe-sm-2">:</td>
-                    <td class="py-2">
-                      <div class="ps-6 ps-sm-0 fw-semi-bold mb-0">
-                        {% for related in skill.related_skills.all %}
-                          <a href="{{ related.get_absolute_url }}" class="badge badge-phoenix-primary me-1 mb-1">{{ related.name }}</a>
-                        {% empty %}
-                          <span class="text-muted">None</span>
-                        {% endfor %}
-                      </div>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td class="py-2">
-                      <div class="d-flex align-items-center">
-                        <div class="d-flex bg-info rounded-circle flex-center me-3" style="width:24px; height:24px"></div>
-                        <p class="fw-bold mb-0">Evidenced By</p>
-                      </div>
-                    </td>
-                    <td class="py-2 d-none d-sm-block pe-sm-2">:</td>
-                    <td class="py-2">
-                      <div class="ps-6 ps-sm-0 fw-semi-bold mb-0">
-                        {% for qualification in skill.qualifications.all %}
-                          {% include 'partials/qualification/qualification_badge.html' with qualification=qualification %}
-                        {% empty %}
-                          <span class="text-muted">None</span>
-                        {% endfor %}
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <table class="table table-sm fs-9 mb-0 align-middle">
+            <tbody>
+              <tr>
+                <td class="text-body-tertiary fw-semibold" style="width:40%">Category</td>
+                <td><a href="{{ skill.category.get_absolute_url }}">{{ skill.category }}</a></td>
+              </tr>
+              <tr>
+                <td class="text-body-tertiary fw-semibold">Services required for</td>
+                <td>
+                  {% for service in skill.services_skill_required.all %}
+                    <a href="{% url 'service_detail' service.slug %}" class="badge badge-phoenix badge-phoenix-info me-1 mb-1">{{ service.name }}</a>
+                  {% empty %}<span class="text-body-tertiary">None</span>{% endfor %}
+                </td>
+              </tr>
+              <tr>
+                <td class="text-body-tertiary fw-semibold">Services desired for</td>
+                <td>
+                  {% for service in skill.services_skill_desired.all %}
+                    <a href="{% url 'service_detail' service.slug %}" class="badge badge-phoenix badge-phoenix-secondary me-1 mb-1">{{ service.name }}</a>
+                  {% empty %}<span class="text-body-tertiary">None</span>{% endfor %}
+                </td>
+              </tr>
+              <tr>
+                <td class="text-body-tertiary fw-semibold">Prerequisites</td>
+                <td>
+                  {% for prereq in skill.prerequisites.all %}
+                    <a href="{{ prereq.get_absolute_url }}" class="badge badge-phoenix badge-phoenix-warning me-1 mb-1">{{ prereq.name }}</a>
+                  {% empty %}<span class="text-body-tertiary">None</span>{% endfor %}
+                </td>
+              </tr>
+              <tr>
+                <td class="text-body-tertiary fw-semibold">Related skills</td>
+                <td>
+                  {% for related in skill.related_skills.all %}
+                    <a href="{{ related.get_absolute_url }}" class="badge badge-phoenix badge-phoenix-primary me-1 mb-1">{{ related.name }}</a>
+                  {% empty %}<span class="text-body-tertiary">None</span>{% endfor %}
+                </td>
+              </tr>
+              <tr>
+                <td class="text-body-tertiary fw-semibold">Evidenced by</td>
+                <td>
+                  {% for link in skill.qualification_links.all %}
+                    <span class="badge badge-phoenix badge-phoenix-secondary me-1 mb-1" title="Suggests {{ link.get_suggested_rating_display }}">
+                      {{ link.qualification.short_name|default:link.qualification.name }}
+                      {% if link.suggested_rating == 3 %}· Specialist{% elif link.suggested_rating == 2 %}· Independent{% else %}· Support{% endif %}
+                    </span>
+                  {% empty %}<span class="text-body-tertiary">None</span>{% endfor %}
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
 
-    <div class="col-4">
-      <div class="card">
+    <div class="col-12 col-xl-7">
+      <div class="card h-100">
+        <div class="card-header pb-0"><h5 class="mb-0">Team breakdown</h5></div>
         <div class="card-body">
-          <div class="row align-items-center g-3">
-            <div class="col-12 col-sm-auto flex-1">
-              <h3 class="fw-bolder mb-2 line-clamp-1">
-                  Description
-              </h3>
-              {% if skill.description %}
-                {{ skill.description }}
-              {% endif %}
-            </div>
-          </div>
-
+          <div id="skill-team-breakdown-chart" style="min-height:220px"></div>
         </div>
       </div>
-
-      {% if skill.has_rating_descriptors %}
-      <div class="card mt-3">
-        <div class="card-body">
-          <h3 class="fw-bolder mb-3">What the ratings mean</h3>
-          <div class="d-flex mb-3">
-            <span class="badge badge-phoenix badge-phoenix-warning me-3" style="height:fit-content;">Require Support</span>
-            <div class="flex-1">{{ skill.rating_desc_support|default:"—" }}</div>
-          </div>
-          <div class="d-flex mb-3">
-            <span class="badge badge-phoenix badge-phoenix-info me-3" style="height:fit-content;">Independent</span>
-            <div class="flex-1">{{ skill.rating_desc_independent|default:"—" }}</div>
-          </div>
-          <div class="d-flex">
-            <span class="badge badge-phoenix badge-phoenix-success me-3" style="height:fit-content;">Specialist</span>
-            <div class="flex-1">{{ skill.rating_desc_specialist|default:"—" }}</div>
-          </div>
-        </div>
-      </div>
-      {% endif %}
-    </div>
-
-    <div class="col-4">
-      <div id="skill-team-breakdown-chart" style="min-height:200px"></div>
     </div>
   </div>
 
+  {# Description + rating descriptors #}
+  <div class="row px-5 g-3 mb-3">
+    <div class="col-12 col-xl-5">
+      <div class="card h-100">
+        <div class="card-header pb-0"><h5 class="mb-0">Description &amp; scope</h5></div>
+        <div class="card-body">
+          {% if skill.description %}
+            <p class="text-body-secondary fs-9 mb-0">{{ skill.description|linebreaksbr }}</p>
+          {% else %}
+            <span class="text-body-tertiary">No description yet.</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="col-12 col-xl-7">
+      <div class="card h-100">
+        <div class="card-header"><h5 class="mb-0"><i class="fa-solid fa-ranking-star me-2 text-body-tertiary"></i>What the ratings mean</h5></div>
+        <div class="card-body">
+          {% if skill.has_rating_descriptors %}
+            <div class="d-flex mb-3"><span class="badge badge-phoenix badge-phoenix-warning me-3" style="height:fit-content;">Require Support</span><div class="flex-1 fs-9">{{ skill.rating_desc_support|default:"—" }}</div></div>
+            <div class="d-flex mb-3"><span class="badge badge-phoenix badge-phoenix-success me-3" style="height:fit-content;">Independent</span><div class="flex-1 fs-9">{{ skill.rating_desc_independent|default:"—" }}</div></div>
+            <div class="d-flex"><span class="badge badge-phoenix badge-phoenix-primary me-3" style="height:fit-content;">Specialist</span><div class="flex-1 fs-9">{{ skill.rating_desc_specialist|default:"—" }}</div></div>
+          {% else %}
+            <p class="text-body-tertiary fs-9 mb-0">No per-level descriptors set for this skill — the global rating labels apply (Require Support / Independent / Specialist).</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {# Tabs section #}
   <div class="row g-0 mt-3 border-1 border-top bg-body-secondary h-100">
     <div class="col-12 px-6 pt-3 border-1 border-end">
       <div class="row mx-1">
         <ul class="nav nav-underline scrollbar flex-nowrap w-100 pb-1 mb-3" id="sectionNav" role="tablist" style="overflow-y: hidden;">
           <li class="nav-item text-nowrap me-2" role="presentation">
-            <a class="nav-link active" id="team-tab" data-bs-toggle="tab" href="#team" role="tab" aria-controls="tab-team" aria-selected="true"><span class="fa-solid fa-video me-2 tab-icon-color"></span>Team</a>
-          </li>
-          <li class="nav-item text-nowrap me-2" role="presentation">
-            <a class="nav-link" id="services-tab" data-bs-toggle="tab" href="#services" role="tab" aria-controls="tab-services" aria-selected="false" tabindex="-1"><span class="fa-solid fa-clipboard me-2 tab-icon-color"></span>Services</a>
-          </li>
-          <li class="nav-item text-nowrap me-2" role="presentation">
-            <a class="nav-link" id="engagements-tab" data-bs-toggle="tab" href="#engagements" role="tab" aria-controls="tab-engagements" aria-selected="false" tabindex="-1"><span class="fa-solid fa-clipboard me-2 tab-icon-color"></span>Previous Engagements</a>
+            <a class="nav-link active" id="team-tab" data-bs-toggle="tab" href="#team" role="tab" aria-controls="tab-team" aria-selected="true"><span class="fa-solid fa-users me-2 tab-icon-color"></span>Team</a>
           </li>
           <li class="nav-item text-nowrap me-2" role="presentation">
             <a class="nav-link" id="activity-tab" data-bs-toggle="tab" href="#activity" role="tab" aria-controls="tab-activity" aria-selected="false" tabindex="-1"><span class="fa-solid fa-clock-rotate-left me-2 tab-icon-color"></span>Activity</a>
@@ -238,10 +166,6 @@
             <h4 class="mb-3">Members with this skill</h4>
             {% include 'partials/skill/user_skill_table.html' %}
           </div>
-
-          <div class="tab-pane fade" id="services" role="tabpanel" aria-labelledby="services-tab"></div>
-
-          <div class="tab-pane fade" id="engagements" role="tabpanel" aria-labelledby="engagements-tab"></div>
 
           <div class="tab-pane fade" id="activity" role="tabpanel" aria-labelledby="activity-tab">
             {% include 'partials/audit_activity.html' %}

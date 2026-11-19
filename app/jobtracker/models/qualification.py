@@ -45,6 +45,9 @@ class AwardingBody(models.Model):
     def __str__(self):
         return "%s" % (self.name)
 
+    def get_absolute_url(self):
+        return reverse("awardingbody_detail", kwargs={"slug": self.slug})
+
     class Meta:
         ordering = [Lower("name")]
         unique_together = (("name"), ("slug"))

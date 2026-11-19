@@ -134,6 +134,7 @@ class QualificationFormTests(TestCase):
 
     def test_form_valid(self):
         form = QualificationForm(data={
+            "awarding_body": self.body.pk,
             "name": "CRT",
             "short_name": "CRT",
             "validity_period": 1095,

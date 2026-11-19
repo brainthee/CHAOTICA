@@ -1,7 +1,11 @@
 from django.urls import reverse
 from menu import Menu, MenuItem
-from chaotica_utils.utils import PermMenuItem, RoleMenuItem
+from chaotica_utils.utils import PermMenuItem, RoleMenuItem, GroupMenuItem
 from .views.lcr import can_view_any_lcr
+
+
+def _auth(request):
+    return request.user.is_authenticated
 
 
 Menu.add_item(
@@ -65,135 +69,128 @@ Menu.add_item(
     ),
 )
 
+
+# ---------------------------------------------------------------------------
+# Operations menu — grouped into sub-menus (second layer). Each group's
+# visibility (perms / always / visible_check) mirrors its children's own checks
+# so a group never appears empty. Add new ops items to the relevant group's
+# ``children`` tuple rather than as a flat ``add_item("ops", ...)``.
+# ---------------------------------------------------------------------------
+
 Menu.add_item(
     "ops",
-    PermMenuItem(
-        "Teams",
-        reverse("team_list"),
-        check=lambda request: request.user.is_authenticated,
-        icon="people-group",
-        perm="jobtracker.view_team",
+    GroupMenuItem(
+        "People & Teams",
+        "#",
+        icon="users",
         weight=1,
+        always=True,  # "Manage Leave" is open to every authenticated user
+        children=(
+            PermMenuItem(
+                "Teams", reverse("team_list"), icon="people-group",
+                perm="jobtracker.view_team", weight=1,
+            ),
+            PermMenuItem(
+                "Organisational Units", reverse("organisationalunit_list"),
+                icon="building", perm="jobtracker.view_organisationalunit", weight=2,
+            ),
+            MenuItem(
+                "Manage Leave", reverse("manage_leave"),
+                icon="person-walking-arrow-right", weight=3, check=_auth,
+            ),
+            PermMenuItem(
+                "Manage Holidays", reverse("holiday_list"), icon="umbrella-beach",
+                perm="chaotica_utils.manage_holidays", weight=4,
+            ),
+            PermMenuItem(
+                "Manage Job Levels", reverse("job_level_list"),
+                icon="money-bill-trend-up", perm="chaotica_utils.manage_holidays",
+                weight=5,
+            ),
+        ),
     ),
 )
 
 Menu.add_item(
     "ops",
-    PermMenuItem(
-        "Skills",
-        reverse("skill_list"),
-        check=lambda request: request.user.is_authenticated,
-        icon="readme",
-        perm="jobtracker.view_skill",
-        icon_prefix="fab fa-",
-        weight=1,
+    GroupMenuItem(
+        "Capability & Catalogue",
+        "#",
+        icon="sitemap",
+        weight=2,
+        perms=[
+            "jobtracker.view_skill",
+            "jobtracker.view_service",
+            "jobtracker.view_qualification",
+            "jobtracker.manage_scoping",
+        ],
+        children=(
+            PermMenuItem(
+                "Skills", reverse("skill_list"), icon="readme",
+                icon_prefix="fab fa-", perm="jobtracker.view_skill", weight=1,
+            ),
+            PermMenuItem(
+                "Services", reverse("service_list"), icon="laptop-code",
+                perm="jobtracker.view_service", weight=2,
+            ),
+            PermMenuItem(
+                "Qualifications", reverse("qualification_list"), icon="certificate",
+                perm="jobtracker.view_qualification", weight=3,
+            ),
+            PermMenuItem(
+                "Scoping Templates", reverse("scoping_template_list"),
+                icon="ruler-combined", perm="jobtracker.manage_scoping", weight=4,
+            ),
+        ),
     ),
 )
+
 Menu.add_item(
     "ops",
-    PermMenuItem(
-        "Services",
-        reverse("service_list"),
-        check=lambda request: request.user.is_authenticated,
-        perm="jobtracker.view_service",
-        icon="laptop-code",
-        weight=1,
-    ),
-)
-Menu.add_item(
-    "ops",
-    PermMenuItem(
-        "Scoping Templates",
-        reverse("scoping_template_list"),
-        check=lambda request: request.user.is_authenticated,
-        perm="jobtracker.manage_scoping",
-        icon="ruler-combined",
-        weight=1,
-    ),
-)
-Menu.add_item(
-    "ops",
-    PermMenuItem(
-        "Qualifications",
-        reverse("qualification_list"),
-        check=lambda request: request.user.is_authenticated,
-        perm="jobtracker.view_qualification",
-        icon="certificate",
-        weight=1,
-    ),
-)
-Menu.add_item(
-    "ops",
-    PermMenuItem(
-        "Projects",
-        reverse("project_list"),
-        check=lambda request: request.user.is_authenticated,
-        perm="jobtracker.view_project",
+    GroupMenuItem(
+        "Delivery",
+        "#",
         icon="diagram-project",
         weight=3,
+        perms=[
+            "jobtracker.view_project",
+            "jobtracker.view_workflowtask",
+        ],
+        children=(
+            PermMenuItem(
+                "Projects", reverse("project_list"), icon="diagram-project",
+                perm="jobtracker.view_project", weight=1,
+            ),
+            PermMenuItem(
+                "Workflow Checklists", reverse("wf_tasks_list"), icon="list-check",
+                perm="jobtracker.view_workflowtask", weight=2,
+            ),
+        ),
     ),
 )
+
 Menu.add_item(
     "ops",
-    PermMenuItem(
-        "Workflow Checklists",
-        reverse("wf_tasks_list"),
-        check=lambda request: request.user.is_authenticated,
-        perm="jobtracker.view_workflowtask",
-        icon="list-check",
-        weight=5,
-    ),
-)
-Menu.add_item(
-    "ops",
-    MenuItem(
-        "Manage Leave",
-        reverse("manage_leave"),
-        check=lambda request: request.user.is_authenticated,
-        icon="person-walking-arrow-right",
-        weight=6,
-    ),
-)
-Menu.add_item(
-    "ops",
-    PermMenuItem(
-        "Billing Codes",
-        reverse("billingcode_list"),
-        check=lambda request: request.user.is_authenticated,
-        perm="jobtracker.view_billingcode",
+    GroupMenuItem(
+        "Billing & Rates",
+        "#",
         icon="receipt",
-        weight=5,
-    ),
-)
-Menu.add_item(
-    "ops",
-    PermMenuItem(
-        "Billing Analytics",
-        reverse("billingcode_analytics"),
-        check=lambda request: request.user.is_authenticated,
-        perm="jobtracker.view_billingcode",
-        icon="chart-pie",
-        weight=5,
-    ),
-)
-Menu.add_item(
-    "ops",
-    MenuItem(
-        "Loaded Cost Rates",
-        reverse("lcr_list"),
-        check=lambda request: can_view_any_lcr(request.user),
-        icon="sterling-sign",
-        weight=5,
-    ),
-)
-Menu.add_item(
-    "ops",
-    PermMenuItem(
-        "Organisational Units",
-        reverse("organisationalunit_list"),
-        check=lambda request: request.user.is_authenticated,
-        perm="jobtracker.view_organisationalunit",
-        icon="building",
-        weight=10,
+        weight=4,
+        perms=["jobtracker.view_billingcode"],
+        visible_check=lambda request: can_view_any_lcr(request.user),
+        children=(
+            PermMenuItem(
+                "Billing Codes", reverse("billingcode_list"), icon="receipt",
+                perm="jobtracker.view_billingcode", weight=1,
+            ),
+            PermMenuItem(
+                "Billing Analytics", reverse("billingcode_analytics"),
+                icon="chart-pie", perm="jobtracker.view_billingcode", weight=2,
+            ),
+            MenuItem(
+                "Loaded Cost Rates", reverse("lcr_list"), icon="sterling-sign",
+                weight=3, check=lambda request: can_view_any_lcr(request.user),
+            ),
+        ),
     ),
 )

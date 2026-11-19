@@ -51,88 +51,130 @@
           <h4 class="mb-3">Name</h4>
           {{ form.name|as_crispy_field }}
 
-          <div class="row mb-6">
+          <div class="row mb-5">
             <div class="col-12">
               <h4 class="mb-3">Description</h4>
               {{ form.description|as_crispy_field }}
             </div>
           </div>
+
+          {# Skills — required, desired and one-of groups together, full width #}
+          <div class="card mb-4">
+            <div class="card-header pb-0">
+              <h4 class="mb-1">Skills</h4>
+              <p class="text-body-tertiary fs-9 mb-0">
+                Service readiness — who can conduct or lead this service — is computed from these skills.
+              </p>
+            </div>
+            <div class="card-body">
+              <div class="mb-4">
+                <label class="form-label fw-bold mb-1">Required skills</label>
+                <p class="text-body-tertiary fs-9 mb-2">
+                  To count as able to deliver this service, a person must hold <strong>all</strong> of these
+                  (at the evaluated rating). This is an AND-list.
+                </p>
+                {{ form.skillsRequired|as_crispy_field }}
+              </div>
+
+              <div class="mb-4">
+                <label class="form-label fw-bold mb-1">Desired skills</label>
+                <p class="text-body-tertiary fs-9 mb-2">
+                  Strengthen the team but aren't essential — reported as coverage, they don't gate readiness.
+                </p>
+                {{ form.skillsDesired|as_crispy_field }}
+              </div>
+
+              <div class="mb-1">
+                <label class="form-label fw-bold mb-1">"One-of" skill groups</label>
+                <p class="text-body-tertiary fs-9 mb-3">
+                  OR-sets layered on top of the required skills: holding <strong>any one</strong> of a group's
+                  skills satisfies it — e.g. a mobile platform (iOS <em>or</em> Android) or a code-review
+                  language. Use a group instead of forcing every variant into "Required".
+                </p>
+                {{ group_formset.management_form }}
+                <div id="group-formset-rows">
+                  {% for gform in group_formset %}
+                    <div class="card bg-body-highlight mb-3 group-form-row">
+                      <div class="card-body">
+                        {{ gform.id }}
+                        {% for hidden in gform.hidden_fields %}{{ hidden }}{% endfor %}
+                        <div class="row g-3 align-items-end mb-3">
+                          <div class="col-12 {% if gform.instance.pk %}col-md-9{% else %}col-md-12{% endif %}">
+                            <label class="form-label fs-9 fw-semibold mb-1">Group label</label>
+                            {{ gform.name }}
+                          </div>
+                          {% if gform.instance.pk %}
+                          <div class="col-12 col-md-3">
+                            <div class="form-check">
+                              {{ gform.DELETE }}
+                              <label class="form-check-label fs-9 text-danger">Remove group</label>
+                            </div>
+                          </div>
+                          {% endif %}
+                        </div>
+                        <label class="form-label fs-9 fw-semibold mb-1">Any one of these skills</label>
+                        {{ gform.skills }}
+                      </div>
+                    </div>
+                  {% endfor %}
+                </div>
+                <template id="group-empty-form">
+                  <div class="card bg-body-highlight mb-3 group-form-row">
+                    <div class="card-body">
+                      <div class="row g-3 align-items-end mb-3">
+                        <div class="col-12 col-md-12">
+                          <label class="form-label fs-9 fw-semibold mb-1">Group label</label>
+                          {{ group_formset.empty_form.name }}
+                        </div>
+                      </div>
+                      <label class="form-label fs-9 fw-semibold mb-1">Any one of these skills</label>
+                      {{ group_formset.empty_form.skills }}
+                    </div>
+                  </div>
+                </template>
+                <button type="button" class="btn btn-sm btn-phoenix-secondary" id="add-group-row">
+                  <span class="fas fa-plus me-1"></span> Add a group
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="col-12 col-xl-4">
-          <div class="row g-2">
-            <div class="col-12 g-2 col-xl-12">
-              <div class="card mb-3">
-                <div class="card-body">
-                  <div class="row gx-3">
-                    <div class="col-12 col-sm-6 col-xl-12">
-                      <div class="mb-4">
-                        <div class="d-flex flex-wrap mb-2">
-                          <h5 class="mb-0 text-1000 me-2">Service Owners</h5>
-                        </div>
-                        {{ form.owners|as_crispy_field }}
-                      </div>
-                    </div>
+          <div class="card mb-3">
+            <div class="card-body">
+              <div class="mb-4">
+                <h5 class="mb-2 text-1000">Service Owners</h5>
+                {{ form.owners|as_crispy_field }}
+              </div>
 
-                    <div class="col-12 col-sm-6 col-xl-12">
-                      <div class="mb-4">
-                        <div class="d-flex flex-wrap mb-2">
-                          <h5 class="mb-0 text-1000 me-2">Service Information</h5>
-                        </div>
-                        {{ form.link|as_crispy_field }}
-                      </div>
-                    </div>
+              <div class="mb-4">
+                <h5 class="mb-2 text-1000">Service Information</h5>
+                {{ form.link|as_crispy_field }}
+              </div>
 
-                    <div class="col-12 col-sm-6 col-xl-12">
-                      <div class="mb-4">
-                        <div class="d-flex flex-wrap mb-2">
-                          <h5 class="mb-0 text-1000 me-2">Core Service</h5>
-                        </div>
-                        {{ form.is_core|as_crispy_field }}
-                      </div>
-                    </div>
-                  </div>
+              <div class="mb-4">
+                <h5 class="mb-2 text-1000">Core Service</h5>
+                {{ form.is_core|as_crispy_field }}
+              </div>
 
-                  <div class="row gx-3">
-                    <h4 class="text-center">Skills</h4>
-                    <div class="col-12 col-sm-6 col-xl-12">
-                      <div class="mb-4">
-                        <div class="d-flex flex-wrap mb-2">
-                          <h6 class="mb-0 text-1000 me-2">Required</h6>
-                        </div>
-                        {{ form.skillsRequired|as_crispy_field }}
-                      </div>
-                    </div>
-                    <div class="col-12 col-sm-6 col-xl-12">
-                      <div class="mb-4">
-                        <div class="d-flex flex-wrap mb-2">
-                          <h6 class="mb-0 text-1000 me-2">Desired</h6>
-                        </div>
-                        {{ form.skillsDesired|as_crispy_field }}
-                      </div>
-                    </div>
-                  </div>
+              <div class="mb-4">
+                <h5 class="mb-1 text-1000">Scoping template</h5>
+                <p class="text-body-tertiary fs-9 mb-2">Questionnaire shown when this service is added to a phase.</p>
+                {{ form.scoping_template|as_crispy_field }}
+              </div>
 
-                  <div class="row gx-3">
-                    <h4 class="text-center">Qualifications</h4>
-                    <div class="col-12 col-sm-6 col-xl-12">
-                      <div class="mb-4">
-                        <div class="d-flex flex-wrap mb-2">
-                          <h6 class="mb-0 text-1000 me-2">Required</h6>
-                        </div>
-                        {{ form.qualificationsRequired|as_crispy_field }}
-                      </div>
-                    </div>
-                    <div class="col-12 col-sm-6 col-xl-12">
-                      <div class="mb-4">
-                        <div class="d-flex flex-wrap mb-2">
-                          <h6 class="mb-0 text-1000 me-2">Desired</h6>
-                        </div>
-                        {{ form.qualificationsDesired|as_crispy_field }}
-                      </div>
-                    </div>
-                  </div>
-                </div>
+              <hr class="my-3">
+
+              <h5 class="mb-1 text-1000">Qualifications</h5>
+              <p class="text-body-tertiary fs-9 mb-2">Certifications that evidence capability for this service.</p>
+              <div class="mb-3">
+                <label class="form-label fs-9 fw-semibold mb-1">Required</label>
+                {{ form.qualificationsRequired|as_crispy_field }}
+              </div>
+              <div class="mb-0">
+                <label class="form-label fs-9 fw-semibold mb-1">Desired</label>
+                {{ form.qualificationsDesired|as_crispy_field }}
               </div>
             </div>
           </div>
@@ -140,4 +182,40 @@
       </div>
     </form>
   </div>
+
+  <script>
+    (function () {
+      // Explicitly init the skill pickers already rendered server-side, in
+      // addition to django_select2's own auto-init (guarded so we never
+      // double-init). Keeps the one-of group rows reliable on first paint.
+      function initExisting() {
+        if (window.jQuery && jQuery.fn.djangoSelect2) {
+          jQuery('#group-formset-rows .django-select2')
+            .not('.select2-hidden-accessible')
+            .djangoSelect2();
+        }
+      }
+      if (window.jQuery) { jQuery(initExisting); }
+
+      var addBtn = document.getElementById('add-group-row');
+      if (!addBtn) { return; }
+      var rows = document.getElementById('group-formset-rows');
+      var tmpl = document.getElementById('group-empty-form');
+      var totalInput = document.getElementById('id_groups-TOTAL_FORMS');
+
+      addBtn.addEventListener('click', function () {
+        var idx = parseInt(totalInput.value, 10);
+        var html = tmpl.innerHTML.replace(/__prefix__/g, idx);
+        var wrap = document.createElement('div');
+        wrap.innerHTML = html.trim();
+        var node = wrap.firstChild;
+        rows.appendChild(node);
+        totalInput.value = idx + 1;
+        // (Re)initialise any django_select2 widgets in the new row.
+        if (window.jQuery && jQuery.fn.djangoSelect2) {
+          jQuery(node).find('.django-select2').djangoSelect2();
+        }
+      });
+    })();
+  </script>
 {% endblock %}

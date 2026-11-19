@@ -287,8 +287,23 @@ built** — only the taxonomy *data* awaits approval:
   and shown on both the qualification detail (*Skills Demonstrated*) and skill detail (*Evidenced By*) pages.
   *(schema + UI built)*
 
-Still deferred to a later phase: behavioural automation (e.g. awarding a certificate auto-suggesting skill
-updates) and factoring qualifications into the scheduler filter / skills matrix.
+Still deferred to a later phase: factoring qualifications into the scheduler filter / skills matrix.
+
+**UI & API catch-up (done).** Every taxonomy touch point is now editable in the main app (no admin needed)
+and reflected on the detail pages, in a consistent house style:
+- **Skill** add/edit now edits the category and the three per-level rating descriptors; the detail page shows
+  them and the "Evidenced by" qualifications *with their suggested rating*.
+- **Service** add/edit now manages the scoping template and the **"one-of" skill requirement groups**
+  (previously admin-only) via an inline, addable formset; the detail page shows the groups and the core flag.
+- **Qualification** add/edit now sets the awarding body and edits skill links **with a suggested rating each**
+  (replacing the flat multiselect); the detail page shows each skill's suggested rating and the verification flag.
+- **Awarding body** now has a proper detail page (logo, description, website, its qualifications) — previously
+  form-only.
+- The `/api/v1/` catalogue serializers expose the same new fields (rating descriptors, `evidenced_by` /
+  `skill_links` with suggested ratings, service `skill_requirement_groups`, scoping template, body description).
+
+Behavioural automation — awarding a certificate auto-suggesting skill updates — is already built
+(`SkillRatingSuggestion` + the award signal).
 
 ---
 

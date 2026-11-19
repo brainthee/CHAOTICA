@@ -187,11 +187,22 @@ def unique_slug_generator(instance, value=None):
         _type_: _description_
     """
     slug = slugify(value)
-    new_slug = slug
     Klass = instance.__class__
+    # Keep the slug within the field's max_length, else a long name (e.g. a
+    # category+skill slug) overflows the column on insert. Reserve room for the
+    # uniqueness suffix and trim trailing hyphens left by truncation.
+    try:
+        max_length = Klass._meta.get_field("slug").max_length or 50
+    except Exception:
+        max_length = 50
+    slug = slug[:max_length].rstrip("-")
+    new_slug = slug
     numb = 1
     while Klass.objects.filter(slug=new_slug).exists():
-        new_slug = "{slug}-{num}".format(slug=slug, num=numb)
+        suffix = "-{num}".format(num=numb)
+        new_slug = "{slug}{suffix}".format(
+            slug=slug[: max_length - len(suffix)].rstrip("-"), suffix=suffix
+        )
         numb += 1
     return new_slug
 
@@ -222,6 +233,33 @@ class PermMenuItem(MenuItem):
             self.visible = request.user.has_perm(self.perm)
         else:
             self.visible = False
+
+
+class GroupMenuItem(MenuItem):
+    """A grouping (sub-menu) header that has no page of its own — it only holds
+    children. Visible when the signed-in user can see at least one child: pass
+    ``perms`` (visible if the user holds ANY of them) and/or ``visible_check``
+    (a ``request -> bool`` callable OR'd with the perms). ``always`` makes it
+    visible to any authenticated user (use when a child is unrestricted).
+
+    Keep each group's ``perms``/``visible_check`` in step with its children's
+    own checks so the group never shows with nothing inside it (there is no
+    reliable auto-hide for empty groups without ``MENU_HIDE_EMPTY``, which would
+    also hide ordinary leaf items)."""
+
+    def check(self, request):
+        if not request.user.is_authenticated:
+            self.visible = False
+            return
+        if getattr(self, "always", False):
+            self.visible = True
+            return
+        perms = getattr(self, "perms", None) or []
+        ok = any(request.user.has_perm(p) for p in perms)
+        extra = getattr(self, "visible_check", None)
+        if not ok and callable(extra):
+            ok = bool(extra(request))
+        self.visible = ok
 
 
 def group_permissions(perm_qs):

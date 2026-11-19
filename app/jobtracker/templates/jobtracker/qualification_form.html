@@ -17,6 +17,8 @@
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
     {{ form.media }}
+    {% comment %}QualificationForm has no select2 fields, so pull the skill formset's media (select2 + django_select2.js) in explicitly or the skill picker won't init.{% endcomment %}
+    {{ skill_formset.media }}
 
     <div class="row g-3 flex-between-end mb-5">
       <div class="col-auto">
@@ -37,6 +39,13 @@
 
     <div class="row">
       <div class="col-12 col-xl-8 g-2 ">
+        <div class="row mb-6">
+          <div class="col-12">
+            <h4 class="mb-3">Awarding body</h4>
+            {{ form.awarding_body|as_crispy_field }}
+          </div>
+        </div>
+
         <div class="row mb-6">
           <div class="col-12 col-xl-6">
             <h4 class="mb-3">Name</h4>
@@ -67,6 +76,66 @@
             {{ form.description|as_crispy_field }}
           </div>
         </div>
+
+        <div class="row mb-6">
+          <div class="col-12">
+            <h4 class="mb-1">Skills demonstrated</h4>
+            <p class="text-body-tertiary fs-9 mb-3">
+              The skills this qualification evidences, each with the rating it suggests. When a
+              holder is awarded this qualification, CHAOTICA proposes raising these skills to the
+              suggested rating (never lowering a higher self-rating).
+            </p>
+            {{ skill_formset.management_form }}
+            {% if skill_formset.non_form_errors %}
+              <div class="alert alert-danger py-2 fs-9">{{ skill_formset.non_form_errors }}</div>
+            {% endif %}
+            {% comment %}Compact, one-line-per-skill table. The suggested rating is the level this qualification proposes to the holder when awarded.{% endcomment %}
+            <div class="row g-2 px-1 mb-1 d-none d-md-flex fs-10 fw-semibold text-body-tertiary text-uppercase">
+              <div class="col-md-7">Skill</div>
+              <div class="col-md-4">Suggested rating</div>
+              <div class="col-md-1"></div>
+            </div>
+            <div id="qskill-formset-rows">
+              {% for sform in skill_formset %}
+                <div class="row g-2 align-items-center mb-2 qskill-form-row">
+                  {{ sform.id }}
+                  {% for hidden in sform.hidden_fields %}{{ hidden }}{% endfor %}
+                  <div class="col-12 col-md-7">
+                    {{ sform.skill }}
+                    {% if sform.skill.errors %}<div class="text-danger fs-10 mt-1">{{ sform.skill.errors }}</div>{% endif %}
+                  </div>
+                  <div class="col-9 col-md-4">
+                    {{ sform.suggested_rating }}
+                  </div>
+                  <div class="col-3 col-md-1 text-end">
+                    {% if sform.instance.pk %}<span class="d-none qskill-delete">{{ sform.DELETE }}</span>{% endif %}
+                    <button type="button" class="btn btn-sm btn-phoenix-secondary text-danger qskill-remove px-2" aria-label="Remove skill" title="Remove skill">
+                      <span class="fas fa-times"></span>
+                    </button>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+            <template id="qskill-empty-form">
+              <div class="row g-2 align-items-center mb-2 qskill-form-row">
+                <div class="col-12 col-md-7">
+                  {{ skill_formset.empty_form.skill }}
+                </div>
+                <div class="col-9 col-md-4">
+                  {{ skill_formset.empty_form.suggested_rating }}
+                </div>
+                <div class="col-3 col-md-1 text-end">
+                  <button type="button" class="btn btn-sm btn-phoenix-secondary text-danger qskill-remove px-2" aria-label="Remove skill" title="Remove skill">
+                    <span class="fas fa-times"></span>
+                  </button>
+                </div>
+              </div>
+            </template>
+            <button type="button" class="btn btn-sm btn-phoenix-secondary" id="add-qskill-row">
+              <span class="fas fa-plus me-1"></span> Add a skill
+            </button>
+          </div>
+        </div>
       </div>
 
       <div class="col-12 col-xl-4">
@@ -95,15 +164,6 @@
                   </div>
 
                   <div class="col-12 col-sm-6 col-xl-12">
-                    <div class="mb-4">
-                      <div class="d-flex flex-wrap mb-2">
-                        <h5 class="mb-0 text-1000 me-2">Skills Demonstrated</h5>
-                      </div>
-                      {{ form.demonstrated_skills|as_crispy_field }}
-                    </div>
-                  </div>
-
-                  <div class="col-12 col-sm-6 col-xl-12">
                     <div class="mb-0">
                       {{ form.verification_required|as_crispy_field }}
                     </div>
@@ -119,4 +179,58 @@
 
   </form>
 </div>
+
+<script>
+  (function () {
+    // Belt-and-braces: explicitly initialise any skill pickers already in the
+    // DOM. django_select2's auto-init normally handles these on ready, but doing
+    // it here too guarantees the server-rendered rows get a select2 widget
+    // (guarded by :not(.select2-hidden-accessible) so we never double-init).
+    function initExisting() {
+      if (window.jQuery && jQuery.fn.djangoSelect2) {
+        jQuery('#qskill-formset-rows .django-select2')
+          .not('.select2-hidden-accessible')
+          .djangoSelect2();
+      }
+    }
+    if (window.jQuery) { jQuery(initExisting); }
+
+    var rows = document.getElementById('qskill-formset-rows');
+
+    // Remove a row: for a saved row, tick its (hidden) DELETE box and hide it so
+    // the server drops the link on save; for an unsaved row, drop it from the DOM.
+    if (rows) {
+      rows.addEventListener('click', function (e) {
+        var btn = e.target.closest('.qskill-remove');
+        if (!btn) { return; }
+        var row = btn.closest('.qskill-form-row');
+        var del = row.querySelector('.qskill-delete input[type=checkbox]');
+        if (del) {
+          del.checked = true;
+          row.classList.add('d-none');
+        } else {
+          row.parentNode.removeChild(row);
+        }
+      });
+    }
+
+    var addBtn = document.getElementById('add-qskill-row');
+    if (!addBtn) { return; }
+    var tmpl = document.getElementById('qskill-empty-form');
+    var totalInput = document.getElementById('id_skills-TOTAL_FORMS');
+
+    addBtn.addEventListener('click', function () {
+      var idx = parseInt(totalInput.value, 10);
+      var html = tmpl.innerHTML.replace(/__prefix__/g, idx);
+      var wrap = document.createElement('div');
+      wrap.innerHTML = html.trim();
+      var node = wrap.firstChild;
+      rows.appendChild(node);
+      totalInput.value = idx + 1;
+      if (window.jQuery && jQuery.fn.djangoSelect2) {
+        jQuery(node).find('.django-select2').djangoSelect2();
+      }
+    });
+  })();
+</script>
 {% endblock content %}

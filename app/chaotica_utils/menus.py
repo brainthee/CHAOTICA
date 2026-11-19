@@ -61,29 +61,10 @@ Menu.add_item(
     ),
 )
 
-Menu.add_item(
-    "ops",
-    PermMenuItem(
-        "Manage Holidays",
-        reverse("holiday_list"),
-        check=lambda request: request.user.is_authenticated,
-        icon="user-group",
-        perm="chaotica_utils.manage_holidays",
-        weight=8,
-    ),
-)
-
-Menu.add_item(
-    "ops",
-    PermMenuItem(
-        "Manage Job Levels",
-        reverse("job_level_list"),
-        check=lambda request: request.user.is_authenticated,
-        icon="money-bill-trend-up",
-        perm="chaotica_utils.manage_holidays",
-        weight=8,
-    ),
-)
+# NOTE: the Operations ("ops") menu is now assembled as grouped sub-menus in
+# jobtracker/menus.py. "Manage Holidays" and "Manage Job Levels" live under the
+# "People & Teams" group there (they reverse chaotica_utils URLs, which resolve
+# globally). Add new ops items to the relevant group rather than here.
 
 
 # Admin menu

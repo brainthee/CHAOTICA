@@ -29,7 +29,10 @@
     <div class="col-12">
       <div class="row align-items-center justify-content-between g-3 mt-0 mb-0">
         <div class="col-6 col-md-auto">
-          <h2 class="mb-2">Service Detail</h2>
+          <h2 class="mb-0">
+            {{ service.name }}
+            {% if service.is_core %}<span class="badge badge-phoenix badge-phoenix-warning ms-2 align-middle"><i class="fa-solid fa-star me-1"></i>Core</span>{% endif %}
+          </h2>
         </div>
 
         <div class="col-md-auto">
@@ -44,163 +47,114 @@
     </div>
   </div>
 
-  <div class="row justify-content-between ms-3 me-3 g-3 mt-0 mb-0">
-    <div class="col-4 g-3">
-      <div class="card">
+  <div class="row px-5 g-3 mt-3 mb-3">
+    {# Left: Service Info #}
+    <div class="col-12 col-xl-5">
+      <div class="card h-100">
+        <div class="card-header pb-0"><h5 class="mb-0">Service Details</h5></div>
         <div class="card-body">
-          <div class="row align-items-center g-3">
-            <div class="col-12 col-sm-auto flex-1">
-              <h3 class="fw-bolder mb-2 line-clamp-1">{{ service.name }}</h3>
-
-              <table class="w-100 table-stats table-stats">
-                <caption>Service Info</caption>
-                <tbody>
-                  <tr class="d-flex">
-                    <th class="col-3" scope="col"></th>
-                    <th class="col-1" scope="col"></th>
-                    <th class="col" scope="col"></th>
-                  </tr>
-                  <tr>
-                    <td class="py-2">
-                      <div class="d-flex align-items-center">
-                        <p class="fw-bold mb-0">Link</p>
-                      </div>
-                    </td>
-                    <td class="py-2 d-none d-sm-block pe-sm-2">:</td>
-                    <td class="py-2">
-                      {% if service.link %}
-                        <a class="text-break" href="{{ service.link }}">{{ service.link }}</a>
-                      {% endif %}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td class="py-2">
-                      <div class="d-flex align-items-center">
-                        <p class="fw-bold mb-0">Owners</p>
-                      </div>
-                    </td>
-                    <td class="py-2 d-none d-sm-block pe-sm-2">:</td>
-                    <td class="py-2">
-                      <p class="ps-6 ps-sm-0 fw-semi-bold mb-0">
-                        {% include 'partials/users/user_group.html' with users=service.owners.all %}
-                      </p>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td class="py-2">
-                      <div class="d-flex align-items-center">
-                        <p class="fw-bold mb-0">Required <br />Skills</p>
-                      </div>
-                    </td>
-                    <td class="py-2 d-none d-sm-block pe-sm-2">:</td>
-                    <td class="py-2">
-                      <p class="ps-6 ps-sm-0 fw-semi-bold mb-0">
-                        {% for skill in service.skillsRequired.all %}
-                          {% include 'partials/skill/skill_badge.html' with skill=skill %}
-                        {% endfor %}
-                      </p>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td class="py-2">
-                      <div class="d-flex align-items-center">
-                        <p class="fw-bold mb-0">Desired <br />Skills</p>
-                      </div>
-                    </td>
-                    <td class="py-2 d-none d-sm-block pe-sm-2">:</td>
-                    <td class="py-2">
-                      <p class="ps-6 ps-sm-0 fw-semi-bold mb-0">
-                        {% for skill in service.skillsDesired.all %}
-                          {% include 'partials/skill/skill_badge.html' with skill=skill %}
-                        {% endfor %}
-                      </p>
-                    </td>
-                  </tr>
-                  {% if service.qualificationsRequired.exists or service.qualificationsDesired.exists %}
-                  <tr>
-                    <td class="py-2">
-                      <div class="d-flex align-items-center">
-                        <p class="fw-bold mb-0">Required <br />Qualifications</p>
-                      </div>
-                    </td>
-                    <td class="py-2 d-none d-sm-block pe-sm-2">:</td>
-                    <td class="py-2">
-                      <p class="ps-6 ps-sm-0 fw-semi-bold mb-0">
-                        {% for qualification in service.qualificationsRequired.all %}
-                          {% include 'partials/qualification/qualification_badge.html' with qualification=qualification %}
-                        {% empty %}
-                          <span class="text-body-tertiary">None</span>
-                        {% endfor %}
-                      </p>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td class="py-2">
-                      <div class="d-flex align-items-center">
-                        <p class="fw-bold mb-0">Desired <br />Qualifications</p>
-                      </div>
-                    </td>
-                    <td class="py-2 d-none d-sm-block pe-sm-2">:</td>
-                    <td class="py-2">
-                      <p class="ps-6 ps-sm-0 fw-semi-bold mb-0">
-                        {% for qualification in service.qualificationsDesired.all %}
-                          {% include 'partials/qualification/qualification_badge.html' with qualification=qualification %}
-                        {% empty %}
-                          <span class="text-body-tertiary">None</span>
-                        {% endfor %}
-                      </p>
-                    </td>
-                  </tr>
-                  {% if service.qualificationsRequired.exists %}
-                  <tr>
-                    <td class="py-2">
-                      <div class="d-flex align-items-center">
-                        <p class="fw-bold mb-0">Qualified <br />Personnel</p>
-                      </div>
-                    </td>
-                    <td class="py-2 d-none d-sm-block pe-sm-2">:</td>
-                    <td class="py-2">
-                      <p class="ps-6 ps-sm-0 fw-semi-bold mb-0">
-                        <span class="badge badge-phoenix {% if users_with_required_quals %}badge-phoenix-success{% else %}badge-phoenix-danger{% endif %} me-2 mb-1">
-                          {{ users_with_required_quals|length }}
-                        </span>
-                        {% for qualuser in users_with_required_quals %}
-                          <a class="text-decoration-none" href="{{ qualuser.get_absolute_url }}">
-                            <span class="badge badge-tag me-2 mb-1">{{ qualuser.get_full_name }}</span>
-                          </a>
-                        {% empty %}
-                          <span class="text-body-tertiary">No one currently holds all required qualifications.</span>
-                        {% endfor %}
-                      </p>
-                    </td>
-                  </tr>
+          <table class="table table-sm fs-9 mb-0 align-middle">
+            <tbody>
+              <tr>
+                <td class="text-body-tertiary fw-semibold" style="width:34%">Core service</td>
+                <td>
+                  {% if service.is_core %}
+                    <span class="badge badge-phoenix badge-phoenix-warning"><i class="fa-solid fa-star me-1"></i>Core</span>
+                  {% else %}
+                    <span class="text-body-tertiary">No</span>
                   {% endif %}
-                  {% endif %}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="col-4">
-      <div class="card">
-        <div class="card-body">
-          <div class="row align-items-center g-3">
-            <div class="col-12 col-sm-auto flex-1">
-              <h3 class="fw-bolder mb-2 line-clamp-1">Description</h3>
-              {% if service.description %}
-                {{ service.description }}
+                </td>
+              </tr>
+              {% if service.link %}
+              <tr>
+                <td class="text-body-tertiary fw-semibold">Link</td>
+                <td><a class="text-break" href="{{ service.link }}" target="_blank">{{ service.link }}</a></td>
+              </tr>
               {% endif %}
-            </div>
-          </div>
+              {% if service.scoping_template %}
+              <tr>
+                <td class="text-body-tertiary fw-semibold">Scoping template</td>
+                <td>{{ service.scoping_template }}</td>
+              </tr>
+              {% endif %}
+              <tr>
+                <td class="text-body-tertiary fw-semibold">Owners</td>
+                <td>{% include 'partials/users/user_group.html' with users=service.owners.all %}</td>
+              </tr>
+              <tr>
+                <td class="text-body-tertiary fw-semibold">Required skills</td>
+                <td>
+                  {% for skill in service.skillsRequired.all %}{% include 'partials/skill/skill_badge.html' with skill=skill %}{% empty %}<span class="text-body-tertiary">None</span>{% endfor %}
+                </td>
+              </tr>
+              {% for group in service.skill_requirement_groups.all %}
+              <tr>
+                <td class="text-body-tertiary fw-semibold">
+                  {{ group.name }}
+                  <span class="badge badge-phoenix badge-phoenix-info ms-1" title="Any one of these satisfies the requirement">one-of</span>
+                </td>
+                <td>
+                  {% for skill in group.skills.all %}{% include 'partials/skill/skill_badge.html' with skill=skill %}{% empty %}<span class="text-body-tertiary">None</span>{% endfor %}
+                </td>
+              </tr>
+              {% endfor %}
+              <tr>
+                <td class="text-body-tertiary fw-semibold">Desired skills</td>
+                <td>
+                  {% for skill in service.skillsDesired.all %}{% include 'partials/skill/skill_badge.html' with skill=skill %}{% empty %}<span class="text-body-tertiary">None</span>{% endfor %}
+                </td>
+              </tr>
+              {% if service.qualificationsRequired.exists or service.qualificationsDesired.exists %}
+              <tr>
+                <td class="text-body-tertiary fw-semibold">Required qualifications</td>
+                <td>
+                  {% for qualification in service.qualificationsRequired.all %}{% include 'partials/qualification/qualification_badge.html' with qualification=qualification %}{% empty %}<span class="text-body-tertiary">None</span>{% endfor %}
+                </td>
+              </tr>
+              <tr>
+                <td class="text-body-tertiary fw-semibold">Desired qualifications</td>
+                <td>
+                  {% for qualification in service.qualificationsDesired.all %}{% include 'partials/qualification/qualification_badge.html' with qualification=qualification %}{% empty %}<span class="text-body-tertiary">None</span>{% endfor %}
+                </td>
+              </tr>
+              {% if service.qualificationsRequired.exists %}
+              <tr>
+                <td class="text-body-tertiary fw-semibold">Qualified personnel</td>
+                <td>
+                  <span class="badge badge-phoenix {% if users_with_required_quals %}badge-phoenix-success{% else %}badge-phoenix-danger{% endif %} me-2 mb-1">{{ users_with_required_quals|length }}</span>
+                  {% for qualuser in users_with_required_quals %}
+                    <a class="text-decoration-none" href="{{ qualuser.get_absolute_url }}"><span class="badge badge-tag me-1 mb-1">{{ qualuser.get_full_name }}</span></a>
+                  {% empty %}
+                    <span class="text-body-tertiary">No one currently holds all required qualifications.</span>
+                  {% endfor %}
+                </td>
+              </tr>
+              {% endif %}
+              {% endif %}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
 
-    <div class="col-4">
-      <div id="service-team-breakdown-chart" style="min-height:320px"></div>
+    {# Middle: Description #}
+    <div class="col-12 col-xl-4">
+      <div class="card h-100">
+        <div class="card-header pb-0"><h5 class="mb-0">Description</h5></div>
+        <div class="card-body">
+          {% if service.description %}{{ service.description|safe }}{% else %}<span class="text-body-tertiary">No description yet.</span>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    {# Right: Team breakdown #}
+    <div class="col-12 col-xl-3">
+      <div class="card h-100">
+        <div class="card-header pb-0"><h5 class="mb-0">Team breakdown</h5></div>
+        <div class="card-body">
+          <div id="service-team-breakdown-chart" style="min-height:280px"></div>
+        </div>
+      </div>
     </div>
   </div>
 
