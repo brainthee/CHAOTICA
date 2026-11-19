@@ -307,6 +307,15 @@ def _scope_leave(p, qs):
     )
 
 
+def _scope_billing_codes(p, qs):
+    # Same reachability as the UI list: client-less/internal codes plus codes
+    # whose client has a job in a unit the user can view jobs in.
+    from .models import BillingCode
+
+    reachable = BillingCode.objects.for_user(p.user).values_list("pk", flat=True)
+    return qs.filter(pk__in=reachable)
+
+
 def _scope_own_or_managed(global_perm):
     def rule(p, qs):
         u = p.user
@@ -345,4 +354,5 @@ _SCOPE = {
     "qualification_record.view": _scope_own_or_managed(
         "jobtracker.view_users_qualifications"
     ),
+    "billing_code.view": _scope_billing_codes,
 }

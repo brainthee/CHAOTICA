@@ -48,6 +48,7 @@ router.register(
 )
 router.register(r"services", views.ServiceViewSet, basename="service")
 router.register(r"awarding-bodies", views.AwardingBodyViewSet, basename="awarding-body")
+router.register(r"billing-codes", views.BillingCodeViewSet, basename="billing-code")
 router.register(
     r"scoping-templates", views.ScopingTemplateViewSet, basename="scoping-template"
 )

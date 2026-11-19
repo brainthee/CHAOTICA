@@ -100,6 +100,722 @@ paths:
               schema:
                 $ref: '#/components/schemas/AwardingBody'
           description: ''
+  /api/v1/billing-codes/:
+    get:
+      operationId: billing_codes_list
+      description: |-
+        Billing codes the caller can reach.
+
+        Read is scoped exactly like the UI list (``BillingCode.objects.for_user`` via
+        the ``billing_code.view`` policy scope); writes reproduce the UI's model
+        permissions (``add_billingcode`` / ``change_billingcode``). Billing codes
+        carry no money, so all fields are exposed. Assignments are read-only here.
+      parameters:
+      - in: query
+        name: client
+        schema:
+          type: number
+      - in: query
+        name: internal
+        schema:
+          type: boolean
+      - in: query
+        name: is_chargeable
+        schema:
+          type: boolean
+      - in: query
+        name: is_closed
+        schema:
+          type: boolean
+      - in: query
+        name: is_internal
+        schema:
+          type: boolean
+      - in: query
+        name: is_recoverable
+        schema:
+          type: boolean
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: q
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: region
+        schema:
+          type: string
+          enum:
+          - AD
+          - AE
+          - AF
+          - AG
+          - AI
+          - AL
+          - AM
+          - AO
+          - AQ
+          - AR
+          - AS
+          - AT
+          - AU
+          - AW
+          - AX
+          - AZ
+          - BA
+          - BB
+          - BD
+          - BE
+          - BF
+          - BG
+          - BH
+          - BI
+          - BJ
+          - BL
+          - BM
+          - BN
+          - BO
+          - BQ
+          - BR
+          - BS
+          - BT
+          - BV
+          - BW
+          - BY
+          - BZ
+          - CA
+          - CC
+          - CD
+          - CF
+          - CG
+          - CH
+          - CI
+          - CK
+          - CL
+          - CM
+          - CN
+          - CO
+          - CR
+          - CU
+          - CV
+          - CW
+          - CX
+          - CY
+          - CZ
+          - DE
+          - DJ
+          - DK
+          - DM
+          - DO
+          - DZ
+          - EC
+          - EE
+          - EG
+          - EH
+          - ER
+          - ES
+          - ET
+          - FI
+          - FJ
+          - FK
+          - FM
+          - FO
+          - FR
+          - GA
+          - GB
+          - GD
+          - GE
+          - GF
+          - GG
+          - GH
+          - GI
+          - GL
+          - GM
+          - GN
+          - GP
+          - GQ
+          - GR
+          - GS
+          - GT
+          - GU
+          - GW
+          - GY
+          - HK
+          - HM
+          - HN
+          - HR
+          - HT
+          - HU
+          - ID
+          - IE
+          - IL
+          - IM
+          - IN
+          - IO
+          - IQ
+          - IR
+          - IS
+          - IT
+          - JE
+          - JM
+          - JO
+          - JP
+          - KE
+          - KG
+          - KH
+          - KI
+          - KM
+          - KN
+          - KP
+          - KR
+          - KW
+          - KY
+          - KZ
+          - LA
+          - LB
+          - LC
+          - LI
+          - LK
+          - LR
+          - LS
+          - LT
+          - LU
+          - LV
+          - LY
+          - MA
+          - MC
+          - MD
+          - ME
+          - MF
+          - MG
+          - MH
+          - MK
+          - ML
+          - MM
+          - MN
+          - MO
+          - MP
+          - MQ
+          - MR
+          - MS
+          - MT
+          - MU
+          - MV
+          - MW
+          - MX
+          - MY
+          - MZ
+          - NA
+          - NC
+          - NE
+          - NF
+          - NG
+          - NI
+          - NL
+          - 'NO'
+          - NP
+          - NR
+          - NU
+          - NZ
+          - OM
+          - PA
+          - PE
+          - PF
+          - PG
+          - PH
+          - PK
+          - PL
+          - PM
+          - PN
+          - PR
+          - PS
+          - PT
+          - PW
+          - PY
+          - QA
+          - RE
+          - RO
+          - RS
+          - RU
+          - RW
+          - SA
+          - SB
+          - SC
+          - SD
+          - SE
+          - SG
+          - SH
+          - SI
+          - SJ
+          - SK
+          - SL
+          - SM
+          - SN
+          - SO
+          - SR
+          - SS
+          - ST
+          - SV
+          - SX
+          - SY
+          - SZ
+          - TC
+          - TD
+          - TF
+          - TG
+          - TH
+          - TJ
+          - TK
+          - TL
+          - TM
+          - TN
+          - TO
+          - TR
+          - TT
+          - TV
+          - TW
+          - TZ
+          - UA
+          - UG
+          - UM
+          - US
+          - UY
+          - UZ
+          - VA
+          - VC
+          - VE
+          - VG
+          - VI
+          - VN
+          - VU
+          - WF
+          - WS
+          - YE
+          - YT
+          - ZA
+          - ZM
+          - ZW
+        description: |-
+          * `AF` - Afghanistan
+          * `AX` - Åland Islands
+          * `AL` - Albania
+          * `DZ` - Algeria
+          * `AS` - American Samoa
+          * `AD` - Andorra
+          * `AO` - Angola
+          * `AI` - Anguilla
+          * `AQ` - Antarctica
+          * `AG` - Antigua and Barbuda
+          * `AR` - Argentina
+          * `AM` - Armenia
+          * `AW` - Aruba
+          * `AU` - Australia
+          * `AT` - Austria
+          * `AZ` - Azerbaijan
+          * `BS` - Bahamas
+          * `BH` - Bahrain
+          * `BD` - Bangladesh
+          * `BB` - Barbados
+          * `BY` - Belarus
+          * `BE` - Belgium
+          * `BZ` - Belize
+          * `BJ` - Benin
+          * `BM` - Bermuda
+          * `BT` - Bhutan
+          * `BO` - Bolivia
+          * `BQ` - Bonaire, Sint Eustatius and Saba
+          * `BA` - Bosnia and Herzegovina
+          * `BW` - Botswana
+          * `BV` - Bouvet Island
+          * `BR` - Brazil
+          * `IO` - British Indian Ocean Territory
+          * `BN` - Brunei
+          * `BG` - Bulgaria
+          * `BF` - Burkina Faso
+          * `BI` - Burundi
+          * `CV` - Cabo Verde
+          * `KH` - Cambodia
+          * `CM` - Cameroon
+          * `CA` - Canada
+          * `KY` - Cayman Islands
+          * `CF` - Central African Republic
+          * `TD` - Chad
+          * `CL` - Chile
+          * `CN` - China
+          * `CX` - Christmas Island
+          * `CC` - Cocos (Keeling) Islands
+          * `CO` - Colombia
+          * `KM` - Comoros
+          * `CG` - Congo
+          * `CD` - Congo (the Democratic Republic of the)
+          * `CK` - Cook Islands
+          * `CR` - Costa Rica
+          * `CI` - Côte d'Ivoire
+          * `HR` - Croatia
+          * `CU` - Cuba
+          * `CW` - Curaçao
+          * `CY` - Cyprus
+          * `CZ` - Czechia
+          * `DK` - Denmark
+          * `DJ` - Djibouti
+          * `DM` - Dominica
+          * `DO` - Dominican Republic
+          * `EC` - Ecuador
+          * `EG` - Egypt
+          * `SV` - El Salvador
+          * `GQ` - Equatorial Guinea
+          * `ER` - Eritrea
+          * `EE` - Estonia
+          * `SZ` - Eswatini
+          * `ET` - Ethiopia
+          * `FK` - Falkland Islands (Malvinas)
+          * `FO` - Faroe Islands
+          * `FJ` - Fiji
+          * `FI` - Finland
+          * `FR` - France
+          * `GF` - French Guiana
+          * `PF` - French Polynesia
+          * `TF` - French Southern Territories
+          * `GA` - Gabon
+          * `GM` - Gambia
+          * `GE` - Georgia
+          * `DE` - Germany
+          * `GH` - Ghana
+          * `GI` - Gibraltar
+          * `GR` - Greece
+          * `GL` - Greenland
+          * `GD` - Grenada
+          * `GP` - Guadeloupe
+          * `GU` - Guam
+          * `GT` - Guatemala
+          * `GG` - Guernsey
+          * `GN` - Guinea
+          * `GW` - Guinea-Bissau
+          * `GY` - Guyana
+          * `HT` - Haiti
+          * `HM` - Heard Island and McDonald Islands
+          * `VA` - Holy See
+          * `HN` - Honduras
+          * `HK` - Hong Kong
+          * `HU` - Hungary
+          * `IS` - Iceland
+          * `IN` - India
+          * `ID` - Indonesia
+          * `IR` - Iran
+          * `IQ` - Iraq
+          * `IE` - Ireland
+          * `IM` - Isle of Man
+          * `IL` - Israel
+          * `IT` - Italy
+          * `JM` - Jamaica
+          * `JP` - Japan
+          * `JE` - Jersey
+          * `JO` - Jordan
+          * `KZ` - Kazakhstan
+          * `KE` - Kenya
+          * `KI` - Kiribati
+          * `KW` - Kuwait
+          * `KG` - Kyrgyzstan
+          * `LA` - Laos
+          * `LV` - Latvia
+          * `LB` - Lebanon
+          * `LS` - Lesotho
+          * `LR` - Liberia
+          * `LY` - Libya
+          * `LI` - Liechtenstein
+          * `LT` - Lithuania
+          * `LU` - Luxembourg
+          * `MO` - Macao
+          * `MG` - Madagascar
+          * `MW` - Malawi
+          * `MY` - Malaysia
+          * `MV` - Maldives
+          * `ML` - Mali
+          * `MT` - Malta
+          * `MH` - Marshall Islands
+          * `MQ` - Martinique
+          * `MR` - Mauritania
+          * `MU` - Mauritius
+          * `YT` - Mayotte
+          * `MX` - Mexico
+          * `FM` - Micronesia
+          * `MD` - Moldova
+          * `MC` - Monaco
+          * `MN` - Mongolia
+          * `ME` - Montenegro
+          * `MS` - Montserrat
+          * `MA` - Morocco
+          * `MZ` - Mozambique
+          * `MM` - Myanmar
+          * `NA` - Namibia
+          * `NR` - Nauru
+          * `NP` - Nepal
+          * `NL` - Netherlands
+          * `NC` - New Caledonia
+          * `NZ` - New Zealand
+          * `NI` - Nicaragua
+          * `NE` - Niger
+          * `NG` - Nigeria
+          * `NU` - Niue
+          * `NF` - Norfolk Island
+          * `KP` - North Korea
+          * `MK` - North Macedonia
+          * `MP` - Northern Mariana Islands
+          * `NO` - Norway
+          * `OM` - Oman
+          * `PK` - Pakistan
+          * `PW` - Palau
+          * `PS` - Palestine, State of
+          * `PA` - Panama
+          * `PG` - Papua New Guinea
+          * `PY` - Paraguay
+          * `PE` - Peru
+          * `PH` - Philippines
+          * `PN` - Pitcairn
+          * `PL` - Poland
+          * `PT` - Portugal
+          * `PR` - Puerto Rico
+          * `QA` - Qatar
+          * `RE` - Réunion
+          * `RO` - Romania
+          * `RU` - Russia
+          * `RW` - Rwanda
+          * `BL` - Saint Barthélemy
+          * `SH` - Saint Helena, Ascension and Tristan da Cunha
+          * `KN` - Saint Kitts and Nevis
+          * `LC` - Saint Lucia
+          * `MF` - Saint Martin (French part)
+          * `PM` - Saint Pierre and Miquelon
+          * `VC` - Saint Vincent and the Grenadines
+          * `WS` - Samoa
+          * `SM` - San Marino
+          * `ST` - Sao Tome and Principe
+          * `SA` - Saudi Arabia
+          * `SN` - Senegal
+          * `RS` - Serbia
+          * `SC` - Seychelles
+          * `SL` - Sierra Leone
+          * `SG` - Singapore
+          * `SX` - Sint Maarten (Dutch part)
+          * `SK` - Slovakia
+          * `SI` - Slovenia
+          * `SB` - Solomon Islands
+          * `SO` - Somalia
+          * `ZA` - South Africa
+          * `GS` - South Georgia and the South Sandwich Islands
+          * `KR` - South Korea
+          * `SS` - South Sudan
+          * `ES` - Spain
+          * `LK` - Sri Lanka
+          * `SD` - Sudan
+          * `SR` - Suriname
+          * `SJ` - Svalbard and Jan Mayen
+          * `SE` - Sweden
+          * `CH` - Switzerland
+          * `SY` - Syria
+          * `TW` - Taiwan
+          * `TJ` - Tajikistan
+          * `TZ` - Tanzania
+          * `TH` - Thailand
+          * `TL` - Timor-Leste
+          * `TG` - Togo
+          * `TK` - Tokelau
+          * `TO` - Tonga
+          * `TT` - Trinidad and Tobago
+          * `TN` - Tunisia
+          * `TR` - Türkiye
+          * `TM` - Turkmenistan
+          * `TC` - Turks and Caicos Islands
+          * `TV` - Tuvalu
+          * `UG` - Uganda
+          * `UA` - Ukraine
+          * `AE` - United Arab Emirates
+          * `GB` - United Kingdom
+          * `UM` - United States Minor Outlying Islands
+          * `US` - United States of America
+          * `UY` - Uruguay
+          * `UZ` - Uzbekistan
+          * `VU` - Vanuatu
+          * `VE` - Venezuela
+          * `VN` - Vietnam
+          * `VG` - Virgin Islands (British)
+          * `VI` - Virgin Islands (U.S.)
+          * `WF` - Wallis and Futuna
+          * `EH` - Western Sahara
+          * `YE` - Yemen
+          * `ZM` - Zambia
+          * `ZW` - Zimbabwe
+      tags:
+      - billing-codes
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBillingCodeList'
+          description: ''
+    post:
+      operationId: billing_codes_create
+      description: |-
+        Billing codes the caller can reach.
+
+        Read is scoped exactly like the UI list (``BillingCode.objects.for_user`` via
+        the ``billing_code.view`` policy scope); writes reproduce the UI's model
+        permissions (``add_billingcode`` / ``change_billingcode``). Billing codes
+        carry no money, so all fields are exposed. Assignments are read-only here.
+      tags:
+      - billing-codes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BillingCodeWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BillingCodeWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BillingCodeWrite'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingCodeWrite'
+          description: ''
+  /api/v1/billing-codes/{id}/:
+    get:
+      operationId: billing_codes_retrieve
+      description: |-
+        Billing codes the caller can reach.
+
+        Read is scoped exactly like the UI list (``BillingCode.objects.for_user`` via
+        the ``billing_code.view`` policy scope); writes reproduce the UI's model
+        permissions (``add_billingcode`` / ``change_billingcode``). Billing codes
+        carry no money, so all fields are exposed. Assignments are read-only here.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        required: true
+      tags:
+      - billing-codes
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingCodeDetail'
+          description: ''
+    put:
+      operationId: billing_codes_update
+      description: |-
+        Billing codes the caller can reach.
+
+        Read is scoped exactly like the UI list (``BillingCode.objects.for_user`` via
+        the ``billing_code.view`` policy scope); writes reproduce the UI's model
+        permissions (``add_billingcode`` / ``change_billingcode``). Billing codes
+        carry no money, so all fields are exposed. Assignments are read-only here.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        required: true
+      tags:
+      - billing-codes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BillingCodeWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BillingCodeWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BillingCodeWrite'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingCodeWrite'
+          description: ''
+    patch:
+      operationId: billing_codes_partial_update
+      description: |-
+        Billing codes the caller can reach.
+
+        Read is scoped exactly like the UI list (``BillingCode.objects.for_user`` via
+        the ``billing_code.view`` policy scope); writes reproduce the UI's model
+        permissions (``add_billingcode`` / ``change_billingcode``). Billing codes
+        carry no money, so all fields are exposed. Assignments are read-only here.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        required: true
+      tags:
+      - billing-codes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedBillingCodeWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedBillingCodeWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedBillingCodeWrite'
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingCodeWrite'
+          description: ''
   /api/v1/clients/:
     get:
       operationId: clients_list
@@ -2391,9 +3107,17 @@ paths:
     get:
       operationId: schedule_actions_retrieve
       description: Newest first (max 100). With ``job``/``phase`` the history of that
-        schedule; without, recent changes touching people whose schedule you can see.
+        schedule; with ``user`` the changes touching that person's schedule (if you
+        may see it); without any, recent changes touching people whose schedule you
+        can see.
       summary: Schedule change history
       parameters:
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: Only changes made on/after this date (YYYY-MM-DD).
       - in: query
         name: job
         schema:
@@ -2404,6 +3128,17 @@ paths:
         schema:
           type: integer
         description: Limit to a phase (needs view_job_schedule).
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: Only changes made on/before this date (YYYY-MM-DD).
+      - in: query
+        name: user
+        schema:
+          type: integer
+        description: Limit to a person's schedule (if you may view it).
       tags:
       - schedule
       security:
@@ -2730,6 +3465,109 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ScheduleResources'
+          description: ''
+  /api/v1/scoping-templates/:
+    get:
+      operationId: scoping_templates_list
+      description: |-
+        Active scoping templates with their fields/options.
+
+        Reference data: the questionnaires are not job/client specific, so any
+        authenticated user may read them to build a scoping UI or script.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: q
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - scoping-templates
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedScopingTemplateList'
+          description: ''
+  /api/v1/scoping-templates/{id}/:
+    get:
+      operationId: scoping_templates_retrieve
+      description: |-
+        Active scoping templates with their fields/options.
+
+        Reference data: the questionnaires are not job/client specific, so any
+        authenticated user may read them to build a scoping UI or script.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        required: true
+      tags:
+      - scoping-templates
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScopingTemplate'
+          description: ''
+  /api/v1/scoping/calculate/:
+    post:
+      operationId: scoping_calculate_create
+      description: 'POST ``{template: <id|slug>, answers: {slug: value}}``. Returns
+        testing/reporting days, delivery/reporting hours, a justification and any
+        calculation errors.'
+      summary: Calculate a scope
+      tags:
+      - scoping
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopingCalcInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ScopingCalcInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ScopingCalcInput'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScopingCalcResult'
           description: ''
   /api/v1/search/:
     get:
@@ -4191,9 +5029,16 @@ components:
           nullable: true
           title: Website URL
           maxLength: 2000
+        description:
+          type: string
+        web_url:
+          type: string
+          nullable: true
+          readOnly: true
       required:
       - id
       - name
+      - web_url
     BillingBadge:
       type: object
       description: 'A billing code as a badge: code and name only, never money.'
@@ -4205,6 +5050,172 @@ components:
       required:
       - code
       - name
+    BillingCode:
+      type: object
+      description: List representation of a billing code.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          maxLength: 255
+        client:
+          allOf:
+          - $ref: '#/components/schemas/Ref'
+          nullable: true
+          readOnly: true
+        is_chargeable:
+          type: boolean
+        is_recoverable:
+          type: boolean
+        is_internal:
+          type: boolean
+        is_closed:
+          type: boolean
+        region:
+          type: string
+        web_url:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - client
+      - code
+      - id
+      - region
+      - web_url
+    BillingCodeAssignment:
+      type: object
+      description: A dated link from a billing code to a job / phase / project (read-only).
+      properties:
+        id:
+          type: integer
+        target:
+          allOf:
+          - $ref: '#/components/schemas/Ref'
+          nullable: true
+          readOnly: true
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        is_current:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          allOf:
+          - $ref: '#/components/schemas/Ref'
+          nullable: true
+          readOnly: true
+      required:
+      - created_at
+      - created_by
+      - end_date
+      - id
+      - is_current
+      - start_date
+      - target
+    BillingCodeDetail:
+      type: object
+      description: 'Retrieve representation: adds the code''s assignments.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          maxLength: 255
+        client:
+          allOf:
+          - $ref: '#/components/schemas/Ref'
+          nullable: true
+          readOnly: true
+        is_chargeable:
+          type: boolean
+        is_recoverable:
+          type: boolean
+        is_internal:
+          type: boolean
+        is_closed:
+          type: boolean
+        region:
+          type: string
+        web_url:
+          type: string
+          nullable: true
+          readOnly: true
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingCodeAssignment'
+          readOnly: true
+      required:
+      - assignments
+      - client
+      - code
+      - id
+      - region
+      - web_url
+    BillingCodeWrite:
+      type: object
+      description: |-
+        Create / update payload — the same fields the billing-code UI edits.
+
+        ``client`` is the client's integer id (null for an internal / WBS code).
+        ``region`` is a 2-letter ISO country code (defaults to GB).
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          maxLength: 255
+        client:
+          type: integer
+          nullable: true
+        is_chargeable:
+          type: boolean
+        is_recoverable:
+          type: boolean
+        is_internal:
+          type: boolean
+        is_closed:
+          type: boolean
+        region:
+          $ref: '#/components/schemas/RegionEnum'
+      required:
+      - code
+      - id
+    CalcModeEnum:
+      enum:
+      - 0
+      - 1
+      type: integer
+      description: |-
+        * `0` - Declarative (build from field rates/weights)
+        * `1` - Expression (write a formula)
+    CalcRoleEnum:
+      enum:
+      - 0
+      - 1
+      - 2
+      - 3
+      - 4
+      type: integer
+      description: |-
+        * `0` - Display only (not used in calculation)
+        * `1` - Sizing metric (value ÷ rate = days)
+        * `2` - Additive modifier (adds days)
+        * `3` - Multiplier (adds a percentage)
+        * `4` - Mode selector (chosen option sets the rate)
     Choice:
       type: object
       properties:
@@ -5197,6 +6208,20 @@ components:
       - id
       - type
       - type_display
+    FieldTypeEnum:
+      enum:
+      - 0
+      - 1
+      - 2
+      - 3
+      - 4
+      type: integer
+      description: |-
+        * `0` - Number
+        * `1` - Checkbox (yes/no)
+        * `2` - Dropdown (single choice)
+        * `3` - Short text
+        * `4` - Long text
     Framework:
       type: object
       properties:
@@ -6402,6 +7427,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AwardingBody'
+    PaginatedBillingCodeList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingCode'
     PaginatedClientList:
       type: object
       required:
@@ -6655,6 +7703,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/QualificationRecord'
+    PaginatedScopingTemplateList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScopingTemplate'
     PaginatedServiceListList:
       type: object
       required:
@@ -6839,6 +7910,33 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UserSkill'
+    PatchedBillingCodeWrite:
+      type: object
+      description: |-
+        Create / update payload — the same fields the billing-code UI edits.
+
+        ``client`` is the client's integer id (null for an internal / WBS code).
+        ``region`` is a 2-letter ISO country code (defaults to GB).
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          maxLength: 255
+        client:
+          type: integer
+          nullable: true
+        is_chargeable:
+          type: boolean
+        is_recoverable:
+          type: boolean
+        is_internal:
+          type: boolean
+        is_closed:
+          type: boolean
+        region:
+          $ref: '#/components/schemas/RegionEnum'
     Phase:
       type: object
       properties:
@@ -7504,6 +8602,25 @@ components:
         * `1` - Pending
         * `2` - In Progress
         * `3` - Complete
+    QualSkillLink:
+      type: object
+      description: |-
+        A QualificationSkill row seen from the skill side: which qualification
+        evidences this skill, and at what suggested rating.
+      properties:
+        qualification:
+          allOf:
+          - $ref: '#/components/schemas/Ref'
+          nullable: true
+          readOnly: true
+        suggested_rating:
+          type: integer
+        suggested_rating_display:
+          type: string
+      required:
+      - qualification
+      - suggested_rating
+      - suggested_rating_display
     Qualification:
       type: object
       properties:
@@ -7632,6 +8749,11 @@ components:
           items:
             $ref: '#/components/schemas/Ref'
           readOnly: true
+        skill_links:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillQualLink'
+          readOnly: true
         services_required:
           type: array
           items:
@@ -7655,6 +8777,7 @@ components:
       - record_counts
       - services_desired
       - services_required
+      - skill_links
       - tags
       - validity_period_display
       - web_url
@@ -7849,6 +8972,508 @@ components:
       - type
       - url
       - web_url
+    RegionEnum:
+      enum:
+      - AF
+      - AX
+      - AL
+      - DZ
+      - AS
+      - AD
+      - AO
+      - AI
+      - AQ
+      - AG
+      - AR
+      - AM
+      - AW
+      - AU
+      - AT
+      - AZ
+      - BS
+      - BH
+      - BD
+      - BB
+      - BY
+      - BE
+      - BZ
+      - BJ
+      - BM
+      - BT
+      - BO
+      - BQ
+      - BA
+      - BW
+      - BV
+      - BR
+      - IO
+      - BN
+      - BG
+      - BF
+      - BI
+      - CV
+      - KH
+      - CM
+      - CA
+      - KY
+      - CF
+      - TD
+      - CL
+      - CN
+      - CX
+      - CC
+      - CO
+      - KM
+      - CG
+      - CD
+      - CK
+      - CR
+      - CI
+      - HR
+      - CU
+      - CW
+      - CY
+      - CZ
+      - DK
+      - DJ
+      - DM
+      - DO
+      - EC
+      - EG
+      - SV
+      - GQ
+      - ER
+      - EE
+      - SZ
+      - ET
+      - FK
+      - FO
+      - FJ
+      - FI
+      - FR
+      - GF
+      - PF
+      - TF
+      - GA
+      - GM
+      - GE
+      - DE
+      - GH
+      - GI
+      - GR
+      - GL
+      - GD
+      - GP
+      - GU
+      - GT
+      - GG
+      - GN
+      - GW
+      - GY
+      - HT
+      - HM
+      - VA
+      - HN
+      - HK
+      - HU
+      - IS
+      - IN
+      - ID
+      - IR
+      - IQ
+      - IE
+      - IM
+      - IL
+      - IT
+      - JM
+      - JP
+      - JE
+      - JO
+      - KZ
+      - KE
+      - KI
+      - KW
+      - KG
+      - LA
+      - LV
+      - LB
+      - LS
+      - LR
+      - LY
+      - LI
+      - LT
+      - LU
+      - MO
+      - MG
+      - MW
+      - MY
+      - MV
+      - ML
+      - MT
+      - MH
+      - MQ
+      - MR
+      - MU
+      - YT
+      - MX
+      - FM
+      - MD
+      - MC
+      - MN
+      - ME
+      - MS
+      - MA
+      - MZ
+      - MM
+      - NA
+      - NR
+      - NP
+      - NL
+      - NC
+      - NZ
+      - NI
+      - NE
+      - NG
+      - NU
+      - NF
+      - KP
+      - MK
+      - MP
+      - 'NO'
+      - OM
+      - PK
+      - PW
+      - PS
+      - PA
+      - PG
+      - PY
+      - PE
+      - PH
+      - PN
+      - PL
+      - PT
+      - PR
+      - QA
+      - RE
+      - RO
+      - RU
+      - RW
+      - BL
+      - SH
+      - KN
+      - LC
+      - MF
+      - PM
+      - VC
+      - WS
+      - SM
+      - ST
+      - SA
+      - SN
+      - RS
+      - SC
+      - SL
+      - SG
+      - SX
+      - SK
+      - SI
+      - SB
+      - SO
+      - ZA
+      - GS
+      - KR
+      - SS
+      - ES
+      - LK
+      - SD
+      - SR
+      - SJ
+      - SE
+      - CH
+      - SY
+      - TW
+      - TJ
+      - TZ
+      - TH
+      - TL
+      - TG
+      - TK
+      - TO
+      - TT
+      - TN
+      - TR
+      - TM
+      - TC
+      - TV
+      - UG
+      - UA
+      - AE
+      - GB
+      - UM
+      - US
+      - UY
+      - UZ
+      - VU
+      - VE
+      - VN
+      - VG
+      - VI
+      - WF
+      - EH
+      - YE
+      - ZM
+      - ZW
+      type: string
+      description: |-
+        * `AF` - Afghanistan
+        * `AX` - Åland Islands
+        * `AL` - Albania
+        * `DZ` - Algeria
+        * `AS` - American Samoa
+        * `AD` - Andorra
+        * `AO` - Angola
+        * `AI` - Anguilla
+        * `AQ` - Antarctica
+        * `AG` - Antigua and Barbuda
+        * `AR` - Argentina
+        * `AM` - Armenia
+        * `AW` - Aruba
+        * `AU` - Australia
+        * `AT` - Austria
+        * `AZ` - Azerbaijan
+        * `BS` - Bahamas
+        * `BH` - Bahrain
+        * `BD` - Bangladesh
+        * `BB` - Barbados
+        * `BY` - Belarus
+        * `BE` - Belgium
+        * `BZ` - Belize
+        * `BJ` - Benin
+        * `BM` - Bermuda
+        * `BT` - Bhutan
+        * `BO` - Bolivia
+        * `BQ` - Bonaire, Sint Eustatius and Saba
+        * `BA` - Bosnia and Herzegovina
+        * `BW` - Botswana
+        * `BV` - Bouvet Island
+        * `BR` - Brazil
+        * `IO` - British Indian Ocean Territory
+        * `BN` - Brunei
+        * `BG` - Bulgaria
+        * `BF` - Burkina Faso
+        * `BI` - Burundi
+        * `CV` - Cabo Verde
+        * `KH` - Cambodia
+        * `CM` - Cameroon
+        * `CA` - Canada
+        * `KY` - Cayman Islands
+        * `CF` - Central African Republic
+        * `TD` - Chad
+        * `CL` - Chile
+        * `CN` - China
+        * `CX` - Christmas Island
+        * `CC` - Cocos (Keeling) Islands
+        * `CO` - Colombia
+        * `KM` - Comoros
+        * `CG` - Congo
+        * `CD` - Congo (the Democratic Republic of the)
+        * `CK` - Cook Islands
+        * `CR` - Costa Rica
+        * `CI` - Côte d'Ivoire
+        * `HR` - Croatia
+        * `CU` - Cuba
+        * `CW` - Curaçao
+        * `CY` - Cyprus
+        * `CZ` - Czechia
+        * `DK` - Denmark
+        * `DJ` - Djibouti
+        * `DM` - Dominica
+        * `DO` - Dominican Republic
+        * `EC` - Ecuador
+        * `EG` - Egypt
+        * `SV` - El Salvador
+        * `GQ` - Equatorial Guinea
+        * `ER` - Eritrea
+        * `EE` - Estonia
+        * `SZ` - Eswatini
+        * `ET` - Ethiopia
+        * `FK` - Falkland Islands (Malvinas)
+        * `FO` - Faroe Islands
+        * `FJ` - Fiji
+        * `FI` - Finland
+        * `FR` - France
+        * `GF` - French Guiana
+        * `PF` - French Polynesia
+        * `TF` - French Southern Territories
+        * `GA` - Gabon
+        * `GM` - Gambia
+        * `GE` - Georgia
+        * `DE` - Germany
+        * `GH` - Ghana
+        * `GI` - Gibraltar
+        * `GR` - Greece
+        * `GL` - Greenland
+        * `GD` - Grenada
+        * `GP` - Guadeloupe
+        * `GU` - Guam
+        * `GT` - Guatemala
+        * `GG` - Guernsey
+        * `GN` - Guinea
+        * `GW` - Guinea-Bissau
+        * `GY` - Guyana
+        * `HT` - Haiti
+        * `HM` - Heard Island and McDonald Islands
+        * `VA` - Holy See
+        * `HN` - Honduras
+        * `HK` - Hong Kong
+        * `HU` - Hungary
+        * `IS` - Iceland
+        * `IN` - India
+        * `ID` - Indonesia
+        * `IR` - Iran
+        * `IQ` - Iraq
+        * `IE` - Ireland
+        * `IM` - Isle of Man
+        * `IL` - Israel
+        * `IT` - Italy
+        * `JM` - Jamaica
+        * `JP` - Japan
+        * `JE` - Jersey
+        * `JO` - Jordan
+        * `KZ` - Kazakhstan
+        * `KE` - Kenya
+        * `KI` - Kiribati
+        * `KW` - Kuwait
+        * `KG` - Kyrgyzstan
+        * `LA` - Laos
+        * `LV` - Latvia
+        * `LB` - Lebanon
+        * `LS` - Lesotho
+        * `LR` - Liberia
+        * `LY` - Libya
+        * `LI` - Liechtenstein
+        * `LT` - Lithuania
+        * `LU` - Luxembourg
+        * `MO` - Macao
+        * `MG` - Madagascar
+        * `MW` - Malawi
+        * `MY` - Malaysia
+        * `MV` - Maldives
+        * `ML` - Mali
+        * `MT` - Malta
+        * `MH` - Marshall Islands
+        * `MQ` - Martinique
+        * `MR` - Mauritania
+        * `MU` - Mauritius
+        * `YT` - Mayotte
+        * `MX` - Mexico
+        * `FM` - Micronesia
+        * `MD` - Moldova
+        * `MC` - Monaco
+        * `MN` - Mongolia
+        * `ME` - Montenegro
+        * `MS` - Montserrat
+        * `MA` - Morocco
+        * `MZ` - Mozambique
+        * `MM` - Myanmar
+        * `NA` - Namibia
+        * `NR` - Nauru
+        * `NP` - Nepal
+        * `NL` - Netherlands
+        * `NC` - New Caledonia
+        * `NZ` - New Zealand
+        * `NI` - Nicaragua
+        * `NE` - Niger
+        * `NG` - Nigeria
+        * `NU` - Niue
+        * `NF` - Norfolk Island
+        * `KP` - North Korea
+        * `MK` - North Macedonia
+        * `MP` - Northern Mariana Islands
+        * `NO` - Norway
+        * `OM` - Oman
+        * `PK` - Pakistan
+        * `PW` - Palau
+        * `PS` - Palestine, State of
+        * `PA` - Panama
+        * `PG` - Papua New Guinea
+        * `PY` - Paraguay
+        * `PE` - Peru
+        * `PH` - Philippines
+        * `PN` - Pitcairn
+        * `PL` - Poland
+        * `PT` - Portugal
+        * `PR` - Puerto Rico
+        * `QA` - Qatar
+        * `RE` - Réunion
+        * `RO` - Romania
+        * `RU` - Russia
+        * `RW` - Rwanda
+        * `BL` - Saint Barthélemy
+        * `SH` - Saint Helena, Ascension and Tristan da Cunha
+        * `KN` - Saint Kitts and Nevis
+        * `LC` - Saint Lucia
+        * `MF` - Saint Martin (French part)
+        * `PM` - Saint Pierre and Miquelon
+        * `VC` - Saint Vincent and the Grenadines
+        * `WS` - Samoa
+        * `SM` - San Marino
+        * `ST` - Sao Tome and Principe
+        * `SA` - Saudi Arabia
+        * `SN` - Senegal
+        * `RS` - Serbia
+        * `SC` - Seychelles
+        * `SL` - Sierra Leone
+        * `SG` - Singapore
+        * `SX` - Sint Maarten (Dutch part)
+        * `SK` - Slovakia
+        * `SI` - Slovenia
+        * `SB` - Solomon Islands
+        * `SO` - Somalia
+        * `ZA` - South Africa
+        * `GS` - South Georgia and the South Sandwich Islands
+        * `KR` - South Korea
+        * `SS` - South Sudan
+        * `ES` - Spain
+        * `LK` - Sri Lanka
+        * `SD` - Sudan
+        * `SR` - Suriname
+        * `SJ` - Svalbard and Jan Mayen
+        * `SE` - Sweden
+        * `CH` - Switzerland
+        * `SY` - Syria
+        * `TW` - Taiwan
+        * `TJ` - Tajikistan
+        * `TZ` - Tanzania
+        * `TH` - Thailand
+        * `TL` - Timor-Leste
+        * `TG` - Togo
+        * `TK` - Tokelau
+        * `TO` - Tonga
+        * `TT` - Trinidad and Tobago
+        * `TN` - Tunisia
+        * `TR` - Türkiye
+        * `TM` - Turkmenistan
+        * `TC` - Turks and Caicos Islands
+        * `TV` - Tuvalu
+        * `UG` - Uganda
+        * `UA` - Ukraine
+        * `AE` - United Arab Emirates
+        * `GB` - United Kingdom
+        * `UM` - United States Minor Outlying Islands
+        * `US` - United States of America
+        * `UY` - Uruguay
+        * `UZ` - Uzbekistan
+        * `VU` - Vanuatu
+        * `VE` - Venezuela
+        * `VN` - Vietnam
+        * `VG` - Virgin Islands (British)
+        * `VI` - Virgin Islands (U.S.)
+        * `WF` - Wallis and Futuna
+        * `EH` - Western Sahara
+        * `YE` - Yemen
+        * `ZM` - Zambia
+        * `ZW` - Zimbabwe
     ResourceEnum:
       enum:
       - jobs
@@ -7994,11 +9619,18 @@ components:
             type: object
             additionalProperties: {}
           readOnly: true
+        details:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
       required:
       - action_type
       - actor
       - can_revert
       - created
+      - details
       - forced
       - id
       - is_revert
@@ -8335,6 +9967,165 @@ components:
       - country
       - user
       - utilisation
+    ScopingCalcInput:
+      type: object
+      description: POST body for the scope calculator.
+      properties:
+        template:
+          type: string
+          description: Template id or slug to evaluate against.
+        answers:
+          type: object
+          additionalProperties: {}
+          description: Map of field slug -> answer value.
+      required:
+      - template
+    ScopingCalcResult:
+      type: object
+      description: The engine result for a scored scope.
+      properties:
+        testing_days:
+          type: number
+          format: double
+        reporting_days:
+          type: number
+          format: double
+        delivery_hours:
+          type: number
+          format: double
+        reporting_hours:
+          type: number
+          format: double
+        justification:
+          type: array
+          items:
+            type: string
+        errors:
+          type: array
+          items:
+            type: string
+      required:
+      - delivery_hours
+      - errors
+      - justification
+      - reporting_days
+      - reporting_hours
+      - testing_days
+    ScopingField:
+      type: object
+      description: |-
+        One question within a template, including its options so a client can
+        render the questionnaire and know how each field is used in the calc.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        order:
+          type: integer
+          maximum: 4294967295
+          minimum: 0
+          format: int64
+        label:
+          type: string
+          maxLength: 255
+        slug:
+          type: string
+          description: Short identifier used in formulas (e.g. 'live_ips')
+          maxLength: 100
+          pattern: ^[-a-zA-Z0-9_]+$
+        help_text:
+          type: string
+          maxLength: 500
+        field_type:
+          allOf:
+          - $ref: '#/components/schemas/FieldTypeEnum'
+          minimum: -2147483648
+          maximum: 2147483647
+        field_type_display:
+          type: string
+          readOnly: true
+        required:
+          type: boolean
+        default:
+          type: string
+          maxLength: 255
+        options:
+          nullable: true
+        calc_role:
+          allOf:
+          - $ref: '#/components/schemas/CalcRoleEnum'
+          minimum: -2147483648
+          maximum: 2147483647
+        calc_role_display:
+          type: string
+          readOnly: true
+        rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,4})?$
+          nullable: true
+          description: 'SIZING: units covered per day (value ÷ rate = days)'
+        weight:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,4})?$
+          nullable: true
+          description: 'ADDITIVE: days to add. MULTIPLIER: fraction, e.g. 0.1 = +10%.'
+      required:
+      - calc_role_display
+      - field_type_display
+      - id
+      - label
+      - slug
+    ScopingTemplate:
+      type: object
+      description: A scoping template with its fields — the questionnaire definition.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 200
+        slug:
+          type: string
+          maxLength: 220
+          pattern: ^[-a-zA-Z0-9_]+$
+        description:
+          type: string
+          nullable: true
+          description: What this template is for
+        is_active:
+          type: boolean
+          description: Inactive templates cannot be attached to services
+        calc_mode:
+          allOf:
+          - $ref: '#/components/schemas/CalcModeEnum'
+          minimum: -2147483648
+          maximum: 2147483647
+        calc_mode_display:
+          type: string
+          readOnly: true
+        sizing_combine:
+          allOf:
+          - $ref: '#/components/schemas/SizingCombineEnum'
+          description: |-
+            How to combine multiple sizing metrics in declarative mode
+
+            * `0` - Largest sizing metric wins (max)
+            * `1` - Add sizing metrics together (sum)
+          minimum: -2147483648
+          maximum: 2147483647
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScopingField'
+          readOnly: true
+      required:
+      - calc_mode_display
+      - fields
+      - id
+      - name
     SearchGroup:
       type: object
       properties:
@@ -8430,6 +10221,11 @@ components:
           type: boolean
           title: Is Core Service
           description: If checked, this service is considered critical
+        scoping_template:
+          allOf:
+          - $ref: '#/components/schemas/Ref'
+          nullable: true
+          readOnly: true
         skillsRequired:
           type: array
           items:
@@ -8439,6 +10235,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Ref'
+          readOnly: true
+        skill_requirement_groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServiceSkillGroup'
           readOnly: true
         qualificationsRequired:
           type: array
@@ -8459,6 +10260,8 @@ components:
       - name
       - qualificationsDesired
       - qualificationsRequired
+      - scoping_template
+      - skill_requirement_groups
       - skillsDesired
       - skillsRequired
       - web_url
@@ -8514,6 +10317,11 @@ components:
           type: boolean
           title: Is Core Service
           description: If checked, this service is considered critical
+        scoping_template:
+          allOf:
+          - $ref: '#/components/schemas/Ref'
+          nullable: true
+          readOnly: true
         skillsRequired:
           type: array
           items:
@@ -8523,6 +10331,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Ref'
+          readOnly: true
+        skill_requirement_groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServiceSkillGroup'
           readOnly: true
         qualificationsRequired:
           type: array
@@ -8558,11 +10371,30 @@ components:
       - qualificationsDesired
       - qualificationsRequired
       - risk_score
+      - scoping_template
+      - skill_requirement_groups
       - skilled_people_count
       - skillsDesired
       - skillsRequired
       - specialist_count
       - web_url
+    ServiceSkillGroup:
+      type: object
+      description: A service's 'one-of' skill requirement group.
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        skills:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ref'
+          readOnly: true
+      required:
+      - id
+      - name
+      - skills
     SeverityEnum:
       enum:
       - critical
@@ -8571,6 +10403,14 @@ components:
       description: |-
         * `critical` - critical
         * `warning` - warning
+    SizingCombineEnum:
+      enum:
+      - 0
+      - 1
+      type: integer
+      description: |-
+        * `0` - Largest sizing metric wins (max)
+        * `1` - Add sizing metrics together (sum)
     Skill:
       type: object
       properties:
@@ -8582,7 +10422,8 @@ components:
           maxLength: 200
         description:
           type: string
-          description: A short description of the skill
+          description: A short description of the skill, incl. scope / techniques
+            it covers
         category:
           allOf:
           - $ref: '#/components/schemas/Ref'
@@ -8592,6 +10433,18 @@ components:
           type: string
           maxLength: 50
           pattern: ^[-a-zA-Z0-9_]+$
+        rating_desc_support:
+          type: string
+          title: '''Require Support'' descriptor'
+          description: What someone rated 'Require Support' (1) can do for this skill.
+        rating_desc_independent:
+          type: string
+          title: '''Independent'' descriptor'
+          description: What someone rated 'Independent' (2) can do for this skill.
+        rating_desc_specialist:
+          type: string
+          title: '''Specialist'' descriptor'
+          description: What someone rated 'Specialist' (3) can do for this skill.
         prerequisites:
           type: array
           items:
@@ -8648,7 +10501,8 @@ components:
           maxLength: 200
         description:
           type: string
-          description: A short description of the skill
+          description: A short description of the skill, incl. scope / techniques
+            it covers
         category:
           allOf:
           - $ref: '#/components/schemas/Ref'
@@ -8658,6 +10512,18 @@ components:
           type: string
           maxLength: 50
           pattern: ^[-a-zA-Z0-9_]+$
+        rating_desc_support:
+          type: string
+          title: '''Require Support'' descriptor'
+          description: What someone rated 'Require Support' (1) can do for this skill.
+        rating_desc_independent:
+          type: string
+          title: '''Independent'' descriptor'
+          description: What someone rated 'Independent' (2) can do for this skill.
+        rating_desc_specialist:
+          type: string
+          title: '''Specialist'' descriptor'
+          description: What someone rated 'Specialist' (3) can do for this skill.
         prerequisites:
           type: array
           items:
@@ -8677,6 +10543,11 @@ components:
           items:
             $ref: '#/components/schemas/Ref'
           readOnly: true
+        evidenced_by:
+          type: array
+          items:
+            $ref: '#/components/schemas/QualSkillLink'
+          readOnly: true
         services_required:
           type: array
           items:
@@ -8694,6 +10565,7 @@ components:
           readOnly: true
       required:
       - category
+      - evidenced_by
       - id
       - name
       - prerequisites
@@ -8725,6 +10597,25 @@ components:
       - filters
       - rating_choices
       - rows
+    SkillQualLink:
+      type: object
+      description: |-
+        A QualificationSkill row seen from the qualification side: which skill is
+        evidenced, and at what suggested rating.
+      properties:
+        skill:
+          allOf:
+          - $ref: '#/components/schemas/Ref'
+          nullable: true
+          readOnly: true
+        suggested_rating:
+          type: integer
+        suggested_rating_display:
+          type: string
+      required:
+      - skill
+      - suggested_rating
+      - suggested_rating_display
     SkillRating:
       type: object
       properties:
