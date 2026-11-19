@@ -4772,8 +4772,15 @@ class SupportBudgetDrawForm(forms.ModelForm):
         model = SupportBudgetDraw
         fields = ("period_start", "period_end", "hours_drawn")
         widgets = {
-            "period_start": forms.DateInput(attrs={"type": "date"}),
-            "period_end": forms.DateInput(attrs={"type": "date"}),
+            # Native date inputs only pre-populate from an ISO value; without an
+            # explicit format Django renders the initial date in the en-gb locale
+            # (dd/mm/yyyy), which the picker can't read, so it shows blank.
+            "period_start": forms.DateInput(
+                attrs={"type": "date"}, format="%Y-%m-%d"
+            ),
+            "period_end": forms.DateInput(
+                attrs={"type": "date"}, format="%Y-%m-%d"
+            ),
         }
 
 
