@@ -46,6 +46,15 @@ DRAW_TOLERANCE_HOURS = Decimal("0.005")
 MIN_DRAW_HOURS = Decimal("0.01")
 
 
+def trunc_hours(value):
+    """Round an hours figure the same way a cash-out does: truncate toward zero
+    to the draw unit (0.01h). Shown values then match what can actually be drawn
+    (e.g. a 4.998h budget reads 4.99, not a rounded 5.0 that overstates it)."""
+    if value is None:
+        return None
+    return value.quantize(MIN_DRAW_HOURS, rounding="ROUND_DOWN")
+
+
 def fmt_decimal(value):
     """Render a percent/hours Decimal for messages: ``20``, ``20.5``, ``7.5``
     (no trailing zeros, never exponent notation)."""
@@ -344,16 +353,16 @@ def build_user_support_budget(user, start=None, end=None):
 
         period_drawn = period_drawn_by_role.get(role.pk, Decimal("0"))
 
-        remaining = member["remaining_hours"]
-        # What can actually be cashed out: remaining floored to the draw unit.
-        # A money-based budget leaves sub-unit slivers (e.g. 0.008h) that can't
-        # be drawn, so they must not advertise a cash-out.
-        if remaining is None:
-            drawable = None
-        else:
-            drawable = remaining.quantize(MIN_DRAW_HOURS, rounding="ROUND_DOWN")
-            if drawable < 0:
-                drawable = Decimal("0")
+        # All hours shown here are truncated the way a cash-out rounds them, so
+        # the figures agree with what can actually be drawn.
+        budget_hours = trunc_hours(member["budget_hours"])
+        drawn_hours = trunc_hours(member["drawn_hours"])
+        period_drawn = trunc_hours(period_drawn)
+        remaining = trunc_hours(member["remaining_hours"])
+        # What can actually be cashed out: remaining clamped at zero (negatives
+        # are over-draws, shown in red but not drawable). A sub-unit sliver has
+        # already truncated to 0, so it won't advertise a cash-out.
+        drawable = None if remaining is None else max(remaining, Decimal("0"))
         if drawable is not None and drawable >= MIN_DRAW_HOURS:
             has_remaining = True
 
@@ -362,9 +371,9 @@ def build_user_support_budget(user, start=None, end=None):
             "role": role,
             "budget_money": member["budget_money"],
             "lcr": member["lcr"],
-            "budget_hours": member["budget_hours"],
+            "budget_hours": budget_hours,
             "budget_days": member["budget_days"],
-            "drawn_hours": member["drawn_hours"],
+            "drawn_hours": drawn_hours,
             "period_drawn_hours": period_drawn,
             "remaining_hours": remaining,
             "drawable_hours": drawable,
@@ -377,9 +386,9 @@ def build_user_support_budget(user, start=None, end=None):
         per_job.append(entry)
 
         totals["budget_money"] += member["budget_money"]
-        if member["budget_hours"] is not None:
-            totals["budget_hours"] += member["budget_hours"]
-        totals["drawn_hours"] += member["drawn_hours"]
+        if budget_hours is not None:
+            totals["budget_hours"] += budget_hours
+        totals["drawn_hours"] += drawn_hours
         if remaining is not None:
             totals["remaining_hours"] += remaining
 

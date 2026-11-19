@@ -21,6 +21,7 @@ from .support_budget import (
     create_support_draw,
     auto_cash_out,
     free_hours_in_period,
+    trunc_hours,
 )
 from .periods import (
     parse_period_start_days,

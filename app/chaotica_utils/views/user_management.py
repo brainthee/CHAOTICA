@@ -26,6 +26,7 @@ from ..utils import (
     clean_fullcalendar_datetime,
     can_manage_user,
     free_hours_in_period,
+    trunc_hours,
     group_permissions,
 )
 from .common import ChaoticaBaseGlobalRoleView, page_defaults, log_system_activity
@@ -335,8 +336,8 @@ def user_code_allocation(request, email):
             "userProfile": target,
             "date_range": "{} to {}".format(start, end),
             "per_day": per_day_rows,
-            "period_free_hours": free_hours_in_period(
-                target, start, end, stats=allocation["stats"]
+            "period_free_hours": trunc_hours(
+                free_hours_in_period(target, start, end, stats=allocation["stats"])
             ),
             "per_code": per_code,
             "uncoded": allocation["uncoded"],
@@ -524,7 +525,9 @@ def user_support_auto_draw(request, email):
     context = {
         "form": form,
         "target": target,
-        "free_hours": free,
+        # Show the free hours the way a cash-out rounds them (floored to 0.01h),
+        # so "Up to Nh" matches what will actually be drawn.
+        "free_hours": trunc_hours(free),
         "period_start": p_start,
         "period_end": p_end,
     }

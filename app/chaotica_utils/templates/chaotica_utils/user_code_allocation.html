@@ -281,9 +281,9 @@
           <div>
             <h5 class="mb-0 d-inline">Support budget</h5>
             <span class="text-body-tertiary fs-10 ms-2">
-              Budget {{ support_budget.totals.budget_hours|floatformat:1 }}h ·
-              drawn to date {{ support_budget.totals.drawn_hours|floatformat:1 }}h ·
-              remaining {{ support_budget.totals.remaining_hours|floatformat:1 }}h
+              Budget {{ support_budget.totals.budget_hours|floatformat:2 }}h ·
+              drawn to date {{ support_budget.totals.drawn_hours|floatformat:2 }}h ·
+              remaining {{ support_budget.totals.remaining_hours|floatformat:2 }}h
             </span>
           </div>
           {% if support_budget.has_remaining and period_free_hours > 0 %}
@@ -292,7 +292,7 @@
                     data-url="{% url 'user_support_auto_draw' email=userProfile.email %}?start={{ start_date|date:'Y-m-d' }}&amp;end={{ end_date|date:'Y-m-d' }}">
               <i class="fas fa-wand-magic-sparkles me-1"></i>Auto cash out this period
             </button>
-            <span class="text-body-tertiary fs-10" title="Capacity less booked work, leave, internal time and support already cashed out">{{ period_free_hours|floatformat:1 }}h free</span>
+            <span class="text-body-tertiary fs-10" title="Capacity less booked work, leave, internal time and support already cashed out">{{ period_free_hours|floatformat:2 }}h free</span>
           </div>
           {% elif support_budget.has_remaining %}
           <span class="text-body-tertiary fs-10" title="Capacity less booked work, leave, internal time and support already cashed out">No free hours left this period</span>
@@ -316,9 +316,9 @@
                 <tr>
                   <td class="ps-3"><a href="{{ entry.job.get_absolute_url }}">{{ entry.job }}</a></td>
                   <td data-order="{{ entry.job.status }}">{% include 'partials/job/status_badge.html' with job=entry.job %}</td>
-                  <td class="text-end">{% if entry.budget_hours != None %}{{ entry.budget_hours|floatformat:1 }}{% else %}—{% endif %}</td>
-                  <td class="text-end">{{ entry.period_drawn_hours|floatformat:1 }}</td>
-                  <td class="text-end {% if entry.remaining_hours != None and entry.remaining_hours < 0 %}text-danger{% endif %}">{% if entry.remaining_hours != None %}{{ entry.remaining_hours|floatformat:1 }}{% else %}—{% endif %}</td>
+                  <td class="text-end">{% if entry.budget_hours != None %}{{ entry.budget_hours|floatformat:2 }}{% else %}—{% endif %}</td>
+                  <td class="text-end">{{ entry.period_drawn_hours|floatformat:2 }}</td>
+                  <td class="text-end {% if entry.remaining_hours != None and entry.remaining_hours < 0 %}text-danger{% endif %}">{% if entry.remaining_hours != None %}{{ entry.remaining_hours|floatformat:2 }}{% else %}—{% endif %}</td>
                   <td class="text-end pe-3">
                     {% for b in entry.warning_badges %}
                     <span class="badge badge-phoenix badge-phoenix-warning me-1" title="{{ entry.warnings|join:' ' }}">{{ b }}</span>
