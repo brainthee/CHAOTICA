@@ -247,6 +247,22 @@ def _add_support_draws(
             if day < start or day > end:
                 continue
             applicable = [a for a in assignments if code_applies_on(a, day)]
+            expired = False
+            if not applicable and assignments:
+                # No code covers this cash-out day. A support cash-out is a
+                # budget draw against the job, so surface the job's billing code
+                # anyway — flagged as expired/out-of-window — rather than
+                # dropping it (which left the hours with no code and no Per code
+                # row). Use the most recently active assignment.
+                fallback = max(
+                    assignments,
+                    key=lambda a: (
+                        a.end_date or datetime.date.max,
+                        a.start_date or datetime.date.min,
+                    ),
+                )
+                applicable = [fallback]
+                expired = True
             shares = (
                 _attribute_hours(applicable, daily, policy)
                 if applicable else [(None, daily)]
@@ -262,11 +278,14 @@ def _add_support_draws(
                         "kind": "support",
                         "targets": [],
                         "cashouts": [],
+                        "expired": False,
                     }
                     per_day.setdefault(day, []).append(entry)
                     merged[key] = (entry, {}, {})
                 entry, targets, cashouts = merged[key]
                 entry["hours"] += hours
+                if expired:
+                    entry["expired"] = True
                 target = targets.setdefault(job_pk, {
                     "label": label, "url": url, "kind": "job", "hours": Decimal(0),
                 })
@@ -289,8 +308,11 @@ def _add_support_draws(
                         "code": code, "hours": Decimal(0), "days": 0,
                         "is_chargeable": code.is_chargeable,
                         "is_internal": code.is_internal, "client_id": code.client_id,
+                        "expired": False,
                     })
                     summary["hours"] += hours
+                    if expired:
+                        summary["expired"] = True
                     if key not in counted:
                         summary["days"] += 1
                         counted.add(key)

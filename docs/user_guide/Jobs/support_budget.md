@@ -273,10 +273,18 @@ Codes*, or a manager can open it from a person's profile). It shows, for a date
 range:
 
 - **billing-code usage from their schedule** — which codes their booked time maps
-  to, per day and per code, with the phase/project shown against each. Cashed-out
-  support time shows as one *support* line per code per day, listing up to three
-  jobs. A day with more than three support codes shows a "+N more codes" line
-  with their hours; the **Per code** table has the full split; and
+  to, per day and per code. The **Per day** table has a row per entry with four
+  columns: **Code(s)** (the billing/WBS code, or a highlighted *No code* /
+  *expired* flag), **Status** (*Scheduled*, *Support*, the leave type, or
+  *Internal*), **Project** (the phase/project/job it was on) and **Hours**.
+  Cashed-out support time shows as a *Support* row per code per day, listing up to
+  three jobs; a day with more than three support codes shows a "+N more codes"
+  line, and the **Per code** table has the full split.
+    - **Expired code**: a support cash-out is a budget draw against the job, so it
+      surfaces the job's billing code even when the cash-out falls **outside** the
+      code assignment's active dates — flagged *expired* (on the day and in **Per
+      code**). Extend the code's assignment to cover the cash-out period to clear
+      it; and
 - their **support budget**: per-job **status**, budget hours, hours cashed out
   this period, and remaining, for active and completed jobs. The table is
   sortable on any column (click a heading); the status sorts by workflow order.

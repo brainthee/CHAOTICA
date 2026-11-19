@@ -291,16 +291,23 @@ def user_code_allocation(request, email):
                     continue
                 support_shown += 1
             shown.append(entry)
-        per_day_rows.append({
-            "day": day,
-            "is_weekend": day.weekday() >= 5,
-            "entries": shown,
-            "support_more": {
+        support_more = (
+            {
                 "count": len(hidden),
                 "hours": sum((e["hours"] for e in hidden), Decimal(0)),
             }
             if hidden
-            else None,
+            else None
+        )
+        # Rows span one <tr> per entry (+1 for the "more" roll-up); the Day cell
+        # spans them all. Empty days still render a single row.
+        rowspan = len(shown) + (1 if support_more else 0)
+        per_day_rows.append({
+            "day": day,
+            "is_weekend": day.weekday() >= 5,
+            "entries": shown,
+            "support_more": support_more,
+            "rowspan": max(rowspan, 1),
         })
         day += datetime.timedelta(days=1)
 

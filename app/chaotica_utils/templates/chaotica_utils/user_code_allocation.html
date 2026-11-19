@@ -132,47 +132,64 @@
               <tr class="text-body-secondary">
                 <th class="ps-3">Day</th>
                 <th>Code(s)</th>
+                <th>Status</th>
+                <th>Project</th>
                 <th class="text-end pe-3">Hours</th>
               </tr>
             </thead>
             <tbody>
               {% for row in per_day %}
-                <tr{% if row.is_weekend %} class="text-body-tertiary"{% endif %}>
-                  <td class="ps-3">{{ row.day|date:'D d M Y' }}</td>
-                  <td>
-                    {% if not row.entries and not row.support_more %}
+                {% if not row.entries and not row.support_more %}
+                  <tr{% if row.is_weekend %} class="text-body-tertiary"{% endif %}>
+                    <td class="ps-3">{{ row.day|date:'D d M Y' }}</td>
+                    <td class="text-body-tertiary">&mdash;</td>
+                    <td>
                       {% if row.is_weekend %}
                         <span class="badge badge-phoenix badge-phoenix-secondary">Weekend</span>
                       {% else %}
                         <span class="badge badge-phoenix badge-phoenix-warning"><i class="fas fa-circle-question me-1"></i>Unallocated</span>
                       {% endif %}
-                    {% endif %}
-                    {% for entry in row.entries %}
-                      <div class="mb-1">
+                    </td>
+                    <td class="text-body-tertiary">&mdash;</td>
+                    <td class="text-end pe-3 text-body-tertiary">&mdash;</td>
+                  </tr>
+                {% else %}
+                  {% for entry in row.entries %}
+                    <tr{% if row.is_weekend %} class="text-body-tertiary"{% endif %}>
+                      {% if forloop.first %}<td class="ps-3" rowspan="{{ row.rowspan }}">{{ row.day|date:'D d M Y' }}</td>{% endif %}
+                      <td>
                         {% if entry.code %}
                           {% include 'partials/billingcode/billingcode_badge.html' with billingcode=entry.code %}
-                          {% if entry.kind == 'support' %}<span class="badge badge-phoenix badge-phoenix-success fs-10 ms-1" title="Cashed-out support budget">support</span>{% endif %}
-                          {% for t in entry.targets|slice:":3" %}
-                            <span class="fs-10 text-body-secondary ms-1">
-                              <i class="fas fa-{% if t.kind == 'project' %}diagram-project{% elif t.kind == 'job' %}briefcase{% else %}layer-group{% endif %} me-1"></i>{% if t.url %}<a href="{{ t.url }}">{{ t.label }}</a>{% else %}{{ t.label }}{% endif %}
-                            </span>
-                          {% endfor %}
-                          {% if entry.targets|length > 3 %}<span class="fs-10 text-body-tertiary ms-1">+{{ entry.targets|length|add:"-3" }} more</span>{% endif %}
-                        {% elif entry.kind == 'support' %}
+                          {% if entry.expired %}<span class="badge badge-phoenix badge-phoenix-warning ms-1" title="This support cash-out falls outside the billing code's active dates. Extend the code assignment to cover the cash-out period."><i class="fas fa-triangle-exclamation me-1"></i>expired</span>{% endif %}
+                        {% elif entry.kind == 'unavailable' or entry.kind == 'internal' %}
+                          <span class="text-body-tertiary">&mdash;</span>
+                        {% else %}
+                          <span class="badge badge-phoenix badge-phoenix-warning" title="No billing code applies to this work"><i class="fas fa-triangle-exclamation me-1"></i>No code</span>
+                        {% endif %}
+                      </td>
+                      <td>
+                        {% if entry.kind == 'support' %}
                           <span class="badge badge-phoenix badge-phoenix-success"><i class="fas fa-user-tie me-1"></i>Support</span>
-                          {% for t in entry.targets|slice:":3" %}<span class="fs-10 text-body-secondary ms-1">{% if t.url %}<a href="{{ t.url }}">{{ t.label }}</a>{% else %}{{ t.label }}{% endif %}</span>{% endfor %}
-                          {% if entry.targets|length > 3 %}<span class="fs-10 text-body-tertiary ms-1">+{{ entry.targets|length|add:"-3" }} more</span>{% endif %}
                         {% elif entry.kind == 'unavailable' %}
                           <span class="badge badge-phoenix badge-phoenix-secondary"><i class="fas fa-plane-departure me-1"></i>{{ entry.target_label }}</span>
                         {% elif entry.kind == 'internal' %}
                           <span class="badge badge-phoenix badge-phoenix-info">{{ entry.target_label }}</span>
                         {% else %}
-                          <span class="badge badge-phoenix badge-phoenix-warning">No code</span>
-                          {% if entry.target_url %}
-                            <a href="{{ entry.target_url }}" class="fs-10 ms-1">{{ entry.target_label }}</a>
-                          {% else %}
-                            <span class="fs-10 text-body-secondary ms-1">{{ entry.target_label }}</span>
-                          {% endif %}
+                          <span class="badge badge-phoenix badge-phoenix-primary">Scheduled</span>
+                        {% endif %}
+                      </td>
+                      <td>
+                        {% if entry.kind == 'unavailable' or entry.kind == 'internal' %}
+                          <span class="text-body-tertiary">&mdash;</span>
+                        {% elif entry.targets %}
+                          {% for t in entry.targets|slice:":3" %}
+                            <span class="d-inline-block me-2"><i class="fas fa-{% if t.kind == 'project' %}diagram-project{% elif t.kind == 'job' %}briefcase{% else %}layer-group{% endif %} me-1 text-body-tertiary"></i>{% if t.url %}<a href="{{ t.url }}">{{ t.label }}</a>{% else %}{{ t.label }}{% endif %}</span>
+                          {% endfor %}
+                          {% if entry.targets|length > 3 %}<span class="fs-10 text-body-tertiary">+{{ entry.targets|length|add:"-3" }} more</span>{% endif %}
+                        {% elif entry.target_label %}
+                          {% if entry.target_url %}<a href="{{ entry.target_url }}">{{ entry.target_label }}</a>{% else %}<span class="text-body-secondary">{{ entry.target_label }}</span>{% endif %}
+                        {% else %}
+                          <span class="text-body-tertiary">&mdash;</span>
                         {% endif %}
                         {% if entry.kind == 'support' %}
                           {% for co in entry.cashouts %}{% if co.can_reverse %}
@@ -180,30 +197,29 @@
                                 action="{% url 'job_support_team_draw_delete' slug=co.job_slug pk=co.role_pk draw_pk=co.draw_id %}"
                                 onsubmit="return confirm('Undo {{ co.job_label|escapejs }} cash-out of {{ co.total_hours|floatformat:2 }}h ({{ co.period_start|date:'j M' }} – {{ co.period_end|date:'j M Y' }})? The whole cash-out is reversed and its value returns to the budget.');">
                             {% csrf_token %}
-                            <button type="submit" class="btn btn-link btn-sm p-0 ms-2 fs-10 text-danger text-decoration-none"
+                            <button type="submit" class="btn btn-link btn-sm p-0 ms-1 fs-10 text-danger text-decoration-none"
                                     title="Undo this cash-out (reverses the whole cash-out, not just this day)">
                               <i class="fas fa-rotate-left me-1"></i>Undo
                             </button>
                           </form>
                           {% endif %}{% endfor %}
                         {% endif %}
-                      </div>
-                    {% endfor %}
-                    {% if row.support_more %}
-                      <div class="mb-1"><span class="badge badge-phoenix badge-phoenix-success fs-10" title="Cashed-out support budget">support</span>
-                        <span class="fs-10 text-body-tertiary ms-1">+{{ row.support_more.count }} more code{{ row.support_more.count|pluralize }} (see Per code)</span></div>
-                    {% endif %}
-                  </td>
-                  <td class="text-end pe-3">
-                    {% for entry in row.entries %}
-                      <div class="mb-1">{{ entry.hours|floatformat:2 }}</div>
-                    {% endfor %}
-                    {% if row.support_more %}<div class="mb-1">{{ row.support_more.hours|floatformat:2 }}</div>{% endif %}
-                    {% if not row.entries and not row.support_more %}<span class="text-body-tertiary">&mdash;</span>{% endif %}
-                  </td>
-                </tr>
+                      </td>
+                      <td class="text-end pe-3">{{ entry.hours|floatformat:2 }}</td>
+                    </tr>
+                  {% endfor %}
+                  {% if row.support_more %}
+                    <tr{% if row.is_weekend %} class="text-body-tertiary"{% endif %}>
+                      {% if not row.entries %}<td class="ps-3" rowspan="{{ row.rowspan }}">{{ row.day|date:'D d M Y' }}</td>{% endif %}
+                      <td><span class="fs-10 text-body-tertiary">+{{ row.support_more.count }} more code{{ row.support_more.count|pluralize }}</span></td>
+                      <td><span class="badge badge-phoenix badge-phoenix-success"><i class="fas fa-user-tie me-1"></i>Support</span></td>
+                      <td><span class="fs-10 text-body-tertiary">see Per code</span></td>
+                      <td class="text-end pe-3">{{ row.support_more.hours|floatformat:2 }}</td>
+                    </tr>
+                  {% endif %}
+                {% endif %}
               {% empty %}
-                <tr><td colspan="3" class="text-center text-body-secondary py-4">No scheduled work in this window.</td></tr>
+                <tr><td colspan="5" class="text-center text-body-secondary py-4">No scheduled work in this window.</td></tr>
               {% endfor %}
             </tbody>
           </table>
@@ -232,6 +248,7 @@
                   <td class="text-center fs-10">
                     {% if c.is_chargeable %}<span class="badge badge-phoenix badge-phoenix-success">Chargeable</span>{% endif %}
                     {% if c.is_internal %}<span class="badge badge-phoenix badge-phoenix-info">Internal</span>{% endif %}
+                    {% if c.expired %}<span class="badge badge-phoenix badge-phoenix-warning" title="A support cash-out used this code outside its active dates"><i class="fas fa-triangle-exclamation me-1"></i>expired</span>{% endif %}
                   </td>
                   <td class="text-end">{{ c.days }}</td>
                   <td class="text-end">{{ c.hours|floatformat:2 }}</td>
