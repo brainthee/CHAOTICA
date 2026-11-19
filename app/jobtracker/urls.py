@@ -254,6 +254,7 @@ urlpatterns = [
     path("job/<str:slug>/schedule/export/", views.job_schedule_export, name="job_schedule_export"),
     path("job/<str:slug>/team/", views.view_job_team, name="view_job_team"),
     path("job/<str:slug>/sales/", views.view_job_sales, name="view_job_sales"),
+    path("job/<str:slug>/sales/support-premium/", views.job_set_support_premium, name="job_set_support_premium"),
     path("job/<str:slug>/team/export/", views.job_team_export, name="job_team_export"),
     path("job/<str:slug>/edit/", views.job_edit, name="job_edit"),
     path(

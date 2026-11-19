@@ -96,8 +96,11 @@ unless you tick *"Also overwrite manually-edited rows"*. Some rules:
 
 The premium % is resolved in this order (no code change needed to adjust it):
 
-1. **Per-job override**: *Premium override (%)* in the job's **Change Support
-   Profile** dialog (finance users only).
+1. **Per-job override**: *Premium override (%)*, set by finance users on the
+   job's **Sales** tab via the **Override premium** button on the *Support-team
+   cut* card (also available in the **Change Support Profile** dialog). An
+   **override** badge shows on the Sales tab when one is set; clearing the field
+   falls back to the profile / unit / global default.
 2. **Support profile**: the job's profile's *Support Premium (%)*, if one is set.
 3. **Unit default**: `Support Premium Default (%)` on the organisational unit.
 4. **Global default**: `SUPPORT_PREMIUM_DEFAULT` (8%), on the **Settings** page

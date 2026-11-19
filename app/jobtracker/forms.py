@@ -3372,6 +3372,24 @@ class JobSupportProfileForm(forms.Form):
         self.helper.layout = _modal_layout(*fields, submit="Apply")
 
 
+class JobSupportPremiumForm(forms.ModelForm):
+    """Finance-only: override (or clear) a job's support-pool premium %.
+
+    Surfaced on the job Sales tab so jobs with a different support rate can be
+    set without going through the apply-profile flow. Blank clears the override
+    and falls back to the profile / unit / global default.
+    """
+
+    class Meta:
+        model = Job
+        fields = ("support_premium_override",)
+        widgets = {
+            "support_premium_override": forms.NumberInput(
+                attrs={"step": "0.01", "min": "0", "class": "form-control"}
+            ),
+        }
+
+
 class SupportTemplateMemberForm(forms.ModelForm):
     user = forms.ModelChoiceField(
         queryset=User.objects.filter(is_active=True),

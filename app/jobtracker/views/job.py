@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.http import (
     HttpResponseRedirect,
     HttpResponseBadRequest,
+    HttpResponseForbidden,
     JsonResponse,
 )
 from django.template import loader
@@ -1090,6 +1091,58 @@ def view_job_sales(request, slug):
         "can_view_loaded_costs": can_view_loaded_costs(request.user, job),
     }
     return render(request, "partials/job/widgets/sales_dashboard.html", context)
+
+
+@job_permission_required_or_403("jobtracker.can_view_jobs", (Job, "slug", "slug"))
+def job_set_support_premium(request, slug):
+    """Finance-only modal to override (or clear) the job's support-pool premium %.
+
+    Surfaced on the Sales tab for jobs that use a different support rate. Gated
+    on the finance permission (``can_view_loaded_costs``) for the job's unit —
+    the same rule that lets the apply-profile flow set the premium.
+    """
+    from ..forms import JobSupportPremiumForm
+
+    job = get_object_or_404(Job, slug=slug)
+    if not can_view_loaded_costs(request.user, job):
+        return HttpResponseForbidden()
+
+    data = dict()
+    if request.method == "POST":
+        before = job.support_premium_override
+        form = JobSupportPremiumForm(request.POST, instance=job)
+        if form.is_valid():
+            after = form.cleaned_data.get("support_premium_override")
+            form.save()
+            if after != before:
+                log_system_activity(
+                    job,
+                    "Support premium override {}.".format(
+                        "set to {}%".format(after)
+                        if after is not None
+                        else "cleared (back to the default rate)"
+                    ),
+                    author=request.user,
+                )
+            data["form_is_valid"] = True
+        else:
+            data["form_is_valid"] = False
+            data["form_errors"] = form.errors
+    else:
+        form = JobSupportPremiumForm(instance=job)
+
+    # Work out what the premium would be if the override were cleared, so the
+    # modal can show the fallback rate. Done in-memory; never saved.
+    saved_override = job.support_premium_override
+    job.support_premium_override = None
+    fallback_premium = job.get_effective_premium()
+    job.support_premium_override = saved_override
+
+    context = {"job": job, "form": form, "fallback_premium": fallback_premium}
+    data["html_form"] = loader.render_to_string(
+        "jobtracker/modals/job_support_premium.html", context, request=request
+    )
+    return JsonResponse(data)
 
 
 @job_permission_required_or_403("jobtracker.view_job_schedule", (Job, "slug", "slug"))
