@@ -300,21 +300,23 @@
         </div>
         <div class="card-body p-0">
           <div class="table-responsive">
-            <table class="table table-sm align-middle fs-9 mb-0">
+            <table class="table table-sm align-middle fs-9 mb-0 datatable">
               <thead>
                 <tr>
                   <th class="ps-3">Job</th>
+                  <th>Status</th>
                   {% if can_view_loaded_costs %}<th class="text-end">Budget</th>{% endif %}
                   <th class="text-end">Budget (h)</th>
                   <th class="text-end">Drawn (period)</th>
                   <th class="text-end">Remaining</th>
-                  <th class="text-end pe-3"></th>
+                  <th class="text-end pe-3" data-orderable="false"></th>
                 </tr>
               </thead>
               <tbody>
                 {% for entry in support_budget.per_job %}
                 <tr>
                   <td class="ps-3"><a href="{{ entry.job.get_absolute_url }}">{{ entry.job }}</a></td>
+                  <td data-order="{{ entry.job.status }}">{% include 'partials/job/status_badge.html' with job=entry.job %}</td>
                   {% if can_view_loaded_costs %}<td class="text-end">{% if entry.can_view_money %}{{ entry.budget_money|floatformat:2 }}{% else %}<span class="text-body-tertiary" title="No finance permission for this unit">—</span>{% endif %}</td>{% endif %}
                   <td class="text-end">{% if entry.budget_hours != None %}{{ entry.budget_hours|floatformat:1 }}{% else %}—{% endif %}</td>
                   <td class="text-end">{{ entry.period_drawn_hours|floatformat:1 }}</td>

@@ -253,9 +253,11 @@ range:
   support time shows as one *support* line per code per day, listing up to three
   jobs. A day with more than three support codes shows a "+N more codes" line
   with their hours; the **Per code** table has the full split; and
-- their **support budget**: per-job budget hours, hours cashed out this period,
-  and remaining, for active and completed jobs. Any problems are shown above the
-  table, such as a missing loaded cost rate.
+- their **support budget**: per-job **status**, budget hours, hours cashed out
+  this period, and remaining, for active and completed jobs. The table is
+  sortable on any column (click a heading); the status sorts by workflow order.
+  Any per-job problem (e.g. no revenue set, a missing loaded cost rate) shows as
+  a badge on that row, with the full reason on hover.
 
 Headline **stats** for the period sit at the top: *Capacity* (working days ×
 hours-per-day), *Coded*, *Uncoded* (scheduled work missing a code), *Unavailable*
