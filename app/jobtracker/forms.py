@@ -1,6 +1,7 @@
 from django import forms
 from django.utils import timezone
 from django.urls import reverse
+from django.template.defaultfilters import floatformat
 from .models import (
     Contact,
     FrameworkAgreement,
@@ -4756,3 +4757,55 @@ class SupportBudgetDrawForm(forms.ModelForm):
             "period_start": forms.DateInput(attrs={"type": "date"}),
             "period_end": forms.DateInput(attrs={"type": "date"}),
         }
+
+
+class SupportAutoDrawForm(forms.Form):
+    """Choose how much of a member's free capacity to auto cash out across all
+    their support jobs — the full free amount, or a specific number of hours
+    (for members with contributions from elsewhere)."""
+
+    MODE_FULL = "full"
+    MODE_SPECIFIC = "specific"
+    MODE_CHOICES = (
+        (MODE_FULL, "The full free capacity for this period"),
+        (MODE_SPECIFIC, "A specific number of hours"),
+    )
+
+    period_start = forms.DateField(widget=forms.HiddenInput)
+    period_end = forms.DateField(widget=forms.HiddenInput)
+    mode = forms.ChoiceField(
+        choices=MODE_CHOICES,
+        initial=MODE_FULL,
+        widget=forms.RadioSelect,
+    )
+    hours = forms.DecimalField(
+        required=False,
+        max_digits=7,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={"step": "0.25", "min": "0.25"}),
+    )
+
+    def __init__(self, *args, free_hours=None, **kwargs):
+        self.free_hours = free_hours
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("mode") == self.MODE_SPECIFIC:
+            hours = cleaned.get("hours")
+            if not hours or hours <= 0:
+                self.add_error("hours", "Enter how many hours to cash out.")
+            elif self.free_hours is not None and hours > self.free_hours:
+                self.add_error(
+                    "hours",
+                    "Only {}h of free time is available to cash out this "
+                    "period.".format(floatformat(self.free_hours, 2)),
+                )
+        return cleaned
+
+    def max_hours(self):
+        """The hour cap to pass to ``auto_cash_out`` — ``None`` for the full
+        free amount."""
+        if self.cleaned_data.get("mode") == self.MODE_SPECIFIC:
+            return self.cleaned_data.get("hours")
+        return None

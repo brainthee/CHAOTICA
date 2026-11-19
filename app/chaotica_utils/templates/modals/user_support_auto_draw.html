@@ -1,0 +1,58 @@
+{% load static %}
+<div class="modal-dialog modal-dialog-centered" role="document">
+    <div class="modal-content">
+        <form method="post" action="{% url 'user_support_auto_draw' email=target.email %}" class="js-submit-modal-form">
+            {% csrf_token %}
+            {{ form.period_start }}{{ form.period_end }}
+            <div class="modal-header">
+                <h6 class="modal-title" id="modal-title-default">
+                    Auto cash out support &mdash; {{ target.get_full_name|default:target.email }}
+                </h6>
+                <button type="button" class="btn-close text-body-emphasis"
+                    data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body">
+                <p class="fs-9 text-body-secondary mb-3">
+                    Up to <strong>{{ free_hours|floatformat:2 }}h</strong> of free time is available to cash out for
+                    {{ period_start|date:'j M' }} &ndash; {{ period_end|date:'j M Y' }}. Pick a specific amount if
+                    {{ target.first_name|default:"they" }} has contributions from elsewhere.
+                </p>
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-subtle-danger fs-9 py-2">{{ form.non_field_errors|striptags }}</div>
+                {% endif %}
+
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="radio" name="mode" id="mode_full"
+                           value="full" {% if form.mode.value != 'specific' %}checked{% endif %}>
+                    <label class="form-check-label" for="mode_full">The full free capacity for this period</label>
+                </div>
+                <div class="form-check mb-0">
+                    <input class="form-check-input" type="radio" name="mode" id="mode_specific"
+                           value="specific" {% if form.mode.value == 'specific' %}checked{% endif %}>
+                    <label class="form-check-label" for="mode_specific">A specific number of hours</label>
+                </div>
+
+                <div class="ms-4 mt-2{% if form.mode.value != 'specific' %} d-none{% endif %}" id="autodraw-hours-wrap">
+                    <label for="id_hours" class="form-label fw-semibold fs-9 mb-1">Hours to cash out</label>
+                    <input type="number" step="0.25" min="0.25" max="{{ free_hours|floatformat:2 }}"
+                           class="form-control{% if form.hours.errors %} is-invalid{% endif %}"
+                           id="id_hours" name="hours" style="max-width: 10rem;"
+                           value="{{ form.hours.value|default_if_none:'' }}"
+                           {% if form.mode.value != 'specific' %}disabled{% endif %}>
+                    {% if form.hours.errors %}
+                    <div class="invalid-feedback d-block fs-10">{{ form.hours.errors|striptags }}</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-phoenix-success mb-0">
+                    <i class="fas fa-wand-magic-sparkles me-1"></i>Cash out
+                </button>
+                <button type="button" class="btn btn-light shadow-none mb-0" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -540,6 +540,23 @@ $(function() {
     $("#mainModal").on("submit", ".js-submit-modal-form", saveForm);
     $("#mainModal").on("submit", ".js-submit-file-modal-form", saveFileForm);
     $("#mainModal").on("click", ".js-create-billingcode", createBillingCode);
+
+    // Auto cash-out modal: only enable the hours input when "a specific number
+    // of hours" is chosen. Delegated as the modal is injected after load.
+    var syncAutoDrawHours = function(scope) {
+        var specific = scope.find('input[name="mode"]:checked').val() === "specific";
+        scope.find('#id_hours').prop("disabled", !specific);
+        scope.find('#autodraw-hours-wrap').toggleClass("d-none", !specific);
+    };
+    $("#mainModal").on("change", 'input[name="mode"]', function() {
+        syncAutoDrawHours($(this).closest("form"));
+    });
+    $("#mainModal").on("shown.bs.modal", function() {
+        var form = $(this).find('input[name="mode"]').closest("form");
+        if (form.length) {
+            syncAutoDrawHours(form);
+        }
+    });
     
 
     const themeController = document.body;

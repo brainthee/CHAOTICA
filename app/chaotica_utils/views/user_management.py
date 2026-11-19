@@ -418,17 +418,20 @@ def user_support_draw(request, email, role_pk):
 
 
 @login_required
-@require_http_methods(["POST"])
+@require_http_methods(["GET", "POST"])
 def user_support_auto_draw(request, email):
-    """One-click cash out: fill the viewed period's free hours from the user's
-    support budgets, oldest job first.
+    """Auto cash out a member's free capacity across their support budgets,
+    oldest job first.
 
-    Never draws more than the period's free hours or any role's remaining
-    budget, so it's safe to click again. Same self/manager gate as the
-    allocations page.
+    GET renders the modal asking whether to cash out the full free amount or a
+    specific number of hours (for members with contributions from elsewhere).
+    POST performs the draw, capped at the chosen hours. Never draws more than
+    the period's free hours or any role's remaining budget, so it's safe to run
+    again. Same self/manager gate as the allocations page.
     """
     from ..utils import period_for_date, auto_cash_out
     from ..utils.support_budget import fmt_decimal, support_draw_message
+    from jobtracker.forms import SupportAutoDrawForm
 
     target = get_object_or_404(User, email=email)
     if not target.can_be_managed_by(request.user):
@@ -440,49 +443,83 @@ def user_support_auto_draw(request, email):
         except (TypeError, ValueError):
             return None
 
-    p_start = _d(request.POST.get("start"))
-    p_end = _d(request.POST.get("end"))
-    if not (p_start and p_end):
-        p_start, p_end = period_for_date(timezone.now().date())
+    data = dict()
+    alloc_url = reverse("user_code_allocation", kwargs={"email": target.email})
 
-    if p_start > p_end:
-        messages.error(request, "The period end must be on or after its start.")
-        created = 0
-    elif p_start > timezone.now().date():
-        messages.error(request, "Support can't be cashed out for a future period.")
-        created = 0
-    else:
-        draws = auto_cash_out(target, p_start, p_end, created_by=request.user)
-        created = len(draws)
-        for draw in draws:
-            log_system_activity(
-                draw.support_role.job,
-                support_draw_message(target, draw),
-                author=request.user,
-            )
+    if request.method == "POST":
+        p_start = _d(request.POST.get("period_start"))
+        p_end = _d(request.POST.get("period_end"))
+        if not (p_start and p_end):
+            p_start, p_end = period_for_date(timezone.now().date())
+        free = free_hours_in_period(target, p_start, p_end)
+        form = SupportAutoDrawForm(request.POST, free_hours=free)
+        valid = form.is_valid()
+        if valid and p_start > p_end:
+            form.add_error(None, "The period end must be on or after its start.")
+            valid = False
+        elif valid and p_start > timezone.now().date():
+            form.add_error(None, "Support can't be cashed out for a future period.")
+            valid = False
 
-    if created:
-        messages.success(
-            request, "Cashed out {}h across {} {} for {} – {}.".format(
-                fmt_decimal(sum(d.hours_drawn for d in draws)),
-                created,
-                "job" if created == 1 else "jobs",
+        if valid:
+            draws = auto_cash_out(
+                target,
                 p_start,
                 p_end,
+                created_by=request.user,
+                max_hours=form.max_hours(),
             )
+            created = len(draws)
+            for draw in draws:
+                log_system_activity(
+                    draw.support_role.job,
+                    support_draw_message(target, draw),
+                    author=request.user,
+                )
+            if created:
+                messages.success(
+                    request, "Cashed out {}h across {} {} for {} – {}.".format(
+                        fmt_decimal(sum(d.hours_drawn for d in draws)),
+                        created,
+                        "job" if created == 1 else "jobs",
+                        p_start,
+                        p_end,
+                    )
+                )
+            elif free <= 0:
+                messages.info(
+                    request, "No free hours left in this period to cash out."
+                )
+            else:
+                messages.info(request, "No support budget left to cash out.")
+            data["form_is_valid"] = True
+            data["next"] = "{}?start_date={}&end_date={}".format(
+                alloc_url, p_start, p_end
+            )
+            return JsonResponse(data)
+        data["form_is_valid"] = False
+    else:
+        p_start = _d(request.GET.get("start"))
+        p_end = _d(request.GET.get("end"))
+        if not (p_start and p_end):
+            p_start, p_end = period_for_date(timezone.now().date())
+        free = free_hours_in_period(target, p_start, p_end)
+        form = SupportAutoDrawForm(
+            initial={"period_start": p_start, "period_end": p_end},
+            free_hours=free,
         )
-    elif p_start <= p_end and p_start <= timezone.now().date():
-        if free_hours_in_period(target, p_start, p_end) <= 0:
-            messages.info(
-                request, "No free hours left in this period to cash out."
-            )
-        else:
-            messages.info(request, "No support budget left to cash out.")
 
-    url = reverse("user_code_allocation", kwargs={"email": target.email})
-    return HttpResponseRedirect(
-        "{}?start_date={}&end_date={}".format(url, p_start, p_end)
+    context = {
+        "form": form,
+        "target": target,
+        "free_hours": free,
+        "period_start": p_start,
+        "period_end": p_end,
+    }
+    data["html_form"] = loader.render_to_string(
+        "modals/user_support_auto_draw.html", context, request=request
     )
+    return JsonResponse(data)
 
 
 @login_required

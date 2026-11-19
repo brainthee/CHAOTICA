@@ -553,13 +553,18 @@ def free_hours_in_period(user, period_start, period_end, stats=None):
     return max(Decimal(free), Decimal("0"))
 
 
-def auto_cash_out(user, period_start, period_end, created_by=None):
+def auto_cash_out(user, period_start, period_end, created_by=None, max_hours=None):
     """Fill the period's free hours from ``user``'s support budgets.
 
     Jobs are used oldest first, each up to its remaining budget, until the
     free hours (see :func:`free_hours_in_period`) run out. A second run finds
     no free hours left. Each draw goes through :func:`create_support_draw`.
     Returns the list of created draws.
+
+    ``max_hours`` caps the total drawn across all jobs — use it when the
+    member has contributions from elsewhere and only part of their free
+    capacity should be cashed out. The free hours remain the hard ceiling,
+    so the effective cap is ``min(free_hours, max_hours)``.
     """
     from jobtracker.enums import JobStatuses
     from jobtracker.models.job import JobSupportTeamRole
@@ -573,6 +578,10 @@ def auto_cash_out(user, period_start, period_end, created_by=None):
         left = free_hours_in_period(user, period_start, period_end).quantize(
             Decimal("0.01"), rounding="ROUND_DOWN"
         )
+        if max_hours is not None:
+            cap = Decimal(max_hours).quantize(Decimal("0.01"), rounding="ROUND_DOWN")
+            if cap < left:
+                left = cap
         if left <= 0:
             return created
         roles = (

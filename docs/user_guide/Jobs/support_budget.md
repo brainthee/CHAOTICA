@@ -167,10 +167,15 @@ There are three ways to do this:
   member's support budgets. Free hours are the period's capacity (working days ×
   hours per day) less everything already on their timesheet: booked work (coded
   or not), leave and bank holidays, internal time, and support already cashed
-  out. They're shown next to the button. Jobs are used oldest first, each up to
-  its remaining budget, until the free hours run out. For example, a 12-day
-  period (90h) with 30h booked leaves 60h to fill. Clicking again does nothing
-  once the free hours are used.
+  out. They're shown next to the button. Clicking it opens a dialog asking how
+  much to cash out: the **full free capacity** for the period, or **a specific
+  number of hours** (up to the free amount). Choose a specific amount when the
+  member has contributions from elsewhere and only part of their free capacity
+  should be drawn. Either way, jobs are used oldest first, each up to its
+  remaining budget, until the chosen hours — or the free hours, whichever is
+  smaller — run out. For example, a 12-day period (90h) with 30h booked leaves
+  60h to fill; cashing out a specific 20h fills just 20h. Running it again does
+  nothing once the free hours are used.
 - **How cash-outs sit on the timesheet**: each cash-out is laid out as whole
   days when it's made, filling each day's free time in date order. For example,
   42h starting on a free Thursday becomes 7.5h a day Thu–Wed plus 4.57h on the
