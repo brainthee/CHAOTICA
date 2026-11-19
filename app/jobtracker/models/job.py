@@ -1475,6 +1475,22 @@ class SupportBudgetDraw(models.Model):
         help_text="Hours cashed out for this period.",
         validators=[MinValueValidator(Decimal("0.01"))],
     )
+    is_burn = models.BooleanField(
+        default=False,
+        verbose_name="Is Burn",
+        help_text=(
+            "A manual budget adjustment ('burn') rather than a timesheet "
+            "cash-out: it consumes budget but lays no days on the timesheet. "
+            "Used to reconcile a budget against support done elsewhere."
+        ),
+    )
+    note = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name="Note",
+        help_text="Optional reason (mainly for burns).",
+    )
     lcr_at_draw = models.DecimalField(
         max_digits=10,
         decimal_places=2,
@@ -1507,8 +1523,12 @@ class SupportBudgetDraw(models.Model):
         ]
 
     def __str__(self):
-        return "{} {} → {} ({}h)".format(
-            str(self.user), self.period_start, self.period_end, self.hours_drawn
+        return "{} {} → {} ({}h{})".format(
+            str(self.user),
+            self.period_start,
+            self.period_end,
+            self.hours_drawn,
+            " burn" if self.is_burn else "",
         )
 
     def clean(self):

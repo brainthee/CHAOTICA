@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django import forms
 from django.utils import timezone
 from django.urls import reverse
@@ -4782,6 +4783,30 @@ class SupportBudgetDrawForm(forms.ModelForm):
                 attrs={"type": "date"}, format="%Y-%m-%d"
             ),
         }
+
+
+class SupportBudgetBurnForm(forms.Form):
+    """Burn (write off) support-budget hours without a timesheet cash-out — a
+    budget-only adjustment to reconcile a budget against support done
+    elsewhere. The period is hidden (used only to label the record)."""
+
+    period_start = forms.DateField(widget=forms.HiddenInput)
+    period_end = forms.DateField(widget=forms.HiddenInput)
+    hours = forms.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        label="Hours to burn",
+        widget=forms.NumberInput(attrs={"step": "0.25", "min": "0.01"}),
+    )
+    note = forms.CharField(
+        required=False,
+        max_length=255,
+        label="Reason (optional)",
+        widget=forms.TextInput(
+            attrs={"placeholder": "e.g. support delivered against another budget"}
+        ),
+    )
 
 
 class SupportAutoDrawForm(forms.Form):

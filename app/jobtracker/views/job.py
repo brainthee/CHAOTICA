@@ -685,8 +685,9 @@ def job_support_team_draw_delete(request, slug, pk, draw_pk):
     with transaction.atomic():
         log_system_activity(
             job,
-            "Reversed {user}'s cash-out of {hrs}h ({start} - {end}).".format(
+            "Reversed {user}'s {kind} of {hrs}h ({start} - {end}).".format(
                 user=support_role.user,
+                kind="burn" if draw.is_burn else "cash-out",
                 hrs=fmt_decimal(draw.hours_drawn),
                 start=draw.period_start,
                 end=draw.period_end,

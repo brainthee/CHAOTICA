@@ -1,0 +1,58 @@
+{% load static %}
+<div class="modal-dialog modal-dialog-centered" role="document">
+    <div class="modal-content">
+        <form method="post" action="{% url 'user_support_burn' email=target.email role_pk=instance.pk %}" class="js-submit-modal-form">
+            {% csrf_token %}
+            {{ form.period_start }}{{ form.period_end }}
+            <div class="modal-header">
+                <h6 class="modal-title" id="modal-title-default">
+                    Burn support hours &mdash; {{ instance.user }} on {{ job }}
+                </h6>
+                <button type="button" class="btn-close text-body-emphasis"
+                    data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body">
+                <p class="fs-9 text-body-secondary mb-3">
+                    Burning writes hours off this support budget <strong>without</strong> putting them
+                    on the timesheet &mdash; a budget-only adjustment to reconcile against support
+                    delivered elsewhere. It can be undone from the budget history.
+                </p>
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-subtle-danger fs-9 py-2">{{ form.non_field_errors|striptags }}</div>
+                {% endif %}
+
+                <div class="mb-3">
+                    <label for="id_hours" class="form-label fw-semibold fs-9 mb-1">Hours to burn</label>
+                    <input type="number" step="0.25" min="0.01"
+                           class="form-control{% if form.hours.errors %} is-invalid{% endif %}"
+                           id="id_hours" name="hours" style="max-width: 10rem;"
+                           value="{{ form.hours.value|default_if_none:'' }}">
+                    {% if form.hours.errors %}
+                    <div class="invalid-feedback d-block fs-10">{{ form.hours.errors|striptags }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="mb-0">
+                    <label for="id_note" class="form-label fw-semibold fs-9 mb-1">Reason <span class="text-body-tertiary fw-normal">(optional)</span></label>
+                    <input type="text" maxlength="255"
+                           class="form-control{% if form.note.errors %} is-invalid{% endif %}"
+                           id="id_note" name="note"
+                           placeholder="e.g. support delivered against another budget"
+                           value="{{ form.note.value|default_if_none:'' }}">
+                    {% if form.note.errors %}
+                    <div class="invalid-feedback d-block fs-10">{{ form.note.errors|striptags }}</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-phoenix-warning mb-0">
+                    <i class="fas fa-fire me-1"></i>Burn hours
+                </button>
+                <button type="button" class="btn btn-light shadow-none mb-0" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>

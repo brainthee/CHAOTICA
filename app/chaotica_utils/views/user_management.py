@@ -431,6 +431,79 @@ def user_support_draw(request, email, role_pk):
 
 @login_required
 @require_http_methods(["GET", "POST"])
+def user_support_burn(request, email, role_pk):
+    """Burn (write off) support-budget hours without a timesheet cash-out.
+
+    A burn consumes the budget exactly like a cash-out but lays no days on the
+    timesheet — a budget-only adjustment to reconcile against support delivered
+    elsewhere. Same self/manager gate as cash-out (``can_be_managed_by``), and
+    reversible from the history modal like any other draw.
+    """
+    from django.core.exceptions import ValidationError
+    from jobtracker.models import JobSupportTeamRole
+    from jobtracker.forms import SupportBudgetBurnForm
+    from ..utils import period_for_date, create_support_draw
+    from ..utils.support_budget import support_draw_message
+
+    target = get_object_or_404(User, email=email)
+    if not target.can_be_managed_by(request.user):
+        return HttpResponseForbidden()
+    support_role = get_object_or_404(JobSupportTeamRole, pk=role_pk, user=target)
+
+    def _d(value):
+        try:
+            return datetime.datetime.strptime(value, "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            return None
+
+    data = dict()
+    if request.method == "POST":
+        form = SupportBudgetBurnForm(request.POST)
+        if form.is_valid():
+            try:
+                draw = create_support_draw(
+                    support_role,
+                    form.cleaned_data["period_start"],
+                    form.cleaned_data["period_end"],
+                    form.cleaned_data["hours"],
+                    created_by=request.user,
+                    is_burn=True,
+                    note=form.cleaned_data.get("note", ""),
+                )
+            except ValidationError as e:
+                form.add_error(None, e)
+            else:
+                log_system_activity(
+                    support_role.job,
+                    support_draw_message(target, draw),
+                    author=request.user,
+                )
+        data["form_is_valid"] = not form.errors
+        if form.errors:
+            data["form_errors"] = form.errors
+    else:
+        p_start = _d(request.GET.get("start"))
+        p_end = _d(request.GET.get("end"))
+        if not (p_start and p_end):
+            p_start, p_end = period_for_date(timezone.now().date())
+        form = SupportBudgetBurnForm(
+            initial={"period_start": p_start, "period_end": p_end}
+        )
+
+    context = {
+        "form": form,
+        "job": support_role.job,
+        "instance": support_role,
+        "target": target,
+    }
+    data["html_form"] = loader.render_to_string(
+        "modals/user_support_burn.html", context, request=request
+    )
+    return JsonResponse(data)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
 def user_support_auto_draw(request, email):
     """Auto cash out a member's free capacity across their support budgets,
     oldest job first.

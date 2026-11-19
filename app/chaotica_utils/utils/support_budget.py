@@ -65,7 +65,18 @@ def fmt_decimal(value):
 
 
 def support_draw_message(user, draw):
-    """Audit-trail text for a cash-out (same wording on every entry point)."""
+    """Audit-trail text for a cash-out or burn (same wording on every entry
+    point)."""
+    if getattr(draw, "is_burn", False):
+        msg = "{user} burned {hrs}h of support budget ({start} - {end}).".format(
+            user=user,
+            hrs=fmt_decimal(draw.hours_drawn),
+            start=draw.period_start,
+            end=draw.period_end,
+        )
+        if draw.note:
+            msg += " Reason: {}".format(draw.note)
+        return msg
     return "{user} cashed out {hrs}h of support budget ({start} - {end}).".format(
         user=user,
         hrs=fmt_decimal(draw.hours_drawn),
@@ -422,6 +433,8 @@ def create_support_draw(
     created_by=None,
     fill_remaining=False,
     max_hours=None,
+    is_burn=False,
+    note="",
 ):
     """Cash out ``hours`` of a support role's budget — the ONLY write path.
 
@@ -433,6 +446,11 @@ def create_support_draw(
     date) and its money value, so a later rate change never re-prices it.
     Raises :class:`ValidationError` (with field keys where applicable) on any
     rule failure.
+
+    ``is_burn`` records a budget-only adjustment ("burn"): it consumes the
+    budget exactly like a cash-out but lays no days on the timesheet, so the
+    weekday requirement is skipped. ``note`` is an optional reason stored on
+    the record (mainly for burns).
     """
     from datetime import date as date_cls
     from jobtracker.enums import JobStatuses
@@ -452,9 +470,15 @@ def create_support_draw(
         raise ValidationError(
             {"period_start": "Support can't be cashed out for a future period."}
         )
-    if period_start and period_end and not _has_weekday(period_start, period_end):
+    if (
+        not is_burn
+        and period_start
+        and period_end
+        and not _has_weekday(period_start, period_end)
+    ):
         # The timesheet spreads draws over weekdays; a weekend-only period
-        # would use budget without ever showing on it.
+        # would use budget without ever showing on it. A burn lays no days, so
+        # it doesn't apply.
         raise ValidationError(
             {"period_end": "The period must include at least one weekday."}
         )
@@ -508,9 +532,6 @@ def create_support_draw(
 
         from jobtracker.models.job import SupportDrawDay
 
-        # Plan the timesheet days before writing, so it sees only what was
-        # already there.
-        plan = plan_draw_days(role.user, period_start, period_end, hours)
         draw = SupportBudgetDraw.objects.create(
             support_role=role,
             user=role.user,
@@ -520,10 +541,16 @@ def create_support_draw(
             lcr_at_draw=lcr,
             money_drawn=(hours * lcr).quantize(Decimal("0.01")),
             created_by=created_by,
+            is_burn=is_burn,
+            note=note or "",
         )
-        SupportDrawDay.objects.bulk_create(
-            SupportDrawDay(draw=draw, day=day, hours=h) for day, h in plan.items()
-        )
+        if not is_burn:
+            # A cash-out lays its hours across the period's weekdays so it reads
+            # like a timesheet. A burn is budget-only and lays no days.
+            plan = plan_draw_days(role.user, period_start, period_end, hours)
+            SupportDrawDay.objects.bulk_create(
+                SupportDrawDay(draw=draw, day=day, hours=h) for day, h in plan.items()
+            )
         return draw
 
 

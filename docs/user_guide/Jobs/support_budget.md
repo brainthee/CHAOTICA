@@ -225,24 +225,46 @@ So if a person's rate changes, their **remaining hours** shift to match the new
 rate. Hours already cashed out are never re-priced, and a rate rise can't push
 anyone into a negative balance.
 
-### Reversing a cash-out
+### Burning budget
+
+Sometimes a budget needs to be reconciled against support that was delivered
+**elsewhere** — so the remaining figure makes sense without putting those hours
+on the member's timesheet. The *Support budget* table on the Billing Codes page
+has a **Burn** button per job (next to **Cash out**), for exactly this.
+
+A burn works like a cash-out — it consumes the budget, is checked against the
+remaining amount, and is valued at today's rate — with two differences:
+
+- It **lays no days on the timesheet**, so it never shows in the **Per day**
+  panel or the per-code totals. It only reduces the remaining budget.
+- You can add an optional **reason**, shown in the budget history so later
+  viewers understand why the hours were written off.
+
+Who can burn, and the limits, are the same as a cash-out (the member themselves
+or their managers; see above) — except the weekday rule doesn't apply, since a
+burn isn't laid on the timesheet. Burns can be **undone** like any other entry
+(see below).
+
+### Reversing a cash-out or burn
 
 A support budget lowered after hours were cashed out (e.g. revenue reduced)
 shows a **negative** remaining balance; nothing is clawed back automatically.
 
-Mistakes are fixed in three places, all doing the same thing: **Cash-out
+Mistakes are fixed in three places, all doing the same thing: **Budget
 history** (the job's Support row menu and the **History** button on the Billing
 Codes page), and the **Undo** link on each cashed-out day in the Billing Codes
 page's **Per day** panel. Undo from the Per day panel reverses the *whole*
-cash-out that day's hours belong to, not just that one day.
+cash-out that day's hours belong to, not just that one day. Burns lay no days, so
+they're reversed from the **history** only (each row is tagged **Cash-out** or
+**Burn**).
 
 - Members (and their managers) can see their history.
-- A **member can reverse their own** cash-outs; in addition, anyone with
-  **scheduling rights on the job**, **support-team management** on its unit, or
-  **Can view loaded cost rates** on its unit can reverse anyone's.
-- Reversing deletes the cash-out, returns its value to the remaining budget, and
-  logs it in the job's activity. It's only possible while the job can still be
-  cashed out.
+- A **member can reverse their own** cash-outs (and burns); in addition, anyone
+  with **scheduling rights on the job**, **support-team management** on its unit,
+  or **Can view loaded cost rates** on its unit can reverse anyone's.
+- Reversing deletes the cash-out or burn, returns its value to the remaining
+  budget, and logs it in the job's activity. It's only possible while the job can
+  still be cashed out.
 
 ## The per-user Billing Codes page
 

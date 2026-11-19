@@ -195,6 +195,11 @@ urlpatterns = [
         name="user_support_draw",
     ),
     path(
+        "profile/<str:email>/allocations/burn/<int:role_pk>",
+        views.user_support_burn,
+        name="user_support_burn",
+    ),
+    path(
         "profile/<str:email>/allocations/auto-draw",
         views.user_support_auto_draw,
         name="user_support_auto_draw",
