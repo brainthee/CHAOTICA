@@ -90,9 +90,9 @@
             {% if job.support_premium_override != None %}<span class="badge badge-phoenix badge-phoenix-warning ms-1" title="This job overrides the default support premium">override</span>{% endif %}
           </span>
           {% if can_view_loaded_costs %}
-          <button type="button" class="btn btn-sm btn-phoenix-secondary py-0 px-2 fs-10 js-load-modal-form"
+          <button type="button" class="btn btn-sm btn-phoenix-primary js-load-modal-form"
                   data-url="{% url 'job_set_support_premium' slug=job.slug %}" title="Override the support premium for this job">
-            <i class="fas fa-percent me-1"></i>Override premium
+            Override premium
           </button>
           {% endif %}
         </div>
