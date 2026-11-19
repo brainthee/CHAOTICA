@@ -489,6 +489,7 @@ def user_support_auto_draw(request, email):
                 p_end,
                 created_by=request.user,
                 max_hours=form.max_hours(),
+                statuses=form.selected_statuses(),
             )
             created = len(draws)
             for draw in draws:

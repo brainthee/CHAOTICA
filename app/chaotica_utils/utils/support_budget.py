@@ -566,7 +566,9 @@ def free_hours_in_period(user, period_start, period_end, stats=None):
     return max(Decimal(free), Decimal("0"))
 
 
-def auto_cash_out(user, period_start, period_end, created_by=None, max_hours=None):
+def auto_cash_out(
+    user, period_start, period_end, created_by=None, max_hours=None, statuses=None
+):
     """Fill the period's free hours from ``user``'s support budgets.
 
     Jobs are used oldest first, each up to its remaining budget, until the
@@ -578,16 +580,26 @@ def auto_cash_out(user, period_start, period_end, created_by=None, max_hours=Non
     member has contributions from elsewhere and only part of their free
     capacity should be cashed out. The free hours remain the hard ceiling,
     so the effective cap is ``min(free_hours, max_hours)``.
+
+    ``statuses`` restricts which job statuses are drawn (held otherwise); it is
+    always intersected with the cashable statuses. Defaults to all cashable
+    statuses when not given.
     """
     from jobtracker.enums import JobStatuses
     from jobtracker.models.job import JobSupportTeamRole
     from chaotica_utils.models import User
+
+    drawable = JobStatuses.SUPPORT_DRAWABLE_STATUSES
+    if statuses is not None:
+        drawable = [s for s in drawable if s in set(statuses)]
 
     created = []
     with transaction.atomic():
         # Serialise auto runs for this person (double-clicks, two tabs) so
         # two runs can't both see the same free hours.
         User.objects.select_for_update().only("pk").get(pk=user.pk)
+        if not drawable:
+            return created
         left = free_hours_in_period(user, period_start, period_end).quantize(
             Decimal("0.01"), rounding="ROUND_DOWN"
         )
@@ -599,7 +611,7 @@ def auto_cash_out(user, period_start, period_end, created_by=None, max_hours=Non
             return created
         roles = (
             JobSupportTeamRole.objects.filter(
-                user=user, job__status__in=JobStatuses.SUPPORT_DRAWABLE_STATUSES
+                user=user, job__status__in=drawable
             )
             .order_by("job__id", "job__db_id", "pk")
             .only("pk")

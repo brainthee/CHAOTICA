@@ -45,6 +45,21 @@
                     <div class="invalid-feedback d-block fs-10">{{ form.hours.errors|striptags }}</div>
                     {% endif %}
                 </div>
+
+                <hr class="my-3">
+                <label class="form-label fw-semibold fs-9 mb-1">Only cash out jobs with status</label>
+                <p class="fs-10 text-body-tertiary mb-2">Jobs in other statuses are held and left untouched. Defaults to in-progress and completed.</p>
+                <div class="d-flex flex-wrap gap-3">
+                    {% for cb in form.statuses %}
+                    <div class="form-check mb-0">
+                        {{ cb.tag }}
+                        <label class="form-check-label fs-9" for="{{ cb.id_for_label }}">{{ cb.choice_label }}</label>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% if form.statuses.errors %}
+                <div class="invalid-feedback d-block fs-10">{{ form.statuses.errors|striptags }}</div>
+                {% endif %}
             </div>
 
             <div class="modal-footer">

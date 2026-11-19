@@ -4789,6 +4789,16 @@ class SupportAutoDrawForm(forms.Form):
         (MODE_SPECIFIC, "A specific number of hours"),
     )
 
+    # Statuses a job can be in to have its support budget drawn, in-progress
+    # first (the default) then the rest in workflow order.
+    STATUS_CHOICES = [
+        (s, label)
+        for s, label in JobStatuses.CHOICES
+        if s in JobStatuses.SUPPORT_DRAWABLE_STATUSES
+    ]
+    # "In progress and beyond" — the sensible default; earlier jobs are held.
+    DEFAULT_STATUSES = [JobStatuses.IN_PROGRESS, JobStatuses.COMPLETED]
+
     period_start = forms.DateField(widget=forms.HiddenInput)
     period_end = forms.DateField(widget=forms.HiddenInput)
     mode = forms.ChoiceField(
@@ -4801,6 +4811,12 @@ class SupportAutoDrawForm(forms.Form):
         max_digits=7,
         decimal_places=2,
         widget=forms.NumberInput(attrs={"step": "0.25", "min": "0.25"}),
+    )
+    statuses = forms.MultipleChoiceField(
+        choices=STATUS_CHOICES,
+        initial=DEFAULT_STATUSES,
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "form-check-input"}),
+        label="Only cash out jobs with status",
     )
 
     def __init__(self, *args, free_hours=None, **kwargs):
@@ -4827,3 +4843,7 @@ class SupportAutoDrawForm(forms.Form):
         if self.cleaned_data.get("mode") == self.MODE_SPECIFIC:
             return self.cleaned_data.get("hours")
         return None
+
+    def selected_statuses(self):
+        """Chosen job statuses as ints, for ``auto_cash_out``."""
+        return [int(s) for s in self.cleaned_data.get("statuses", [])]

@@ -174,11 +174,13 @@ There are three ways to do this:
   much to cash out: the **full free capacity** for the period, or **a specific
   number of hours** (up to the free amount). Choose a specific amount when the
   member has contributions from elsewhere and only part of their free capacity
-  should be drawn. Either way, jobs are used oldest first, each up to its
-  remaining budget, until the chosen hours — or the free hours, whichever is
-  smaller — run out. For example, a 12-day period (90h) with 30h booked leaves
-  60h to fill; cashing out a specific 20h fills just 20h. Running it again does
-  nothing once the free hours are used.
+  should be drawn. The dialog also lets you choose **which job statuses** to draw
+  from — it defaults to **In Progress and Completed**, so jobs earlier in the
+  workflow are held; tick more statuses to include them. Either way, jobs are
+  used oldest first, each up to its remaining budget, until the chosen hours — or
+  the free hours, whichever is smaller — run out. For example, a 12-day period
+  (90h) with 30h booked leaves 60h to fill; cashing out a specific 20h fills just
+  20h. Running it again does nothing once the free hours are used.
 - **How cash-outs sit on the timesheet**: each cash-out is laid out as whole
   days when it's made, filling each day's free time in date order. For example,
   42h starting on a free Thursday becomes 7.5h a day Thu–Wed plus 4.57h on the
