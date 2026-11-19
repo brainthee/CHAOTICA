@@ -301,17 +301,15 @@
               <tbody>
                 {% for entry in support_budget.per_job %}
                 <tr>
-                  <td class="ps-3">
-                    <a href="{{ entry.job.get_absolute_url }}">{{ entry.job }}</a>
-                    {% for w in entry.warnings %}
-                    <span class="badge badge-phoenix badge-phoenix-warning fs-10 ms-1" title="{{ w }}"><i class="fas fa-triangle-exclamation me-1"></i>{{ w }}</span>
-                    {% endfor %}
-                  </td>
+                  <td class="ps-3"><a href="{{ entry.job.get_absolute_url }}">{{ entry.job }}</a></td>
                   {% if can_view_loaded_costs %}<td class="text-end">{% if entry.can_view_money %}{{ entry.budget_money|floatformat:2 }}{% else %}<span class="text-body-tertiary" title="No finance permission for this unit">—</span>{% endif %}</td>{% endif %}
                   <td class="text-end">{% if entry.budget_hours != None %}{{ entry.budget_hours|floatformat:1 }}{% else %}—{% endif %}</td>
                   <td class="text-end">{{ entry.period_drawn_hours|floatformat:1 }}</td>
                   <td class="text-end {% if entry.remaining_hours != None and entry.remaining_hours < 0 %}text-danger{% endif %}">{% if entry.remaining_hours != None %}{{ entry.remaining_hours|floatformat:1 }}{% else %}—{% endif %}</td>
                   <td class="text-end pe-3">
+                    {% for b in entry.warning_badges %}
+                    <span class="badge badge-phoenix badge-phoenix-warning me-1" title="{{ entry.warnings|join:' ' }}">{{ b }}</span>
+                    {% endfor %}
                     {% if entry.remaining_hours != None and entry.remaining_hours > 0 %}
                     <button class="btn btn-sm btn-phoenix-success py-0 px-2 fs-10 js-load-modal-form"
                        data-url="{% url 'user_support_draw' email=userProfile.email role_pk=entry.role.pk %}?start={{ start_date|date:'Y-m-d' }}&amp;end={{ end_date|date:'Y-m-d' }}">

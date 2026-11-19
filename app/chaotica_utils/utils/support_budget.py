@@ -176,6 +176,9 @@ def build_job_support_budget(
         on_date = date_cls.today()
 
     warnings = []
+    # Short labels paired with ``warnings`` (same order) for compact UI badges;
+    # ``warnings`` keeps the full sentences (tooltip / API).
+    warning_badges = []
     revenue = Decimal(job.revenue) if job.revenue is not None else Decimal("0")
     premium = job.get_effective_premium()
     pool = revenue * premium / Decimal("100")
@@ -183,6 +186,7 @@ def build_job_support_budget(
 
     if revenue == 0:
         warnings.append("Job has no revenue set — all support budgets are zero.")
+        warning_badges.append("No revenue set")
 
     if support_rows is None:
         support_rows = job.supporting_team.select_related("user").all()
@@ -193,11 +197,13 @@ def build_job_support_budget(
             "{} support row(s) have no live user and are excluded from the "
             "split.".format(len(all_rows) - len(rows))
         )
+        warning_badges.append("Excluded rows")
     percent_sum = sum((r.profile_percent for r in rows), Decimal("0"))
     if percent_sum == 0 and rows:
         warnings.append(
             "Support profile allocations sum to zero — cannot split the pool."
         )
+        warning_badges.append("No allocations")
 
     # Pre-load ledger draws per support role in one query.
     from jobtracker.models.job import SupportBudgetDraw
@@ -220,6 +226,7 @@ def build_job_support_budget(
                     row.user
                 )
             )
+            warning_badges.append("No cost rate")
             budget_hours = None
             budget_days = None
             remaining_hours = None
@@ -254,6 +261,7 @@ def build_job_support_budget(
         "hours_in_day": hours_in_day,
         "per_member": per_member,
         "warnings": warnings,
+        "warning_badges": warning_badges,
     }
 
 
@@ -345,9 +353,11 @@ def build_user_support_budget(user, start=None, end=None):
             "drawn_hours": member["drawn_hours"],
             "period_drawn_hours": period_drawn,
             "remaining_hours": remaining,
-            # Per-job reasons (unprefixed) so the page can badge each row
-            # instead of listing them all in one block at the top.
+            # Per-job reasons so the page can badge each row instead of listing
+            # them all in one block at the top: short labels for the badge,
+            # full sentences for its tooltip.
             "warnings": list(budget["warnings"]),
+            "warning_badges": list(budget["warning_badges"]),
         }
         per_job.append(entry)
 
