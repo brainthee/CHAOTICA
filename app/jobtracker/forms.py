@@ -4797,7 +4797,7 @@ class SupportBudgetBurnForm(forms.Form):
         decimal_places=2,
         min_value=Decimal("0.01"),
         label="Hours to burn",
-        widget=forms.NumberInput(attrs={"step": "0.25", "min": "0.01"}),
+        widget=forms.NumberInput(attrs={"step": "0.01", "min": "0.01"}),
     )
     note = forms.CharField(
         required=False,
@@ -4842,7 +4842,7 @@ class SupportAutoDrawForm(forms.Form):
         required=False,
         max_digits=7,
         decimal_places=2,
-        widget=forms.NumberInput(attrs={"step": "0.25", "min": "0.25"}),
+        widget=forms.NumberInput(attrs={"step": "0.01", "min": "0.01"}),
     )
     statuses = forms.MultipleChoiceField(
         choices=STATUS_CHOICES,

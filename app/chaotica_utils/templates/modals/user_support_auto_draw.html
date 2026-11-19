@@ -36,7 +36,7 @@
 
                 <div class="ms-4 mt-2{% if form.mode.value != 'specific' %} d-none{% endif %}" id="autodraw-hours-wrap">
                     <label for="id_hours" class="form-label fw-semibold fs-9 mb-1">Hours to cash out</label>
-                    <input type="number" step="0.25" min="0.25" max="{{ free_hours|floatformat:2 }}"
+                    <input type="number" step="0.01" min="0.01" max="{{ free_hours|floatformat:2 }}"
                            class="form-control{% if form.hours.errors %} is-invalid{% endif %}"
                            id="id_hours" name="hours" style="max-width: 10rem;"
                            value="{{ form.hours.value|default_if_none:'' }}"
