@@ -307,19 +307,10 @@ def user_code_allocation(request, email):
 
     site_date_format = config.SITE_DATE_FORMAT
 
-    # Support-team budget. Money/LCR are gated PER JOB on the finance permission
-    # for that job's unit — a viewer who can see costs in one unit must not see a
-    # different unit's budget money just because it appears on this page.
+    # Support-team budget. This page is about hours only — money/LCR columns are
+    # deliberately not shown here (they were misleading alongside free capacity),
+    # so no finance-permission gating is needed.
     support_budget = target.get_support_budget(start, end)
-    is_super = request.user.is_superuser
-    for entry in support_budget["per_job"]:
-        entry["can_view_money"] = is_super or request.user.has_perm(
-            "jobtracker.can_view_loaded_costs", entry["job"].unit
-        )
-    # Whether to render the money column at all (any row visible).
-    can_view_loaded_costs = any(
-        e["can_view_money"] for e in support_budget["per_job"]
-    )
 
     # Per-day "undo": mark which cash-outs the viewer may reverse. A member can
     # reverse their own; schedulers / managers / finance can reverse anyone's.
@@ -354,7 +345,6 @@ def user_code_allocation(request, email):
             "has_multi_code_day": has_multi_code_day,
             "site_date_format": site_date_format,
             "support_budget": support_budget,
-            "can_view_loaded_costs": can_view_loaded_costs,
         }
     )
     return HttpResponse(

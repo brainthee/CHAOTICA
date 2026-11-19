@@ -15,7 +15,6 @@
                         <tr>
                             <th class="ps-3">Period</th>
                             <th class="text-end">Hours</th>
-                            {% if can_view_money %}<th class="text-end">LCR</th><th class="text-end">Value</th>{% endif %}
                             <th>Cashed out by</th>
                             <th>On</th>
                             {% if can_reverse %}<th class="pe-3"></th>{% endif %}
@@ -26,10 +25,6 @@
                         <tr>
                             <td class="ps-3">{{ draw.period_start|date:"j M Y" }} &ndash; {{ draw.period_end|date:"j M Y" }}</td>
                             <td class="text-end">{{ draw.hours_drawn|floatformat:2 }}</td>
-                            {% if can_view_money %}
-                            <td class="text-end">{% if draw.lcr_at_draw != None %}{{ draw.lcr_at_draw|floatformat:2 }}{% else %}&mdash;{% endif %}</td>
-                            <td class="text-end">{{ draw.money_drawn|floatformat:2 }}</td>
-                            {% endif %}
                             <td>{{ draw.created_by|default:"&mdash;" }}</td>
                             <td>{{ draw.created_at|date:"j M Y" }}</td>
                             {% if can_reverse %}

@@ -639,15 +639,12 @@ def _can_view_support_draws(user, support_role):
 
 
 def _render_support_draws(request, job, support_role):
-    can_view_money = request.user.is_superuser or request.user.has_perm(
-        "jobtracker.can_view_loaded_costs", job.unit
-    )
+    # Hours-only history: cash/LCR columns are deliberately not shown here.
     context = {
         "job": job,
         "instance": support_role,
         "draws": list(support_role.draws.select_related("created_by")),
         "can_reverse": can_reverse_support_draw(request.user, support_role),
-        "can_view_money": can_view_money,
     }
     return loader.render_to_string(
         "jobtracker/modals/job_support_team_draws.html", context, request=request
