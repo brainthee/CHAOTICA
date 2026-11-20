@@ -1003,13 +1003,18 @@
   // Exposed for the Scheduling Assistant: open the phase booking modal prefilled
   // for a specific user + window (creates a tentative/"draft" slot via the same
   // create flow + logic checks). Replaces the assistant modal content.
-  window.schedulerAssistantBook = function (userId, startISO, endISO) {
+  // jobId/phaseId pin the phase the suggestion was made for (the job page's own
+  // createExtraParams only carries the job, which leaves the phase unselected).
+  window.schedulerAssistantBook = function (userId, startISO, endISO, jobId, phaseId) {
     var url = createUrls.assign_phase;
     if (!url || !userId) return;
+    var extra = (jobId && phaseId)
+      ? '&job=' + parseInt(jobId, 10) + '&phase=' + parseInt(phaseId, 10)
+      : createExtraParams;
     loadModalForm(url + '?resource_id=' + parseInt(userId, 10) +
           '&start=' + encodeURIComponent(startISO) +
           '&end=' + encodeURIComponent(endISO) +
-          createExtraParams);
+          extra);
   };
 
   // Exposed for the Scheduling Assistant: refresh timeline + sidebar cards after

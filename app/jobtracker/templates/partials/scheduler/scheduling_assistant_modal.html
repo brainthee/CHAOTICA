@@ -205,7 +205,8 @@
   $('#assistant-results').on('click', '.js-assistant-book-form', function () {
     var b = $(this);
     if (typeof window.schedulerAssistantBook === 'function') {
-      window.schedulerAssistantBook(b.data('user'), b.data('start'), b.data('end'));
+      window.schedulerAssistantBook(b.data('user'), b.data('start'), b.data('end'),
+                                    b.data('job'), b.data('phase'));
     }
   });
 

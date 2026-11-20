@@ -107,7 +107,7 @@
                           data-url="{% url 'phase_assistant_book' phase.job.slug phase.slug %}"
                           data-start="{{ c.earliest_start|date:'Y-m-d' }}" data-end="{{ c.earliest_end|date:'Y-m-d' }}">
                       <i class="fas fa-bolt me-1 text-warning"></i>Book earliest free window
-                      <span class="d-block text-body-tertiary ms-3">{{ c.earliest_start|date:'j M' }} &ndash; {{ c.earliest_end|date:'j M' }}</span>
+                      <span class="d-block text-body-tertiary ms-3">{{ c.earliest_start|date:'D jS M' }} &ndash; {{ c.earliest_end|date:'D jS M' }}</span>
                   </button></li>
                   {% endif %}
                   {% if phase.start_date %}
@@ -115,12 +115,12 @@
                           data-mode="phase_start" data-user="{{ c.user.pk }}" data-days="{{ required_days }}"
                           data-url="{% url 'phase_assistant_book' phase.job.slug phase.slug %}">
                       <i class="fas fa-flag-checkered me-1"></i>Book from phase start
-                      <span class="d-block text-body-tertiary ms-3">{{ phase.start_date|date:'j M' }} &middot; {{ required_days }} day{{ required_days|pluralize }}</span>
+                      <span class="d-block text-body-tertiary ms-3">{{ phase.start_date|date:'D jS M' }} &middot; {{ required_days }} day{{ required_days|pluralize }}</span>
                   </button></li>
                   {% endif %}
                   {% if c.has_window or phase.start_date %}<li><hr class="dropdown-divider"></li>{% endif %}
                   <li><button type="button" class="dropdown-item js-assistant-book-form"
-                          data-user="{{ c.user.pk }}"
+                          data-user="{{ c.user.pk }}" data-job="{{ phase.job.pk }}" data-phase="{{ phase.pk }}"
                           data-start="{% if c.has_window %}{{ c.earliest_start|date:'Y-m-d' }}{% elif phase.start_date %}{{ phase.start_date|date:'Y-m-d' }}{% endif %}T09:00:00"
                           data-end="{% if c.has_window %}{{ c.earliest_end|date:'Y-m-d' }}{% elif phase.start_date %}{{ phase.start_date|date:'Y-m-d' }}{% endif %}T17:00:00">
                       <i class="fas fa-sliders me-1"></i>Open booking form&hellip;

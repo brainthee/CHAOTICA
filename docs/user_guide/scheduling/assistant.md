@@ -63,7 +63,9 @@ Each candidate card offers:
 - **Book** — a menu of ways to book, so you don't lose the suggestions:
     - **Book earliest free window** — creates the draft slot right there, for that person's next free run, without leaving the modal.
     - **Book from phase start** — creates the draft from the phase's start date for the needed days.
-    - **Open booking form…** — the full create-slot dialog, pre-filled with the person and phase, for anything more specific.
+    - **Open booking form…** — the full create-slot dialog, pre-filled with the person and the phase the suggestion was made for (even from the job view), for anything more specific. The dialog shows who you're booking at the top.
+
+    Each option shows the dates it will book, with the day of the week (e.g. *Mon 7th Dec – Fri 11th Dec*).
 
     The two direct options run the **same [booking validations](validation.md)** as the scheduler (onboarding, overlaps, scope, framework) with no bypass: a booking that would breach a check is **not created** and the reason is shown, so you can adjust and retry. Successful bookings are **drafts** (see below) and the schedule behind the modal updates.
 - **Lead** / **Author** — one-click assigns the person as the phase's Project Lead or Report Author.
