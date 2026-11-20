@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+from constance.test import override_config
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client as TestHttpClient, TestCase
 from django.urls import reverse
@@ -41,6 +42,8 @@ class _Base(TestCase):
         OrganisationalUnitMember.objects.create(unit=self.unit, member=self.approver)
         # After the membership saves (they resync unit perms from roles).
         assign_perm("jobtracker.can_approve_leave_requests", self.approver, self.unit)
+        # The unit lead is who a manager-less request goes to.
+        self.unit.leads.add(self.approver)
 
     def _leave(self, **kwargs):
         defaults = dict(
@@ -102,6 +105,47 @@ class ApproverRoutingTests(_Base):
         ms.left_date = timezone.now()
         ms.save()
         self.assertEqual(set(criteria.get_matching_users(leave)), {self.approver})
+
+
+class NoManagerFallbackTests(_Base):
+    """A manager-less request pings a small group, not every approver."""
+
+    def setUp(self):
+        super().setUp()
+        self.unit.leads.clear()
+        self.manager_role = OrganisationalUnitRole.objects.filter(manage_role=True).first()
+        if self.manager_role is None:
+            self.manager_role = OrganisationalUnitRole.objects.create(name="Manager", manage_role=True)
+        # Being made lead in the base setUp also granted the management role.
+        OrganisationalUnitMember.objects.get(unit=self.unit, member=self.approver).roles.clear()
+        self.unit_manager = User.objects.create_user(email="um@route.com", password="pw")
+        ms = OrganisationalUnitMember.objects.create(unit=self.unit, member=self.unit_manager)
+        ms.roles.add(self.manager_role)
+
+    def test_lead_preferred(self):
+        self.unit.leads.add(self.boss)
+        self.assertEqual(list(self._leave().get_approvers()), [self.boss])
+
+    def test_unit_manager_role_when_no_lead(self):
+        # self.approver holds the approve perm but isn't a lead or Manager: not pinged.
+        self.assertEqual(list(self._leave().get_approvers()), [self.unit_manager])
+        self.assertTrue(self._leave(
+            start_date=timezone.now() + timedelta(days=20),
+            end_date=timezone.now() + timedelta(days=21),
+        ).can_user_auth(self.approver))
+
+    def test_requester_who_is_the_lead_is_skipped(self):
+        self.unit.leads.add(self.person)
+        self.assertEqual(list(self._leave().get_approvers()), [self.unit_manager])
+
+    def test_configured_fallback_when_nobody_in_unit(self):
+        OrganisationalUnitMember.objects.filter(member=self.unit_manager).update(
+            left_date=timezone.now()
+        )
+        with override_config(LEAVE_FALLBACK_APPROVER="NewBoss@route.com"):
+            self.assertEqual(list(self._leave().get_approvers()), [self.new_boss])
+        with override_config(LEAVE_FALLBACK_APPROVER=""):
+            self.assertEqual(list(self._leave().get_approvers()), [])
 
 
 class ReassignOnManagerChangeTests(_Base):

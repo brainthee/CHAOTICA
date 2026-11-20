@@ -150,32 +150,53 @@ class LeaveRequest(models.Model):
             return False
         return True
 
-    def get_unit_approvers(self):
-        """Active people holding ``can_approve_leave_requests`` in any unit
-        the requester currently belongs to (never the requester)."""
-        from ..models import User
+    def get_fallback_approvers(self):
+        """Who gets a request when the requester has no active manager — a
+        small, deliberate group rather than everyone who *can* approve:
 
-        pks = set()
-        for membership in self.user.unit_memberships.filter(
-            left_date__isnull=True
-        ).select_related("unit"):
-            pks.update(
-                membership.unit.get_active_members_with_perm(
-                    "can_approve_leave_requests"
-                ).values_list("pk", flat=True)
+        1. the lead(s) of the requester's current unit(s); else
+        2. members holding the unit management role ("Manager") there; else
+        3. the person named in the LEAVE_FALLBACK_APPROVER setting.
+
+        Never the requester. (Anyone with ``can_approve_leave_requests`` in the
+        unit can still approve it from Manage Leave; they just aren't pinged.)
+        """
+        from ..models import User
+        from jobtracker.models.orgunit import OrganisationalUnitMember
+
+        unit_ids = list(
+            self.user.unit_memberships.filter(left_date__isnull=True).values_list(
+                "unit_id", flat=True
             )
-        pks.discard(self.user.pk)
-        return User.objects.filter(pk__in=pks, is_active=True)
+        )
+        people = User.objects.filter(is_active=True).exclude(pk=self.user.pk)
+        if unit_ids:
+            leads = people.filter(units_lead__in=unit_ids).distinct()
+            if leads.exists():
+                return leads
+            managers = people.filter(
+                pk__in=OrganisationalUnitMember.objects.filter(
+                    unit_id__in=unit_ids,
+                    left_date__isnull=True,
+                    roles__manage_role=True,
+                ).values("member_id")
+            )
+            if managers.exists():
+                return managers
+        email = (config.LEAVE_FALLBACK_APPROVER or "").strip()
+        if email:
+            return people.filter(email__iexact=email)
+        return User.objects.none()
 
     def get_approvers(self):
         """Who this request goes to: the requester's active manager and
-        acting manager, or the unit leave approvers when neither is active."""
+        acting manager, or :meth:`get_fallback_approvers` when neither is active."""
         from ..models import User
 
         managers = self.user.get_active_managers()
         if managers:
             return User.objects.filter(pk__in=[m.pk for m in managers])
-        return self.get_unit_approvers()
+        return self.get_fallback_approvers()
 
     def can_user_auth(self, user):
         if self.cancelled:
