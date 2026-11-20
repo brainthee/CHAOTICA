@@ -12,6 +12,16 @@
                 Scheduling for <strong>{{ batch_users|length }}</strong> people:
                 <span class="fs-9">{% for u in batch_users %}{{ u }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
               </div>
+            {% elif single_user %}
+              {% with lvl=single_user.get_current_level %}
+              <div class="alert alert-phoenix-info m-3 mb-0 py-2 d-flex align-items-center">
+                <img src="{{ single_user.get_avatar_url }}" alt="" class="rounded-circle me-2" width="32" height="32">
+                <div>
+                  Scheduling <a href="{{ single_user.get_absolute_url }}" target="_blank" class="fw-bold">{{ single_user.get_full_name|default:single_user.email }}</a>
+                  <div class="fs-10 text-body-secondary">{% if lvl %}{{ lvl.job_level }} &middot; {% endif %}{{ single_user.email }}</div>
+                </div>
+              </div>
+              {% endwith %}
             {% endif %}
             <div class="modal-header">
                 <h6 class="modal-title" 

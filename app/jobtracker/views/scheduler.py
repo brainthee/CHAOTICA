@@ -1351,7 +1351,11 @@ def create_scheduler_internal_slot(request):
     else:
         form = NonDeliveryTimeSlotModalForm(start=start, end=end, resource=resource)
 
-    context = {"form": form, "batch_users": users if len(users) > 1 else None}
+    context = {
+        "form": form,
+        "batch_users": users if len(users) > 1 else None,
+        "single_user": users[0] if len(users) == 1 else None,
+    }
     data["html_form"] = loader.render_to_string(
         "jobtracker/modals/job_slot_create.html", context, request=request
     )
@@ -1495,7 +1499,11 @@ def create_scheduler_phase_slot(request):
             start=start, end=end, user=user, phase=phase, job=job, single=single
         )
 
-    context = {"form": form, "batch_users": users if len(users) > 1 else None}
+    context = {
+        "form": form,
+        "batch_users": users if len(users) > 1 else None,
+        "single_user": users[0] if len(users) == 1 else None,
+    }
     data["html_form"] = loader.render_to_string(
         "jobtracker/modals/job_slot_create.html", context, request=request
     )
