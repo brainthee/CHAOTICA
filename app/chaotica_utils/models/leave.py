@@ -13,6 +13,12 @@ from ..utils import get_sentinel_user
 import pytz
 
 
+def _leave_working_hours(user):
+    from ..utils.leave import working_hours
+
+    return working_hours(user)
+
+
 class LeaveRequest(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -102,7 +108,7 @@ class LeaveRequest(models.Model):
         return dt.astimezone(user_tz(self.user))
 
     def _midday(self):
-        wh = self.user.get_working_hours()
+        wh = _leave_working_hours(self.user)
         start = wh["start"].hour * 60 + wh["start"].minute
         end = wh["end"].hour * 60 + wh["end"].minute
         return (start + end) / 2
@@ -234,7 +240,7 @@ class LeaveRequest(models.Model):
         clip_end = min(self.end_date, end) if end else self.end_date
         if clip_end <= clip_start:
             return 0
-        working_hours = self.user.get_working_hours()
+        working_hours = _leave_working_hours(self.user)
 
         from ..utils.leave import user_tz
 
@@ -325,6 +331,17 @@ class LeaveRequest(models.Model):
         if managers:
             return User.objects.filter(pk__in=[m.pk for m in managers])
         return self.get_fallback_approvers()
+
+    def can_user_view(self, user):
+        """May see the request's details: the requester, anyone who can
+        decide it, or anyone who can view all leave in one of the requester's
+        current units (the same people Manage Leave lists it for)."""
+        if user == self.user or self.can_user_auth(user):
+            return True
+        for membership in self.user.unit_memberships.filter(left_date__isnull=True):
+            if user.has_perm("can_view_all_leave_requests", membership.unit):
+                return True
+        return False
 
     def can_user_auth(self, user):
         if self.cancelled:

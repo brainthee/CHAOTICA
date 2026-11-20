@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.urls import reverse
 from django.template import loader
 from django.utils import timezone
@@ -148,6 +150,8 @@ def manage_leave(request):
             "user__acting_manager__city",
             "user__acting_manager__city__country",
             "timeslot__rm_inbound__record",
+            "authorised_by",
+            "declined_by",
         )
         .prefetch_related(
             Prefetch(
@@ -189,50 +193,112 @@ def manage_leave(request):
         .distinct()
     )
 
-    # Split in Python (avoids running the query + prefetches twice)
-    pending_leave = [
-        l for l in all_leave if not l.authorised and not l.cancelled and not l.declined
+    now = timezone.now()
+    awaiting = [
+        l for l in all_leave if l.status_key == "awaiting" and l.end_date > now
     ]
-    leave_list = [l for l in all_leave if l.authorised or l.cancelled or l.declined]
+    for l in awaiting:
+        l.user_can_decide = l.can_user_auth(request.user)
+        l.is_direct_report = request.user.pk in (
+            l.user.manager_id,
+            l.user.acting_manager_id,
+        )
+    # Mine to decide first (direct reports before unit-level), soonest first.
+    to_decide = sorted(
+        (l for l in awaiting if l.user_can_decide and l.user_id != request.user.pk),
+        key=lambda l: (not l.is_direct_report, l.start_date),
+    )
+    for l in to_decide:
+        _attach_review_context(l)
+    others_awaiting = [l for l in awaiting if l not in to_decide]
+
+    horizon = now + relativedelta(weeks=4)
+    off_soon = sorted(
+        (
+            l
+            for l in all_leave
+            if l.status_key == "approved" and l.end_date > now and l.start_date < horizon
+        ),
+        key=lambda l: l.start_date,
+    )
+    history = sorted(
+        (l for l in all_leave if l not in to_decide and l not in others_awaiting),
+        key=lambda l: l.start_date,
+        reverse=True,
+    )
 
     context = {
-        "leave_list": leave_list,
-        "pending_leave": pending_leave,
+        "to_decide": to_decide,
+        "others_awaiting": others_awaiting,
+        "off_soon": off_soon,
+        "history": history,
+        "history_months": config.LEAVE_HISTORY_MONTHS,
     }
     template = loader.get_template("manage_leave.html")
     context = {**context, **page_defaults(request)}
     return HttpResponse(template.render(context, request))
 
 
+def _attach_review_context(leave):
+    """What an approver needs to decide: the requester's balance after this
+    request, clashing scheduled work and who else is off."""
+    from ..utils.leave import leave_balance, user_tz
+
+    balance = leave_balance(leave.user, on=leave.start_date.astimezone(user_tz(leave.user)).date())
+    leave.review_balance = balance
+    # ``available`` already deducts this request if it's awaiting or approved;
+    # a declined one being reconsidered isn't in it yet.
+    leave.review_available_after = (
+        balance.available - Decimal(str(leave.days))
+        if leave.status_key == "declined"
+        else balance.available
+    )
+    leave.review_work = list(leave.overlapping_work_slots())
+    leave.review_team_off = list(leave.overlapping_team_leave()[:8])
+    return leave
+
+
 @login_required
+@require_http_methods(["GET", "POST"])
 def manage_leave_auth_request(request, pk):
-    leave = get_object_or_404(LeaveRequest, pk=pk)
-    # First, check we're allowed to process this...
-    if not leave.can_user_auth(request.user):
+    """Review a request: GET renders the review modal; POST approves
+    (``user_action=approve_action``) or declines (``reject_action``, with an
+    optional ``reason``)."""
+    leave = get_object_or_404(
+        LeaveRequest.objects.select_related("user", "authorised_by", "declined_by"), pk=pk
+    )
+    can_decide = leave.can_user_auth(request.user)
+    if not (can_decide or leave.can_user_view(request.user)):
         return HttpResponseForbidden()
 
-    # Okay, lets go!
     data = dict()
     if request.method == "POST":
-        # We need to check which button was pressed... accept or reject!
-        if request.POST.get("user_action") == "approve_action":
-            # Approve it!
-            leave.authorise(request.user)
-            data["form_is_valid"] = True
-
-        elif request.POST.get("user_action") == "reject_action":
-            # Decline!
-            leave.decline(request.user)
-            data["form_is_valid"] = True
+        if not can_decide:
+            return HttpResponseForbidden()
+        action = request.POST.get("user_action")
+        if action == "approve_action":
+            done = leave.authorise(request.user)
+            verb = "approved"
+        elif action == "reject_action":
+            done = leave.decline(request.user, reason=request.POST.get("reason", ""))
+            verb = "declined"
         else:
-            # invalid choice...
             return HttpResponseBadRequest()
+        data["form_is_valid"] = bool(done)
+        data["message"] = (
+            f"{leave.user}'s leave ({leave.display_range()}) {verb}."
+            if done
+            else "This request has already been decided or cancelled, so nothing changed."
+        )
+        if not done:
+            # Fall through and re-render so the reviewer sees its current state.
+            data["form_is_valid"] = False
 
-    context = {
-        "leave": leave,
-    }
+    _attach_review_context(leave)
     data["html_form"] = loader.render_to_string(
-        "modals/leave_auth.html", context, request=request
+        "modals/leave_auth.html",
+        {"leave": leave, "can_decide": can_decide},
+        request=request,
     )
     return JsonResponse(data)
 

@@ -1,0 +1,82 @@
+"""Manager side: reviewing, approving, declining (with reason), reconsidering."""
+
+from datetime import timedelta
+
+from django.test import Client, TestCase
+from django.urls import reverse
+from django.utils import timezone
+from guardian.shortcuts import assign_perm
+
+from chaotica_utils.enums import LeaveRequestTypes
+from chaotica_utils.models import User
+from chaotica_utils.models.leave import LeaveRequest
+from jobtracker.models import OrganisationalUnit, OrganisationalUnitMember
+
+
+class ManageLeaveTests(TestCase):
+    def setUp(self):
+        User.objects.create_user(email="root@mgr.com", password="pw")
+        self.unit = OrganisationalUnit.objects.create(name="Mgr Unit")
+        self.boss = User.objects.create_user(email="boss@mgr.com", password="pw")
+        self.person = User.objects.create_user(email="person@mgr.com", password="pw")
+        self.person.manager = self.boss
+        self.person.save()
+        self.viewer = User.objects.create_user(email="viewer@mgr.com", password="pw")
+        OrganisationalUnitMember.objects.create(unit=self.unit, member=self.person)
+        OrganisationalUnitMember.objects.create(unit=self.unit, member=self.viewer)
+        assign_perm("jobtracker.can_view_all_leave_requests", self.viewer, self.unit)
+        self.leave = LeaveRequest.objects.create(
+            user=self.person,
+            start_date=timezone.now() + timedelta(days=30),
+            end_date=timezone.now() + timedelta(days=32),
+            type_of_leave=LeaveRequestTypes.ANNUAL_LEAVE,
+        )
+        self.url = reverse("manage_leave_auth_request", args=[self.leave.pk])
+        self.http = Client(HTTP_HOST="localhost")
+
+    def _post(self, user, **data):
+        self.http.force_login(user)
+        return self.http.post(self.url, data)
+
+    def test_manage_page_lists_request_to_decide(self):
+        self.http.force_login(self.boss)
+        resp = self.http.get(reverse("manage_leave"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.context["to_decide"]), 1)
+
+    def test_decline_with_reason_then_approve_instead(self):
+        resp = self._post(self.boss, user_action="reject_action", reason="Release week")
+        self.assertTrue(resp.json()["form_is_valid"])
+        self.leave.refresh_from_db()
+        self.assertTrue(self.leave.declined)
+        self.assertEqual(self.leave.decline_reason, "Release week")
+
+        resp = self._post(self.boss, user_action="approve_action")
+        self.assertTrue(resp.json()["form_is_valid"])
+        self.leave.refresh_from_db()
+        self.assertTrue(self.leave.authorised)
+        self.assertFalse(self.leave.declined)
+        self.assertEqual(self.leave.decline_reason, "")
+        self.assertIsNotNone(self.leave.timeslot_id)
+
+    def test_deciding_twice_reports_nothing_changed(self):
+        self._post(self.boss, user_action="approve_action")
+        resp = self._post(self.boss, user_action="approve_action")
+        self.assertFalse(resp.json()["form_is_valid"])
+
+    def test_viewer_can_see_but_not_decide(self):
+        self.http.force_login(self.viewer)
+        self.assertEqual(self.http.get(self.url).status_code, 200)
+        self.assertEqual(self._post(self.viewer, user_action="approve_action").status_code, 403)
+        self.leave.refresh_from_db()
+        self.assertFalse(self.leave.authorised)
+
+    def test_outsider_gets_403(self):
+        outsider = User.objects.create_user(email="out@mgr.com", password="pw")
+        self.http.force_login(outsider)
+        self.assertEqual(self.http.get(self.url).status_code, 403)
+
+    def test_own_leave_pages_render(self):
+        self.http.force_login(self.person)
+        self.assertEqual(self.http.get(reverse("view_own_leave")).status_code, 200)
+        self.assertEqual(self.http.get(reverse("request_own_leave")).status_code, 200)

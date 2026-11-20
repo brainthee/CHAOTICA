@@ -32,25 +32,53 @@ def _with_year(day, year):
         return day.replace(year=year, day=28)
 
 
+def _active_membership(user):
+    """The user's first current unit membership, cached on the instance. Uses
+    a ``unit_memberships`` prefetch when the caller made one (list pages)."""
+    if not hasattr(user, "_leave_membership_cache"):
+        membership = None
+        if getattr(user, "pk", None):
+            for m in user.unit_memberships.all():
+                if m.left_date is None:
+                    membership = m
+                    break
+        user._leave_membership_cache = membership
+    return user._leave_membership_cache
+
+
+def working_hours(user):
+    """``{"start": time, "end": time}`` of the user's working day (their
+    unit's business hours, else 09:00-17:30), cached on the instance."""
+    if not hasattr(user, "_leave_hours_cache"):
+        unit = getattr(_active_membership(user), "unit", None)
+        if unit and unit.businessHours_startTime and unit.businessHours_endTime:
+            hours = {"start": unit.businessHours_startTime, "end": unit.businessHours_endTime}
+        else:
+            hours = {"start": datetime.time(9, 0), "end": datetime.time(17, 30)}
+        user._leave_hours_cache = hours
+    return user._leave_hours_cache
+
+
 def user_tz(user):
     """The timezone leave is reckoned in: the user's unit business-hours
     timezone, else their own preference, else the site default. (Leave days
-    are working days, which the unit defines; RM imports are unit-local.)"""
-    membership = (
-        user.unit_memberships.filter(left_date__isnull=True).select_related("unit").first()
-        if getattr(user, "pk", None)
-        else None
-    )
+    are working days, which the unit defines; RM imports are unit-local.)
+    Cached on the instance."""
+    if hasattr(user, "_leave_tz_cache"):
+        return user._leave_tz_cache
+    tz = timezone.get_default_timezone()
     for name in (
-        getattr(getattr(membership, "unit", None), "businessHours_timezone", None),
+        getattr(getattr(_active_membership(user), "unit", None), "businessHours_timezone", None),
         getattr(user, "pref_timezone", None),
     ):
         if name:
             try:
-                return pytz.timezone(name)
+                tz = pytz.timezone(name)
+                break
             except pytz.UnknownTimeZoneError:
                 pass
-    return timezone.get_default_timezone()
+    user._leave_tz_cache = tz
+    return tz
 
 
 def user_today(user):
@@ -208,7 +236,7 @@ def request_datetimes(user, start_day, start_part, end_day, end_part):
     """Aware (start, end) for a request made in days + halves: a request
     starting in the afternoon begins at midday; one ending in the morning
     finishes at midday (midday = halfway through the working day)."""
-    wh = user.get_working_hours()
+    wh = working_hours(user)
     tz = user_tz(user)
     s_min = wh["start"].hour * 60 + wh["start"].minute
     e_min = wh["end"].hour * 60 + wh["end"].minute
