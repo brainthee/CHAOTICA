@@ -1777,11 +1777,12 @@ def phase_assistant_book(request, job_slug, slug):
     from datetime import datetime as _datetime, date as _date
     from django.utils import timezone
     from django.utils.html import strip_tags
+    from django.utils.safestring import mark_safe
     from chaotica_utils.models import User
     from ..scheduling_assistant import working_day_end, DEFAULT_BUSINESS_DAYS
     from ..enums import DefaultTimeSlotTypes, TimeSlotDeliveryRole
     from ..models import TimeSlot, TimeSlotType
-    from .scheduler import _evaluate_delivery_slot
+    from .scheduler import _evaluate_delivery_slot, no_bypass_feedback
 
     if request.method != "POST":
         return HttpResponseBadRequest()
@@ -1832,12 +1833,27 @@ def phase_assistant_book(request, job_slug, slug):
     # Full logic checks, no bypass — same contract as the split-team planner.
     ev = _evaluate_delivery_slot(slot, request, force=False, check_overlaps=True)
     if ev["failed"]:
-        reason = " ".join(strip_tags(ev.get("feedback") or "").split())
+        detail = no_bypass_feedback(ev.get("feedback"))
+        reason = " ".join(strip_tags(detail).split())
+        # The check templates are server-rendered (values escaped), so the
+        # cleaned HTML is safe to show as-is.
+        reason_html = loader.render_to_string(
+            "partials/scheduler/assistant_book_blocked.html",
+            {
+                "person": user.get_full_name(),
+                "start": start_date,
+                "end": end_date,
+                "detail": mark_safe(detail),
+                "can_bypass": ev.get("can_bypass"),
+            },
+            request=request,
+        )
         return JsonResponse(
             {
                 "form_is_valid": False,
                 "blocked": True,
                 "reason": reason[:400] or "Blocked by scheduling checks.",
+                "reason_html": reason_html,
             }
         )
     slot.save()
@@ -1870,7 +1886,7 @@ def phase_scheduling_assistant_plan(request, job_slug, slug):
     )
     from ..enums import DefaultTimeSlotTypes, TimeSlotDeliveryRole
     from ..models import TimeSlot, TimeSlotType
-    from .scheduler import _evaluate_delivery_slot
+    from .scheduler import _evaluate_delivery_slot, no_bypass_feedback
 
     job = get_object_or_404(Job, slug=job_slug)
     phase = get_object_or_404(Phase, job=job, slug=slug)
@@ -1924,7 +1940,7 @@ def phase_scheduling_assistant_plan(request, job_slug, slug):
             # must resolve it, not force past it.
             ev = _evaluate_delivery_slot(slot, request, force=False, check_overlaps=True)
             if ev["failed"]:
-                reason = strip_tags(ev["feedback"] or "").strip()
+                reason = strip_tags(no_bypass_feedback(ev["feedback"])).strip()
                 reason = " ".join(reason.split())  # collapse whitespace
                 blocked.append({"name": user.get_full_name(), "reason": reason[:300]})
                 continue

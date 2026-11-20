@@ -555,6 +555,9 @@ def phase_delivery_day_stats(phase):
         "remaining": remaining,
         "over": remaining < 0,
         "over_by": round(-remaining, 1) if remaining < 0 else 0,
+        # Scoped and nothing left: a direct booking would only trip the
+        # over-scope check, so the assistant stops offering one.
+        "fully_scheduled": scoped > 0 and remaining <= 0,
     }
 
 

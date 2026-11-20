@@ -46,6 +46,8 @@
           &middot;
           {% if stats.over %}
             <span class="text-danger fw-bold">Over-scoped by {{ stats.over_by }}d</span>
+          {% elif stats.fully_scheduled %}
+            <span class="badge badge-phoenix badge-phoenix-success"><i class="fas fa-circle-check me-1"></i>Fully scheduled</span>
           {% else %}
             Remaining <strong class="text-success">{{ stats.remaining }}d</strong>
           {% endif %}
@@ -117,13 +119,14 @@
                 {% endif %}
                 <span class="ms-auto fs-9 text-body-secondary">
                   {% if g.stats.over %}<span class="text-danger fw-bold">Over-scoped {{ g.stats.over_by }}d</span>
+                  {% elif g.stats.fully_scheduled %}<span class="badge badge-phoenix badge-phoenix-success"><i class="fas fa-circle-check me-1"></i>Fully scheduled</span>
                   {% else %}Remaining <strong>{{ g.stats.remaining }}d</strong>{% endif %}
                 </span>
               </button>
               <div class="collapse {% if forloop.first %}show{% endif %}" id="ph-{{ phase.pk }}">
                 <div class="card-body p-2">
                   {% if g.has_service %}
-                    {% include 'partials/scheduler/scheduling_assistant_results.html' with candidates=g.candidates scope='phase' phase=phase show_plan=False required_days=g.required_days %}
+                    {% include 'partials/scheduler/scheduling_assistant_results.html' with candidates=g.candidates scope='phase' phase=phase show_plan=False required_days=g.required_days stats=g.stats %}
                   {% else %}
                     <p class="text-body-tertiary mb-0 p-2 fs-9"><i class="fas fa-circle-info me-1"></i>No service set on this phase — set one to get suggestions.</p>
                   {% endif %}
@@ -253,9 +256,11 @@
         bootstrap.Dropdown.getOrCreateInstance(toggle[0]).hide();
         toggle.prop('disabled', false);
         Swal.fire({
-          title: "Couldn't book",
-          html: (d && d.reason) ? d.reason : "Blocked by scheduling checks.",
-          icon: "warning"
+          title: "Not booked",
+          html: (d && d.reason_html) ? d.reason_html
+                : $('<span>').text((d && d.reason) || "Blocked by scheduling checks.").html(),
+          icon: "warning",
+          width: '36em'
         });
       }
     }).fail(function () {

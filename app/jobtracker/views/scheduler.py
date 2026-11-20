@@ -1,3 +1,5 @@
+import re
+
 from django.shortcuts import get_object_or_404, redirect
 from django.core.exceptions import PermissionDenied, SuspiciousOperation, ValidationError
 from django.http import JsonResponse, HttpResponse, HttpResponseBadRequest, QueryDict
@@ -904,6 +906,16 @@ def _booking_rule_error(slot):
     if reason:
         return "{} can't be scheduled. {}".format(slot.phase, reason)
     return None
+
+
+_CONFIRM_PROMPT_RE = re.compile(r"<p[^>]*>[^<]*confirm you wish[^<]*</p>", re.IGNORECASE)
+
+
+def no_bypass_feedback(feedback):
+    """Logic-check feedback for a caller that never offers the bypass (the
+    scheduling assistant): drops the "Confirm you wish to proceed…" prompts,
+    which only make sense alongside a confirm button."""
+    return _CONFIRM_PROMPT_RE.sub("", feedback or "").strip()
 
 
 def _evaluate_delivery_slot(slot, request, force, check_overlaps=True):

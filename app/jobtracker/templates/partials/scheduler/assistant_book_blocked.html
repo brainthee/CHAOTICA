@@ -1,0 +1,13 @@
+{% comment %}Shown when a direct booking from the scheduling assistant is blocked. Context: person, start, end, detail (cleaned logic-check HTML), can_bypass.{% endcomment %}
+<div class="text-start fs-9">
+  <p class="mb-2">
+    <strong>{{ person }}</strong> was not booked for {{ start|date:'D jS M' }}{% if end != start %} &ndash; {{ end|date:'D jS M' }}{% endif %}.
+    The assistant only makes bookings that pass every scheduling check.
+  </p>
+  {{ detail }}
+  {% if can_bypass %}
+    <p class="mb-0 text-body-secondary">
+      To book anyway, choose <strong>Open booking form&hellip;</strong> from the Book menu. It lets you override this check with a reason.
+    </p>
+  {% endif %}
+</div>

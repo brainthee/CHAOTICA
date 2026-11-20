@@ -101,6 +101,13 @@
                   <i class="fas fa-calendar-plus me-1"></i>Book
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end fs-9">
+                  {% if stats.fully_scheduled %}
+                  <li><span class="dropdown-item-text text-body-tertiary" style="max-width:16rem;white-space:normal">
+                      <i class="fas fa-circle-check me-1 text-success"></i>All scoped delivery days are booked.
+                      Use the booking form to book over scope with a reason.
+                  </span></li>
+                  <li><hr class="dropdown-divider"></li>
+                  {% else %}
                   {% if c.has_window %}
                   <li><button type="button" class="dropdown-item js-assistant-book-direct"
                           data-mode="window" data-user="{{ c.user.pk }}"
@@ -119,6 +126,7 @@
                   </button></li>
                   {% endif %}
                   {% if c.has_window or phase.start_date %}<li><hr class="dropdown-divider"></li>{% endif %}
+                  {% endif %}
                   <li><button type="button" class="dropdown-item js-assistant-book-form"
                           data-user="{{ c.user.pk }}" data-job="{{ phase.job.pk }}" data-phase="{{ phase.pk }}"
                           data-start="{% if c.has_window %}{{ c.earliest_start|date:'Y-m-d' }}{% elif phase.start_date %}{{ phase.start_date|date:'Y-m-d' }}{% endif %}T09:00:00"
