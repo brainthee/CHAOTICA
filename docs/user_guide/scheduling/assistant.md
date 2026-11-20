@@ -60,7 +60,12 @@ The pool of people considered is always limited to those you have permission to 
 
 Each candidate card offers:
 
-- **Book…** — opens the normal booking dialog, pre-filled with that person and their earliest free window. All the usual [booking validations](validation.md) (onboarding, overlaps, scope) still run. The booking is created as a **draft** (see below).
+- **Book** — a menu of ways to book, so you don't lose the suggestions:
+    - **Book earliest free window** — creates the draft slot right there, for that person's next free run, without leaving the modal.
+    - **Book from phase start** — creates the draft from the phase's start date for the needed days.
+    - **Open booking form…** — the full create-slot dialog, pre-filled with the person and phase, for anything more specific.
+
+    The two direct options run the **same [booking validations](validation.md)** as the scheduler (onboarding, overlaps, scope, framework) with no bypass: a booking that would breach a check is **not created** and the reason is shown, so you can adjust and retry. Successful bookings are **drafts** (see below) and the schedule behind the modal updates.
 - **Lead** / **Author** — one-click assigns the person as the phase's Project Lead or Report Author.
 
 In the **job** view the same actions apply to the **phase** whose section the person appears under (the split-team planner is phase-only, so it's not offered there).

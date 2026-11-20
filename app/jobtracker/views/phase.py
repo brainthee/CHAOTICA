@@ -1765,6 +1765,93 @@ def job_scheduling_assistant(request, slug):
 
 
 @job_permission_required_or_403("jobtracker.can_schedule_job", (Phase, "slug", "slug"))
+def phase_assistant_book(request, job_slug, slug):
+    """Book one person onto a phase directly from the scheduling assistant.
+
+    Creates a tentative delivery slot with the SAME logic checks as the scheduler
+    (no bypass), so the user keeps the suggestions in view instead of detouring
+    through the create-slot modal. POST: ``user`` (pk) and either ``mode=window``
+    with ``start`` / ``end`` (``YYYY-MM-DD``), or ``mode=phase_start`` with
+    ``days``. A blocked booking is reported with its reason, not created.
+    """
+    from datetime import datetime as _datetime, date as _date
+    from django.utils import timezone
+    from django.utils.html import strip_tags
+    from chaotica_utils.models import User
+    from ..scheduling_assistant import working_day_end, DEFAULT_BUSINESS_DAYS
+    from ..enums import DefaultTimeSlotTypes, TimeSlotDeliveryRole
+    from ..models import TimeSlot, TimeSlotType
+    from .scheduler import _evaluate_delivery_slot
+
+    if request.method != "POST":
+        return HttpResponseBadRequest()
+    job = get_object_or_404(Job, slug=job_slug)
+    phase = get_object_or_404(Phase, job=job, slug=slug)
+    try:
+        user = User.objects.get(pk=int(request.POST.get("user")))
+    except (TypeError, ValueError, User.DoesNotExist):
+        return JsonResponse({"form_is_valid": False, "reason": "Unknown person."}, status=400)
+
+    today = timezone.now().date()
+    business_days = job.unit.businessHours_days or list(DEFAULT_BUSINESS_DAYS)
+
+    def _d(value):
+        try:
+            return _date.fromisoformat((value or "")[:10])
+        except ValueError:
+            return None
+
+    if request.POST.get("mode") == "phase_start":
+        try:
+            days = max(1, int(request.POST.get("days", 1)))
+        except (TypeError, ValueError):
+            days = 1
+        start_date = phase.start_date or today
+        if start_date < today:
+            start_date = today
+        end_date = working_day_end(start_date, days, business_days)
+    else:
+        start_date = _d(request.POST.get("start"))
+        end_date = _d(request.POST.get("end")) or start_date
+        if not start_date:
+            return JsonResponse(
+                {"form_is_valid": False, "reason": "No dates given."}, status=400
+            )
+
+    wh = user.get_working_hours()
+    start_dt = timezone.make_aware(_datetime.combine(start_date, wh["start"]))
+    end_dt = timezone.make_aware(_datetime.combine(end_date, wh["end"]))
+    slot = TimeSlot(
+        user=user,
+        phase=phase,
+        slot_type=TimeSlotType.objects.get(pk=DefaultTimeSlotTypes.DELIVERY),
+        deliveryRole=TimeSlotDeliveryRole.DELIVERY,
+        start=start_dt,
+        end=end_dt,
+    )
+    # Full logic checks, no bypass — same contract as the split-team planner.
+    ev = _evaluate_delivery_slot(slot, request, force=False, check_overlaps=True)
+    if ev["failed"]:
+        reason = " ".join(strip_tags(ev.get("feedback") or "").split())
+        return JsonResponse(
+            {
+                "form_is_valid": False,
+                "blocked": True,
+                "reason": reason[:400] or "Blocked by scheduling checks.",
+            }
+        )
+    slot.save()
+    log_system_activity(
+        phase,
+        "Booked {} ({} - {}) from the scheduling assistant".format(
+            user.get_full_name(), start_date, end_date
+        ),
+        author=request.user,
+    )
+    return JsonResponse({"form_is_valid": True, "booked": user.get_full_name()})
+
+
+@job_permission_required_or_403("jobtracker.can_schedule_job", (Phase, "slug", "slug"))
 def phase_scheduling_assistant_plan(request, job_slug, slug):
     """Draft a split team for a phase from a set of selected people.
 

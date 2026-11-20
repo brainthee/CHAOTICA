@@ -536,6 +536,11 @@ urlpatterns = [
         name="phase_scheduling_assistant_plan",
     ),
     path(
+        "job/<str:job_slug>/phase/<str:slug>/schedule/assistant/book",
+        views.phase_assistant_book,
+        name="phase_assistant_book",
+    ),
+    path(
         "job/<str:job_slug>/phase/<str:slug>/schedule/user-breakdown",
         views.view_phase_schedule_user_breakdown,
         name="view_phase_schedule_user_breakdown",

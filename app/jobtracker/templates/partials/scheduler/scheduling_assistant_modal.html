@@ -201,12 +201,44 @@
     $.get(url, function (d) { $('#mainModalContent').html(d.html_form); $('#mainModal').modal('show'); });
   });
 
-  // Book -> open the phase booking modal prefilled (creates a tentative slot).
-  $('#assistant-results').on('click', '.js-assistant-book', function () {
+  // Book -> open the full create-slot modal prefilled (replaces this modal).
+  $('#assistant-results').on('click', '.js-assistant-book-form', function () {
     var b = $(this);
     if (typeof window.schedulerAssistantBook === 'function') {
       window.schedulerAssistantBook(b.data('user'), b.data('start'), b.data('end'));
     }
+  });
+
+  // Book direct -> create the tentative slot here, keeping the suggestions open.
+  // Same logic checks as the scheduler; a blocked booking explains why.
+  $('#assistant-results').on('click', '.js-assistant-book-direct', function () {
+    var item = $(this);
+    var toggle = item.closest('.dropdown').find('.dropdown-toggle');
+    toggle.prop('disabled', true);
+    $.post(item.data('url'), {
+      user: item.data('user'),
+      mode: item.data('mode'),
+      start: item.data('start') || '',
+      end: item.data('end') || '',
+      days: item.data('days') || '',
+      csrfmiddlewaretoken: csrf
+    }, function (d) {
+      if (d && d.form_is_valid) {
+        toggle.removeClass('btn-phoenix-primary').addClass('btn-phoenix-success')
+              .html('<i class="fas fa-check me-1"></i>Booked');
+        if (typeof window.schedulerAssistantRefresh === 'function') window.schedulerAssistantRefresh();
+      } else {
+        toggle.prop('disabled', false);
+        Swal.fire({
+          title: "Couldn't book",
+          html: (d && d.reason) ? d.reason : "Blocked by scheduling checks.",
+          icon: "warning"
+        });
+      }
+    }).fail(function () {
+      toggle.prop('disabled', false);
+      Swal.fire({ title: "Couldn't book", text: "The booking could not be completed.", icon: "error" });
+    });
   });
 
   // Assign as lead / author (one-click POST to the existing endpoint).
