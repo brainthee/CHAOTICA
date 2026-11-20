@@ -1,5 +1,4 @@
 from django.shortcuts import get_object_or_404, redirect, render
-from ..workflow import can_reach
 from ..selectors.phases import concurrent_phases, phase_missing_billing_code
 from django.urls import reverse
 from django.http import HttpResponseRedirect, HttpResponseBadRequest, JsonResponse
@@ -1215,6 +1214,59 @@ def phase_update_workflow(request, job_slug, slug, new_state):
     return JsonResponse(data)
 
 
+# Bulk workflow: map a target status to the phase's own guard / transition
+# methods, so the modal and the executor share one source of truth (and the
+# guard's own reasons).
+_PHASE_BULK_WORKFLOW = {
+    PhaseStatuses.PENDING_SCHED: ("can_to_pending_sched", "to_pending_sched"),
+    PhaseStatuses.SCHEDULED_TENTATIVE: ("can_to_sched_tentative", "to_sched_tentative"),
+    PhaseStatuses.SCHEDULED_CONFIRMED: ("can_to_sched_confirmed", "to_sched_confirmed"),
+    PhaseStatuses.PRE_CHECKS: ("can_to_pre_checks", "to_pre_checks"),
+    PhaseStatuses.CLIENT_NOT_READY: ("can_to_not_ready", "to_not_ready"),
+    PhaseStatuses.READY_TO_BEGIN: ("can_to_ready", "to_ready"),
+    PhaseStatuses.IN_PROGRESS: ("can_to_in_progress", "to_in_progress"),
+    PhaseStatuses.PENDING_TQA: ("can_to_pending_tech_qa", "to_pending_tech_qa"),
+    PhaseStatuses.QA_TECH: ("can_to_tech_qa", "to_tech_qa"),
+    PhaseStatuses.QA_TECH_AUTHOR_UPDATES: ("can_to_tech_qa_updates", "to_tech_qa_updates"),
+    PhaseStatuses.PENDING_PQA: ("can_to_pending_pres_qa", "to_pending_pres_qa"),
+    PhaseStatuses.QA_PRES: ("can_to_pres_qa", "to_pres_qa"),
+    PhaseStatuses.QA_PRES_AUTHOR_UPDATES: ("can_to_pres_qa_updates", "to_pres_qa_updates"),
+    PhaseStatuses.COMPLETED: ("can_to_completed", "to_completed"),
+    PhaseStatuses.DELIVERED: ("can_to_delivered", "to_delivered"),
+    PhaseStatuses.CANCELLED: ("can_to_cancelled", "to_cancelled"),
+    PhaseStatuses.POSTPONED: ("can_to_postponed", "to_postponed"),
+    PhaseStatuses.DELETED: ("can_to_deleted", "to_deleted"),
+    PhaseStatuses.ARCHIVED: ("can_to_archived", "to_archived"),
+}
+
+
+class _ReasonCollector:
+    """A stand-in ``request`` that captures the workflow guards' messages instead
+    of flashing them, so per-item reasons can be shown in a modal. Carries
+    ``user`` for the permission checks those guards run."""
+
+    def __init__(self, user):
+        self.user = user
+        self._messages = self
+        self.errors = []
+        self.infos = []
+
+    def add(self, level, message, extra_tags=""):
+        if level >= messages.ERROR:
+            self.errors.append(str(message))
+        else:
+            self.infos.append(str(message))
+
+
+def _phase_transition_check(phase, new_state, user):
+    """``(can_proceed, errors, infos)`` for ``phase`` → ``new_state``, reusing
+    the model's own ``can_to_*`` guard without flashing anything."""
+    can_name, _ = _PHASE_BULK_WORKFLOW[new_state]
+    collector = _ReasonCollector(user)
+    ok = bool(getattr(phase, can_name)(collector))
+    return ok, collector.errors, collector.infos
+
+
 @job_permission_required_or_403("jobtracker.can_update_job", (Job, "slug", "job_slug"))
 def phases_bulk_workflow_modal(request, job_slug, new_state):
     """
@@ -1224,33 +1276,46 @@ def phases_bulk_workflow_modal(request, job_slug, new_state):
     job = get_object_or_404(Job, slug=job_slug)
     data = dict()
     context = {}
-    new_state_str = None
-    
-    try:
-        for state in PhaseStatuses.CHOICES:
-            if state[0] == new_state:
-                new_state_str = state[1]
-        if new_state_str == None:
-            raise TypeError()
-    except Exception:
-        return HttpResponseBadRequest()
-    
-    # Get all phases for this job
-    phases = job.phases.all()
-    
-    # Check which phases can proceed to this state
-    eligible_phases = []
-    ineligible_phases = []
-    
-    for phase in phases:
-        # FSM-level check only (no messages), the same for every status.
-        can_proceed = can_reach(phase, new_state)
 
-        if can_proceed:
-            eligible_phases.append(phase)
-        else:
-            ineligible_phases.append(phase)
-    
+    if new_state not in _PHASE_BULK_WORKFLOW:
+        return HttpResponseBadRequest()
+    new_state_str = PhaseStatuses.CHOICES[new_state][1]
+
+    # Share one job instance across phases: avoids an N+1 on phase.job and lets
+    # us preview eligibility with a status override (see sign-off below).
+    phases = list(job.phases.all())
+    for phase in phases:
+        phase.job = job
+
+    # Ask 1: confirming the schedule needs the job scoped off. If it's still
+    # pending scope sign-off, offer to do that first (when the user is allowed),
+    # and preview the phases as if it were signed off so the modal shows what the
+    # combined action will do. If they can't sign off, say why.
+    confirming = new_state == PhaseStatuses.SCHEDULED_CONFIRMED
+    pending_signoff = job.status == JobStatuses.PENDING_SCOPING_SIGNOFF
+    offer_signoff = False
+    signoff_blockers = []
+    signoff_notes = []
+    if confirming and pending_signoff:
+        collector = _ReasonCollector(request.user)
+        offer_signoff = bool(job.can_to_scope_complete(collector))
+        signoff_blockers = collector.errors
+        signoff_notes = collector.infos
+
+    original_status = job.status
+    if offer_signoff:
+        job.status = JobStatuses.SCOPING_COMPLETE  # in-memory preview only
+    try:
+        eligible_phases = []
+        ineligible_phases = []
+        for phase in phases:
+            ok, errors, infos = _phase_transition_check(phase, new_state, request.user)
+            phase.blockers = errors
+            phase.warnings = infos
+            (eligible_phases if ok else ineligible_phases).append(phase)
+    finally:
+        job.status = original_status
+
     # Confirming without a billing code is allowed but flagged per phase.
     missing_code_count = 0
     if new_state == PhaseStatuses.SCHEDULED_CONFIRMED and eligible_phases:
@@ -1270,7 +1335,7 @@ def phases_bulk_workflow_modal(request, job_slug, new_state):
     tasks = WorkflowTask.objects.filter(
         appliedModel=WorkflowTask.WF_PHASE, status=new_state
     )
-    
+
     context["missing_code_count"] = missing_code_count
     context["job"] = job
     context["new_state_str"] = new_state_str
@@ -1279,7 +1344,12 @@ def phases_bulk_workflow_modal(request, job_slug, new_state):
     context["ineligible_phases"] = ineligible_phases
     context["tasks"] = tasks
     context["has_eligible"] = len(eligible_phases) > 0
-    
+    context["confirming"] = confirming
+    context["pending_signoff"] = pending_signoff
+    context["offer_signoff"] = offer_signoff
+    context["signoff_blockers"] = signoff_blockers
+    context["signoff_notes"] = signoff_notes
+
     data["html_form"] = loader.render_to_string(
         "jobtracker/modals/phases_bulk_workflow.html", context, request=request
     )
@@ -1288,185 +1358,88 @@ def phases_bulk_workflow_modal(request, job_slug, new_state):
 
 @job_permission_required_or_403("jobtracker.can_update_job", (Job, "slug", "job_slug"))
 def phases_bulk_workflow_execute(request, job_slug, new_state):
-    """
-    Execute bulk workflow status change for selected phases.
-    """
+    """Execute a bulk workflow status change for the selected phases.
+
+    Returns per-phase reasons for anything that couldn't move, so the UI can
+    explain *why* rather than just flashing a count. Optionally signs off the
+    job's scope first (Confirm Schedule on a job still pending sign-off)."""
     if request.method != "POST":
         return HttpResponseBadRequest()
-    
+    if new_state not in _PHASE_BULK_WORKFLOW:
+        return HttpResponseBadRequest()
+
     job = get_object_or_404(Job, slug=job_slug)
     data = dict()
-    
-    # Get selected phase IDs from POST data
-    phase_ids = request.POST.getlist('phase_ids[]')
-    
+
+    phase_ids = request.POST.getlist("phase_ids[]")
     if not phase_ids:
         data["form_is_valid"] = False
-        data["error"] = "No phases selected"
+        data["error"] = "No phases selected."
         return JsonResponse(data)
-    
-    # Process each selected phase
+
+    can_name, do_name = _PHASE_BULK_WORKFLOW[new_state]
+    new_state_str = PhaseStatuses.CHOICES[new_state][1]
+    failures = []
+    scope_signed_off = False
+
+    # Ask 1: sign off the scope first when asked and allowed — this is what
+    # unblocks confirming phases on a job that's pending scope sign-off. If the
+    # sign-off itself can't be done, report that and stop (the phases would all
+    # fail the same way otherwise).
+    want_signoff = request.POST.get("signoff_scope") in ("on", "1", "true")
+    if (
+        want_signoff
+        and new_state == PhaseStatuses.SCHEDULED_CONFIRMED
+        and job.status == JobStatuses.PENDING_SCOPING_SIGNOFF
+    ):
+        collector = _ReasonCollector(request.user)
+        if job.can_to_scope_complete(collector):
+            job.to_scope_complete(request.user)
+            job.save()
+            scope_signed_off = True
+        else:
+            data["form_is_valid"] = False
+            data["scope_signed_off"] = False
+            data["success_count"] = 0
+            data["new_state_str"] = new_state_str
+            data["failures"] = [{
+                "label": "Scope sign-off",
+                "reasons": collector.errors or ["You can't sign off this scope."],
+            }]
+            return JsonResponse(data)
+
     success_count = 0
-    error_count = 0
-    
     for phase_id in phase_ids:
         try:
             phase = Phase.objects.get(id=phase_id, job=job)
-            
-            # Apply the workflow change based on new_state
-            if new_state == PhaseStatuses.PENDING_SCHED:
-                if phase.can_to_pending_sched(request):
-                    phase.to_pending_sched(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.SCHEDULED_TENTATIVE:
-                if phase.can_to_sched_tentative(request):
-                    phase.to_sched_tentative(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.SCHEDULED_CONFIRMED:
-                if phase.can_to_sched_confirmed(request):
-                    phase.to_sched_confirmed(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.PRE_CHECKS:
-                if phase.can_to_pre_checks(request):
-                    phase.to_pre_checks(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.CLIENT_NOT_READY:
-                if phase.can_to_not_ready(request):
-                    phase.to_not_ready(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.READY_TO_BEGIN:
-                if phase.can_to_ready(request):
-                    phase.to_ready(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.IN_PROGRESS:
-                if phase.can_to_in_progress(request):
-                    phase.to_in_progress(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.PENDING_TQA:
-                if phase.can_to_pending_tech_qa(request):
-                    phase.to_pending_tech_qa(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.QA_TECH:
-                if phase.can_to_tech_qa(request):
-                    phase.to_tech_qa(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.QA_TECH_AUTHOR_UPDATES:
-                if phase.can_to_tech_qa_updates(request):
-                    phase.to_tech_qa_updates(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.PENDING_PQA:
-                if phase.can_to_pending_pres_qa(request):
-                    phase.to_pending_pres_qa(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.QA_PRES:
-                if phase.can_to_pres_qa(request):
-                    phase.to_pres_qa(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.QA_PRES_AUTHOR_UPDATES:
-                if phase.can_to_pres_qa_updates(request):
-                    phase.to_pres_qa_updates(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.COMPLETED:
-                if phase.can_to_completed(request):
-                    phase.to_completed(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.DELIVERED:
-                if phase.can_to_delivered(request):
-                    phase.to_delivered(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.CANCELLED:
-                if phase.can_to_cancelled(request):
-                    phase.to_cancelled(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.POSTPONED:
-                if phase.can_to_postponed(request):
-                    phase.to_postponed(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.DELETED:
-                if phase.can_to_deleted(request):
-                    phase.to_deleted(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            elif new_state == PhaseStatuses.ARCHIVED:
-                if phase.can_to_archived(request):
-                    phase.to_archived(request.user)
-                    phase.save()
-                    success_count += 1
-                else:
-                    error_count += 1
-            else:
-                error_count += 1
-                
         except Phase.DoesNotExist:
-            error_count += 1
             continue
-    
-    if success_count > 0:
+        collector = _ReasonCollector(request.user)
+        if getattr(phase, can_name)(collector):
+            getattr(phase, do_name)(request.user)
+            phase.save()
+            success_count += 1
+        else:
+            failures.append({
+                "label": "{}: {}".format(phase.phase_number, phase.title),
+                "reasons": collector.errors
+                or ["This phase can't move to {}.".format(new_state_str)],
+            })
+
+    if success_count:
         messages.success(
-            request, 
-            f"Successfully updated {success_count} phase(s)."
-        )
-    
-    if error_count > 0:
-        messages.warning(
             request,
-            f"Failed to update {error_count} phase(s)."
+            "Updated {} phase{}.".format(
+                success_count, "" if success_count == 1 else "s"
+            ),
         )
-    
-    data["form_is_valid"] = True
+
+    data["success_count"] = success_count
+    data["scope_signed_off"] = scope_signed_off
+    data["new_state_str"] = new_state_str
+    data["failures"] = failures
+    # Clean run reloads the page; any failure keeps the modal open and explains.
+    data["form_is_valid"] = not failures
     return JsonResponse(data)
 
 

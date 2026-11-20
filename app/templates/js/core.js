@@ -380,6 +380,9 @@ $(function() {
         if (!lockSubmit(form)) {
             return false;
         }
+        var esc = function(s) {
+            return $("<span>").text(s == null ? "" : String(s)).html();
+        };
         $.ajax({
             url: form.attr("action"),
             data: form.serialize(),
@@ -392,11 +395,42 @@ $(function() {
                     } else {
                         reloadWithTabContext();
                     }
-                } else {
-                    if (data.error) {
-                        alert(data.error);
+                    return;
+                }
+                // Something couldn't be done — always explain why, never leave
+                // the user guessing.
+                if (data.failures && data.failures.length) {
+                    var html = "";
+                    if (data.scope_signed_off) {
+                        html += "<p>The scope was signed off.</p>";
                     }
+                    if (data.success_count) {
+                        html += "<p>" + data.success_count + " phase(s) updated.</p>";
+                    }
+                    html += "<p class='mb-1'>These couldn't be completed:</p><ul class='text-start'>";
+                    data.failures.forEach(function(f) {
+                        var reasons = (f.reasons || []).map(esc).join("; ");
+                        html += "<li><strong>" + esc(f.label) + "</strong>" +
+                                (reasons ? ": " + reasons : "") + "</li>";
+                    });
+                    html += "</ul>";
+                    var reload = data.success_count > 0 || data.scope_signed_off;
+                    Swal.fire({
+                        title: "Some changes couldn't be applied",
+                        html: html,
+                        icon: "warning"
+                    }).then(function() {
+                        if (reload) { reloadWithTabContext(); } else { unlockSubmit(form); }
+                    });
+                    return;
+                }
+                if (data.error) {
+                    unlockSubmit(form);
+                    Swal.fire({ title: "Couldn't do that", text: data.error, icon: "error" });
+                } else if (data.html_form) {
                     $("#mainModalContent").html(data.html_form);
+                } else {
+                    unlockSubmit(form);
                 }
             },
             error: function(xhr, status, error) {

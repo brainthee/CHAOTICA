@@ -11,9 +11,31 @@
             </div>
 
             <div class="modal-body">
+                {% if confirming and pending_signoff %}
+                    {% if offer_signoff %}
+                    <div class="alert alert-outline-info pt-2 pb-2">
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" name="signoff_scope" id="signoff-scope" checked>
+                            <label class="form-check-label" for="signoff-scope">
+                                This job is <strong>pending scope sign-off</strong>, which must happen before phases can be confirmed.
+                                <strong>Sign off the scope</strong> as part of this action.
+                            </label>
+                        </div>
+                        {% for note in signoff_notes %}
+                        <div class="fs-9 text-body-secondary mt-1 ms-4">{{ note }}</div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="alert alert-warning pt-2 pb-2">
+                        <strong>This job is pending scope sign-off.</strong> Phases can't be confirmed until the scope is signed off, and you can't sign it off{% if signoff_blockers %}:
+                        <ul class="mb-0 mt-1">{% for r in signoff_blockers %}<li>{{ r }}</li>{% endfor %}</ul>
+                        {% else %}. Ask an approver to sign off the scope first.{% endif %}
+                    </div>
+                    {% endif %}
+                {% endif %}
                 {% if not has_eligible %}
                     <div class="alert alert-warning">
-                        <strong>No eligible phases found.</strong> None of the phases in this job can be moved to <mark>{{ new_state_str }}</mark> at this time.
+                        <strong>No eligible phases found.</strong> None of the phases in this job can be moved to <mark>{{ new_state_str }}</mark> at this time{% if ineligible_phases %} — see the reasons below{% endif %}.
                     </div>
                 {% else %}
                     {% if tasks %}
@@ -27,7 +49,7 @@
                                 <label class="custom-control-label" for="task-{{ forloop.counter }}">
                                     {{ task.task }}
                                 </label>
-                            </div>                            
+                            </div>
                         </li>
                         {% endfor %}
                     </ul>
@@ -40,8 +62,7 @@
                     {% endif %}
 
                     <p class="mb-2">Select phases to move to <mark>{{ new_state_str }}</mark>:</p>
-                    
-                    {% if eligible_phases %}
+
                     <div class="mb-3">
                         <div class="form-check mb-2">
                             <input class="form-check-input" type="checkbox" id="select-all-phases">
@@ -52,8 +73,8 @@
                         <div class="list-group">
                             {% for phase in eligible_phases %}
                             <label class="list-group-item d-flex align-items-center">
-                                <input class="form-check-input me-2 phase-checkbox" type="checkbox" 
-                                       name="phase_ids[]" value="{{ phase.id }}" 
+                                <input class="form-check-input me-2 phase-checkbox" type="checkbox"
+                                       name="phase_ids[]" value="{{ phase.id }}"
                                        id="phase-{{ phase.id }}">
                                 <div class="flex-grow-1">
                                     <span class="fw-semibold">{{ phase.phase_number }}:{{ phase.title }}</span>
@@ -63,33 +84,38 @@
                                     {% if phase.missing_billing_code %}
                                     <span class="badge badge-phoenix badge-phoenix-warning ms-1">No billing code</span>
                                     {% endif %}
+                                    {% for w in phase.warnings %}
+                                    <div class="fs-9 text-body-secondary mt-1"><i class="fas fa-circle-info me-1"></i>{{ w }}</div>
+                                    {% endfor %}
                                 </div>
                             </label>
                             {% endfor %}
                         </div>
                     </div>
-                    {% endif %}
+                {% endif %}
 
-                    {% if ineligible_phases %}
-                    <div class="mb-3">
-                        <p class="text-muted mb-2"><small>The following phases cannot be moved to this status:</small></p>
-                        <div class="list-group">
-                            {% for phase in ineligible_phases %}
-                            <div class="list-group-item d-flex align-items-center opacity-50">
-                                <input class="form-check-input me-2" type="checkbox" disabled>
-                                <div class="flex-grow-1">
-                                    <span class="fw-semibold">{{ phase.phase_number }}:{{ phase.title }}</span>
-                                    <span class="badge badge-phoenix badge-phoenix-{% include 'partials/phase/status_colour.html' %} ms-2">
-                                        {{ phase.get_status_display }}
-                                    </span>
-                                </div>
+                {% if ineligible_phases %}
+                <div class="mb-3">
+                    <p class="text-body-secondary mb-2"><small>These phases can't be moved to <mark>{{ new_state_str }}</mark> — here's why:</small></p>
+                    <div class="list-group">
+                        {% for phase in ineligible_phases %}
+                        <div class="list-group-item">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-ban text-danger me-2"></i>
+                                <span class="fw-semibold">{{ phase.phase_number }}:{{ phase.title }}</span>
+                                <span class="badge badge-phoenix badge-phoenix-{% include 'partials/phase/status_colour.html' %} ms-2">
+                                    {{ phase.get_status_display }}
+                                </span>
                             </div>
-                            {% endfor %}
+                            {% if phase.blockers %}
+                            <ul class="fs-9 text-body-secondary mb-0 mt-1">
+                                {% for r in phase.blockers %}<li>{{ r }}</li>{% endfor %}
+                            </ul>
+                            {% endif %}
                         </div>
+                        {% endfor %}
                     </div>
-                    {% endif %}
-
-                    <p class="text-muted"><small>Only eligible phases are shown as selectable. Disabled phases do not meet the requirements for this status change.</small></p>
+                </div>
                 {% endif %}
             </div>
             

@@ -140,6 +140,22 @@ graph TD
 | Client Review | Delivered | Manager |
 | Delivered | Closed | Manager |
 
+### Bulk phase actions
+
+From the job's **Phases** panel, the actions menu moves *all* a job's phases
+through the workflow at once (e.g. **Confirm Schedule**, **Submit to Tech QA**).
+A dialog then shows which phases will move and lets you pick them.
+
+- **Explained, never silent.** Any phase that can't make the move is listed with
+  the reason(s) — no scheduled time, no project lead, parent job not scoped off,
+  and so on. If an action can't complete, a dialog says exactly why for each
+  phase rather than just a count.
+- **Scope sign-off on Confirm.** Confirming the schedule needs the job's scope
+  signed off first. If the job is still **pending scope sign-off** and you have
+  permission to sign it off, the Confirm dialog offers to **sign off the scope as
+  part of the action**. If you can't sign it off, the dialog says so (and why),
+  so you know to ask an approver.
+
 ## Phase Scheduling
 
 ### Resource Allocation
