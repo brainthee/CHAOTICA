@@ -6,9 +6,9 @@
 
 {% block content %}
   {% if obj.user.pk == user.pk %}
-    Your request for leave between {{ obj.start_date }} to {{ obj.end_date }} has been requested.
+    Your leave request for {{ obj.display_range }} ({{ obj.days }} day{{ obj.days|pluralize }}) has been sent for approval.
   {% else %}
-    {{ obj.user }} has requested leave for {{ obj.start_date }} to {{ obj.end_date }}. Please review the request.
+    {{ obj.user }} has requested leave: {{ obj.display_range }} ({{ obj.days }} day{{ obj.days|pluralize }}).{% if obj.notes %}<br><br>Note: {{ obj.notes }}{% endif %}<br><br>Please review the request.
   {% endif %}
 {% endblock content %}
 

@@ -33,11 +33,23 @@ def _with_year(day, year):
 
 
 def user_tz(user):
-    if getattr(user, "pref_timezone", None):
-        try:
-            return pytz.timezone(user.pref_timezone)
-        except pytz.UnknownTimeZoneError:
-            pass
+    """The timezone leave is reckoned in: the user's unit business-hours
+    timezone, else their own preference, else the site default. (Leave days
+    are working days, which the unit defines; RM imports are unit-local.)"""
+    membership = (
+        user.unit_memberships.filter(left_date__isnull=True).select_related("unit").first()
+        if getattr(user, "pk", None)
+        else None
+    )
+    for name in (
+        getattr(getattr(membership, "unit", None), "businessHours_timezone", None),
+        getattr(user, "pref_timezone", None),
+    ):
+        if name:
+            try:
+                return pytz.timezone(name)
+            except pytz.UnknownTimeZoneError:
+                pass
     return timezone.get_default_timezone()
 
 

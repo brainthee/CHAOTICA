@@ -57,10 +57,143 @@ class LeaveRequest(models.Model):
         blank=True,
         on_delete=models.SET(get_sentinel_user),
     )
+    decline_reason = models.TextField(
+        blank=True, help_text="Why the request was declined (shown to the requester)"
+    )
 
     class Meta:
         verbose_name = "Leave Request"
         ordering = ["-start_date"]
+
+    # ---- Display helpers -------------------------------------------------
+
+    @property
+    def status_key(self):
+        """One of cancelled / declined / approved / awaiting."""
+        if self.cancelled:
+            return "cancelled"
+        if self.declined:
+            return "declined"
+        if self.authorised:
+            return "approved"
+        return "awaiting"
+
+    @property
+    def status_label(self):
+        return {
+            "cancelled": "Cancelled",
+            "declined": "Declined",
+            "approved": "Approved",
+            "awaiting": "Awaiting approval",
+        }[self.status_key]
+
+    @property
+    def status_colour(self):
+        return {
+            "cancelled": "secondary",
+            "declined": "danger",
+            "approved": "success",
+            "awaiting": "warning",
+        }[self.status_key]
+
+    def _local(self, dt):
+        from ..utils.leave import user_tz
+
+        return dt.astimezone(user_tz(self.user))
+
+    def _midday(self):
+        wh = self.user.get_working_hours()
+        start = wh["start"].hour * 60 + wh["start"].minute
+        end = wh["end"].hour * 60 + wh["end"].minute
+        return (start + end) / 2
+
+    def starts_half_day(self):
+        """Starts in the afternoon (a PM half day on the first day)."""
+        t = self._local(self.start_date)
+        return t.hour * 60 + t.minute >= self._midday() - 1
+
+    def ends_half_day(self):
+        """Ends at lunchtime (an AM half day on the last day)."""
+        t = self._local(self.end_date)
+        return t.hour * 60 + t.minute <= self._midday() + 1
+
+    @property
+    def local_start_day(self):
+        return self._local(self.start_date).date()
+
+    @property
+    def local_end_day(self):
+        return self._local(self.end_date).date()
+
+    def display_range(self):
+        """e.g. "Mon 7 Dec – Fri 11 Dec 2026", "Mon 7 Dec 2026 (afternoon)"."""
+        start, end = self.local_start_day, self.local_end_day
+        pm = " (afternoon)" if self.starts_half_day() else ""
+        am = " (morning)" if self.ends_half_day() else ""
+        if start == end:
+            part = " (afternoon)" if pm else (" (morning)" if am else "")
+            return f"{start:%a} {start.day} {start:%b %Y}{part}"
+        first = f"{start:%a} {start.day} {start:%b}" + ("" if start.year == end.year else f" {start:%Y}")
+        return f"{first}{pm} – {end:%a} {end.day} {end:%b %Y}{am}"
+
+    @property
+    def days(self):
+        """Working days covered (memoised)."""
+        if not hasattr(self, "_days_cache"):
+            self._days_cache = self.affected_days()
+        return self._days_cache
+
+    def is_past(self):
+        return self.end_date <= timezone.now()
+
+    def in_progress(self):
+        return self.start_date <= timezone.now() < self.end_date
+
+    def overlapping_work_slots(self):
+        """Delivery slots this leave clashes with (for reviewers)."""
+        from jobtracker.enums import PhaseStatuses
+
+        return (
+            self.user.timeslots.filter(
+                slot_type=DefaultTimeSlotTypes.DELIVERY,
+                start__lt=self.end_date,
+                end__gt=self.start_date,
+            )
+            .exclude(phase__status__in=PhaseStatuses.IGNORED_STATUSES)
+            .select_related("phase", "phase__job")
+            .order_by("start")
+        )
+
+    def overlapping_team_leave(self):
+        """Approved / awaiting leave of people sharing a unit or manager with
+        the requester, overlapping these dates — "who else is off"."""
+        from jobtracker.models.orgunit import OrganisationalUnitMember
+
+        unit_ids = self.user.unit_memberships.filter(left_date__isnull=True).values(
+            "unit_id"
+        )
+        colleagues = OrganisationalUnitMember.objects.filter(
+            unit_id__in=unit_ids, left_date__isnull=True
+        ).values("member_id")
+        q = models.Q(user_id__in=colleagues)
+        managers = [m.pk for m in self.user.get_active_managers()]
+        if managers:
+            q |= models.Q(user__manager_id__in=managers) | models.Q(
+                user__acting_manager_id__in=managers
+            )
+        return (
+            LeaveRequest.objects.filter(q)
+            .filter(
+                cancelled=False,
+                declined=False,
+                start_date__lt=self.end_date,
+                end_date__gt=self.start_date,
+            )
+            .exclude(user=self.user)
+            .select_related("user")
+            .distinct()
+            .order_by("start_date")
+        )
 
     def overlaps_work(self):
         return self.user.timeslots.filter(
@@ -103,14 +236,9 @@ class LeaveRequest(models.Model):
             return 0
         working_hours = self.user.get_working_hours()
 
-        # Resolve business hours timezone: org unit → user pref → UTC
-        org = self.user.unit_memberships.filter(left_date__isnull=True).first()
-        if org and getattr(org.unit, "businessHours_timezone", None):
-            local_tz = pytz.timezone(org.unit.businessHours_timezone)
-        elif self.user.pref_timezone:
-            local_tz = pytz.timezone(self.user.pref_timezone)
-        else:
-            local_tz = pytz.UTC
+        from ..utils.leave import user_tz
+
+        local_tz = user_tz(self.user)
 
         # Convert UTC datetimes to local time so wall-clock times match
         # the business hour boundaries (which are defined in local time)
@@ -218,6 +346,7 @@ class LeaveRequest(models.Model):
         notification = AppNotification(
             notification_type=NotificationTypes.LEAVE_SUBMITTED,
             title=f"Leave Requested - {self.user}",
+            message=f"{self.user} has requested leave: {self.display_range()} ({self.days} day(s)).",
             email_template="emails/leave_requested.html",
             link=reverse("manage_leave"),
             entity_type=self.__class__.__name__,
@@ -231,8 +360,8 @@ class LeaveRequest(models.Model):
 
         notification = AppNotification(
             notification_type=NotificationTypes.LEAVE_APPROVED,
-            title=f"Leave Approved",
-            message=f"Your leave ({self.start_date} - {self.end_date}) has been approved!",
+            title="Leave Approved",
+            message=f"{self.user}'s leave ({self.display_range()}) has been approved.",
             email_template="emails/leave_approved.html",
             link=reverse("view_own_leave"),
             entity_type=self.__class__.__name__,
@@ -246,8 +375,11 @@ class LeaveRequest(models.Model):
 
         notification = AppNotification(
             notification_type=NotificationTypes.LEAVE_REJECTED,
-            title=f"Leave Rejected",
-            message=f"Your leave ({self.start_date} - {self.end_date}) has been declined. Please contact {self.declined_by} for information.",
+            title="Leave Declined",
+            message=(
+                f"{self.user}'s leave ({self.display_range()}) has been declined by {self.declined_by}."
+                + (f" Reason: {self.decline_reason}" if self.decline_reason else "")
+            ),
             email_template="emails/leave_declined.html",
             link=reverse("view_own_leave"),
             entity_type=self.__class__.__name__,
@@ -261,8 +393,8 @@ class LeaveRequest(models.Model):
 
         notification = AppNotification(
             notification_type=NotificationTypes.LEAVE_CANCELLED,
-            title=f"Leave Cancelled",
-            message=f"Your leave ({self.start_date} - {self.end_date}) has been cancelled.",
+            title="Leave Cancelled",
+            message=f"{self.user}'s leave ({self.display_range()}) has been cancelled.",
             email_template="emails/leave_cancelled.html",
             link=reverse("view_own_leave"),
             entity_type=self.__class__.__name__,
@@ -279,6 +411,12 @@ class LeaveRequest(models.Model):
             # Can't auth at this stage
             return False
         if not self.authorised:
+            # Approving a declined request reverses the decision.
+            was_declined = self.declined
+            self.declined = False
+            self.declined_on = None
+            self.declined_by = None
+            self.decline_reason = ""
             # Set our important fields
             self.authorised = True
             self.authorised_by = approved_by
@@ -301,13 +439,13 @@ class LeaveRequest(models.Model):
                 message=f"Leave request approved for {self.user}",
                 actor=approved_by,
                 category=AuditCategory.WORKFLOW,
-                changes={"authorised": [False, True]},
+                changes={"authorised": [False, True], **({"declined": [True, False]} if was_declined else {})},
             )
             self.send_approved_notification()
+            return True
+        return False
 
-    def decline(self, declined_by):
-        pass
-
+    def decline(self, declined_by, reason=""):
         if self.authorised or self.cancelled:
             # Can't decline at this stage
             return False
@@ -316,6 +454,7 @@ class LeaveRequest(models.Model):
             self.declined = True
             self.declined_by = declined_by
             self.declined_on = timezone.now()
+            self.decline_reason = (reason or "").strip()
             self.save()
             from ..audit import record_audit
             from ..models import AuditVerb, AuditCategory
@@ -329,6 +468,8 @@ class LeaveRequest(models.Model):
                 changes={"declined": [False, True]},
             )
             self.send_declined_notification()
+            return True
+        return False
 
     def cancel(self):
         from jobtracker.models.timeslot import TimeSlot, TimeSlotType

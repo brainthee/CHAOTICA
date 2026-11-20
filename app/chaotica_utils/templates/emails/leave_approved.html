@@ -6,9 +6,9 @@
 
 {% block content %}
   {% if obj.user.pk == user.pk %}
-    Your request for leave between {{ obj.start_date }} to {{ obj.end_date }} has been approved!
+    Your leave for {{ obj.display_range }} has been approved{% if obj.authorised_by %} by {{ obj.authorised_by }}{% endif %}.
   {% else %}
-    {{ obj.user }}'s request for leave between {{ obj.start_date }} to {{ obj.end_date }} has been approved. This is for information only.
+    {{ obj.user }}'s leave for {{ obj.display_range }} has been approved. This is for information only.
   {% endif %}
 {% endblock content %}
 
