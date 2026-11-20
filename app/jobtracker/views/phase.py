@@ -1713,12 +1713,34 @@ def job_scheduling_assistant(request, slug):
         weights=weights,
     )
 
+    # Actions (Book / Lead / Author) always land on a phase, so group the job's
+    # phases by service and offer them as targets — usually one per service, but
+    # listed so the user can pick when there are several. Closed/deleted phases
+    # are no sensible target.
+    from collections import defaultdict
+
+    phases_by_service = defaultdict(list)
+    for ph in job.phases.exclude(
+        status__in=[PhaseStatuses.DELETED, PhaseStatuses.ARCHIVED]
+    ).order_by("phase_number"):
+        if ph.service_id:
+            phases_by_service[ph.service_id].append(ph)
+
+    groups = [
+        {
+            "service": svc,
+            "candidates": cands,
+            "phases": phases_by_service.get(svc.pk, []),
+        }
+        for svc, cands in results.items()
+    ]
+
     data = {
         "html_form": loader.render_to_string(
             "partials/scheduler/scheduling_assistant_modal.html",
             {
                 "job": job,
-                "results": results,
+                "groups": groups,
                 "required_days": required_days,
                 "signal_states": _assistant_signal_states(request, toggles_present),
                 "scope": "job",

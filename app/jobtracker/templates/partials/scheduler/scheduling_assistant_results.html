@@ -111,6 +111,43 @@
                 Author
               </button>
             </div>
+          {% elif scope == 'job' %}
+            {# Job scope spans services, so pick which phase the action lands on. #}
+            <div class="d-flex flex-column gap-1 ms-3" style="min-width:9.5rem">
+              {% if service_phases %}
+                <select class="form-select form-select-sm js-assistant-phase mb-1" aria-label="Phase to act on">
+                  {% for ph in service_phases %}
+                  <option value="{{ ph.slug }}"
+                          data-lead-url="{% url 'assign_phase_field' job.slug ph.slug 'project_lead' %}"
+                          data-author-url="{% url 'assign_phase_field' job.slug ph.slug 'report_author' %}">
+                    {{ ph.phase_number }}: {{ ph.title }}
+                  </option>
+                  {% endfor %}
+                </select>
+                {% if c.has_window %}
+                <button type="button" class="btn btn-sm btn-phoenix-primary js-assistant-book"
+                        data-user="{{ c.user.pk }}"
+                        data-start="{{ c.earliest_start|date:'Y-m-d' }}T09:00:00"
+                        data-end="{{ c.earliest_end|date:'Y-m-d' }}T17:00:00">
+                  <i class="fas fa-calendar-plus me-1"></i>Book&hellip;
+                </button>
+                {% endif %}
+                <button type="button" class="btn btn-sm btn-phoenix-secondary js-assistant-assign-sel"
+                        data-user="{{ c.user.pk }}" data-field="lead" data-label="Lead">Lead</button>
+                <button type="button" class="btn btn-sm btn-phoenix-secondary js-assistant-assign-sel"
+                        data-user="{{ c.user.pk }}" data-field="author" data-label="Author">Author</button>
+              {% else %}
+                <span class="fs-10 text-body-tertiary text-end mb-1">No phase uses this service yet — add one to assign.</span>
+                {% if c.has_window %}
+                <button type="button" class="btn btn-sm btn-phoenix-primary js-assistant-book"
+                        data-user="{{ c.user.pk }}"
+                        data-start="{{ c.earliest_start|date:'Y-m-d' }}T09:00:00"
+                        data-end="{{ c.earliest_end|date:'Y-m-d' }}T17:00:00">
+                  <i class="fas fa-calendar-plus me-1"></i>Book&hellip;
+                </button>
+                {% endif %}
+              {% endif %}
+            </div>
           {% endif %}
         </div>
       </div>
