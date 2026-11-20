@@ -150,11 +150,13 @@
   var totalDays = root.getAttribute('data-total-days');
   var csrf = $('input[name="csrfmiddlewaretoken"]').val();
 
-  function buildUrl() {
+  function buildUrl(opts) {
+    opts = opts || {};
     var params = ['org_units=' + encodeURIComponent(orgUnit)];
-    // Phase scope: total scoped days + how many people to split across.
+    // Phase scope: total scoped days + how many people to split across. After a
+    // booking, leave it out so the server re-defaults it to the new remaining days.
     var totalDays = $('#assistant-total-days').val();
-    if (totalDays) params.push('total_days=' + encodeURIComponent(totalDays));
+    if (totalDays && !opts.freshTotals) params.push('total_days=' + encodeURIComponent(totalDays));
     var people = $('#assistant-people').val();
     if (people) params.push('people=' + encodeURIComponent(people));
     // Job scope: a single per-person day count.
@@ -170,20 +172,33 @@
     return baseUrl + '?' + params.join('&');
   }
 
-  function reload() {
+  function reload(opts) {
+    opts = opts || {};
     $('.js-load-modal-form').prop('disabled', true);
-    $.get(buildUrl(), function (d) {
+    // Keep the user's place: which phase sections are open and the scroll offset.
+    var openIds = $('#assistant-results .collapse.show[id^="ph-"]').map(function () { return this.id; }).get();
+    var scrollTop = $('#assistantModalRoot .modal-body').scrollTop();
+    $.get(buildUrl(opts), function (d) {
       $('#mainModalContent').html(d.html_form);
+      if (opts.keepPlace) {
+        var sections = $('#assistant-results .collapse[id^="ph-"]');
+        sections.each(function () {
+          var open = openIds.indexOf(this.id) !== -1;
+          $(this).toggleClass('show', open);
+          $('[data-bs-target="#' + this.id + '"]').attr('aria-expanded', open ? 'true' : 'false');
+        });
+        $('#assistantModalRoot .modal-body').scrollTop(scrollTop);
+      }
       $('#mainModal').modal('show');
     });
   }
 
-  $('#assistant-refresh').on('click', reload);
+  $('#assistant-refresh').on('click', function () { reload(); });
   $('#assistant-days, #assistant-total-days, #assistant-people').on('keydown', function (e) {
     if (e.key === 'Enter') { e.preventDefault(); reload(); }
   });
   // Re-rank immediately when the split count changes (the common lever).
-  $('#assistant-people').on('change', reload);
+  $('#assistant-people').on('change', function () { reload(); });
 
   // Split-team planner: track selected people and open the planner.
   function refreshPlanCount() {
@@ -225,10 +240,17 @@
       csrfmiddlewaretoken: csrf
     }, function (d) {
       if (d && d.form_is_valid) {
+        bootstrap.Dropdown.getOrCreateInstance(toggle[0]).hide();
         toggle.removeClass('btn-phoenix-primary').addClass('btn-phoenix-success')
               .html('<i class="fas fa-check me-1"></i>Booked');
         if (typeof window.schedulerAssistantRefresh === 'function') window.schedulerAssistantRefresh();
+        Swal.fire({ toast: true, position: 'top-end', icon: 'success', timer: 2500,
+                    showConfirmButton: false, title: 'Booked as a draft' });
+        // Re-fetch so remaining days, availability and rankings reflect the booking
+        // (the booked person is now pinned to the top as on the phase).
+        reload({ keepPlace: true, freshTotals: true });
       } else {
+        bootstrap.Dropdown.getOrCreateInstance(toggle[0]).hide();
         toggle.prop('disabled', false);
         Swal.fire({
           title: "Couldn't book",

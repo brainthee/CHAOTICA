@@ -67,7 +67,7 @@ Each candidate card offers:
 
     Each option shows the dates it will book, with the day of the week (e.g. *Mon 7th Dec – Fri 11th Dec*).
 
-    The two direct options run the **same [booking validations](validation.md)** as the scheduler (onboarding, overlaps, scope, framework) with no bypass: a booking that would breach a check is **not created** and the reason is shown, so you can adjust and retry. Successful bookings are **drafts** (see below) and the schedule behind the modal updates.
+    The two direct options run the **same [booking validations](validation.md)** as the scheduler (onboarding, overlaps, scope, framework) with no bypass: a booking that would breach a check is **not created** and the reason is shown, so you can adjust and retry. Successful bookings are **drafts** (see below). The schedule behind the modal updates, and the suggestions refresh in place (keeping your open sections), so remaining days and availability reflect the booking and the booked person moves to the top as *on this phase*.
 - **Lead** / **Author** — one-click assigns the person as the phase's Project Lead or Report Author.
 
 In the **job** view the same actions apply to the **phase** whose section the person appears under (the split-team planner is phase-only, so it's not offered there).
