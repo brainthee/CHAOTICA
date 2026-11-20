@@ -5,7 +5,7 @@ The **Scheduling Assistant** suggests *who* to book for a phase (or a job's indi
 ## Where to find it
 
 - **Phase schedule** — the **Scheduling Assistant** card in the sidebar. Click **Suggest people**.
-- **Job schedule** — the **Suggest team** button, which ranks people per *indicative service*. You can act on people here too (see [Acting on a suggestion](#acting-on-a-suggestion)); because a job spans several phases, each person has a small **phase picker** so the action lands on the right one.
+- **Job schedule** — the **Suggest team** button. It lists the job's **schedulable phases**, each as an expandable section with its *own* ranked team (using that phase's service, scoped days and dates). Book / Lead / Author act directly on that phase — see [Acting on a suggestion](#acting-on-a-suggestion). The first phase is open by default; a phase with no service set says so.
 
 ## How suggestions are ranked
 
@@ -63,7 +63,7 @@ Each candidate card offers:
 - **Book…** — opens the normal booking dialog, pre-filled with that person and their earliest free window. All the usual [booking validations](validation.md) (onboarding, overlaps, scope) still run. The booking is created as a **draft** (see below).
 - **Lead** / **Author** — one-click assigns the person as the phase's Project Lead or Report Author.
 
-In the **job** view the same actions apply to the **phase** chosen in each card's picker (it defaults to the phase that uses that service). If a service has no phase yet, the card says so — add a phase to assign against it.
+In the **job** view the same actions apply to the **phase** whose section the person appears under (the split-team planner is phase-only, so it's not offered there).
 
 ## Draft (proposed) schedules
 

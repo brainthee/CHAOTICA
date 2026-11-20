@@ -10,8 +10,8 @@
      id="assistantModalRoot"
      data-scope="{{ scope }}"
      data-assistant-url="{% if scope == 'phase' %}{% url 'phase_scheduling_assistant' phase.job.slug phase.slug %}{% else %}{% url 'job_scheduling_assistant' job.slug %}{% endif %}"
-     {% if scope == 'phase' %}data-plan-url="{% url 'phase_scheduling_assistant_plan' phase.job.slug phase.slug %}"{% endif %}
-     data-total-days="{{ total_days|default:required_days }}"
+     {% if scope == 'phase' %}data-plan-url="{% url 'phase_scheduling_assistant_plan' phase.job.slug phase.slug %}"
+     data-total-days="{{ total_days|default:required_days }}"{% endif %}
      {% if scope == 'phase' %}data-org-unit="{{ phase.job.unit.pk }}"{% else %}data-org-unit="{{ job.unit.pk }}"{% endif %}>
   <div class="modal-content">
     <div class="modal-header">
@@ -28,7 +28,7 @@
             {% if phase.start_date %}&middot; from {{ phase.start_date|date:'d M Y' }}{% endif %}
             &middot; {{ phase.job.client }}
           {% else %}
-            {{ job }} &middot; indicative services &middot; {{ required_days }} working day{{ required_days|pluralize }}
+            {{ job }} &middot; {{ groups|length }} phase{{ groups|length|pluralize }} to staff &middot; {{ job.client }}
           {% endif %}
         </p>
       </div>
@@ -70,12 +70,6 @@
                  id="assistant-people" value="{{ people }}">
           <span class="fs-9 text-body-secondary">people (~{{ required_days }}d each)</span>
         </div>
-        {% else %}
-        <div class="d-flex align-items-center gap-1">
-          <label class="fs-9 text-body-secondary mb-0">Days</label>
-          <input type="number" min="1" class="form-control form-control-sm" style="width:5rem"
-                 id="assistant-days" value="{{ required_days }}">
-        </div>
         {% endif %}
         <div class="vr d-none d-md-block"></div>
         <div class="d-flex flex-wrap align-items-center gap-3">
@@ -106,20 +100,39 @@
 
       <div id="assistant-results">
         {% if scope == 'phase' %}
-          {% include 'partials/scheduler/scheduling_assistant_results.html' with candidates=candidates scope='phase' phase=phase %}
+          {% include 'partials/scheduler/scheduling_assistant_results.html' with candidates=candidates scope='phase' phase=phase show_plan=True %}
         {% else %}
+          {# One expandable section per schedulable phase, each with its own team. #}
           {% for g in groups %}
-            <div class="mb-3">
-              <button class="btn btn-link p-0 fw-bold text-decoration-none" type="button"
-                      data-bs-toggle="collapse" data-bs-target="#svc-{{ g.service.pk }}" aria-expanded="true">
-                <i class="fas fa-caret-down me-1"></i>{{ g.service }} <span class="text-body-tertiary fw-normal">({{ g.candidates|length }})</span>
+          {% with phase=g.phase %}
+            <div class="card mb-2 border-translucent">
+              <button class="card-header bg-body-secondary d-flex align-items-center gap-2 w-100 border-0 text-start"
+                      type="button" data-bs-toggle="collapse" data-bs-target="#ph-{{ phase.pk }}"
+                      aria-expanded="{% if forloop.first %}true{% else %}false{% endif %}">
+                <i class="fas fa-caret-down"></i>
+                <span class="fw-bold">{{ phase.phase_number }}: {{ phase.title }}</span>
+                <span class="badge badge-phoenix badge-phoenix-{% include 'partials/phase/status_colour.html' %}">{{ phase.get_status_display }}</span>
+                {% if g.has_service %}
+                  <span class="text-body-tertiary fs-9">{{ g.service }} &middot; {{ g.candidates|length }} suggested</span>
+                {% endif %}
+                <span class="ms-auto fs-9 text-body-secondary">
+                  {% if g.stats.over %}<span class="text-danger fw-bold">Over-scoped {{ g.stats.over_by }}d</span>
+                  {% else %}Remaining <strong>{{ g.stats.remaining }}d</strong>{% endif %}
+                </span>
               </button>
-              <div class="collapse show" id="svc-{{ g.service.pk }}">
-                {% include 'partials/scheduler/scheduling_assistant_results.html' with candidates=g.candidates scope='job' job=job service_phases=g.phases %}
+              <div class="collapse {% if forloop.first %}show{% endif %}" id="ph-{{ phase.pk }}">
+                <div class="card-body p-2">
+                  {% if g.has_service %}
+                    {% include 'partials/scheduler/scheduling_assistant_results.html' with candidates=g.candidates scope='phase' phase=phase show_plan=False required_days=g.required_days %}
+                  {% else %}
+                    <p class="text-body-tertiary mb-0 p-2 fs-9"><i class="fas fa-circle-info me-1"></i>No service set on this phase — set one to get suggestions.</p>
+                  {% endif %}
+                </div>
               </div>
             </div>
+          {% endwith %}
           {% empty %}
-            <p class="text-body-tertiary">This job has no indicative services set.</p>
+            <p class="text-body-tertiary">This job has no phases to staff. Add phases, or open a phase's schedule.</p>
           {% endfor %}
         {% endif %}
       </div>
@@ -209,29 +222,6 @@
         b.prop('disabled', false).html(b.data('label'));
       }
     }).fail(function () { b.prop('disabled', false).html(b.data('label')); });
-  });
-
-  // Job scope: assign lead / author to the phase chosen in the card's picker.
-  $('#assistant-results').on('click', '.js-assistant-assign-sel', function () {
-    var b = $(this);
-    var opt = b.closest('.card').find('.js-assistant-phase option:selected');
-    var url = b.data('field') === 'author' ? opt.data('author-url') : opt.data('lead-url');
-    if (!url) return;
-    var orig = b.html();
-    b.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
-    $.post(url, { user: b.data('user'), csrfmiddlewaretoken: csrf }, function (d) {
-      if (d && d.form_is_valid) {
-        b.removeClass('btn-phoenix-secondary').addClass('btn-phoenix-success')
-         .html('<i class="fas fa-check me-1"></i>' + b.data('label') + 'ed');
-        if (typeof window.schedulerAssistantRefresh === 'function') window.schedulerAssistantRefresh();
-      } else {
-        b.prop('disabled', false).html(orig);
-        Swal.fire({ title: "Couldn't assign", text: (d && d.error) || "You may not have permission, or the phase can't take that role.", icon: "warning" });
-      }
-    }).fail(function () {
-      b.prop('disabled', false).html(orig);
-      Swal.fire({ title: "Couldn't assign", text: "The action could not be completed.", icon: "error" });
-    });
   });
 })();
 </script>

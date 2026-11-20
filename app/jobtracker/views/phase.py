@@ -1692,48 +1692,61 @@ def phase_scheduling_assistant(request, job_slug, slug):
 
 @job_permission_required_or_403("jobtracker.view_job_schedule", (Job, "slug", "slug"))
 def job_scheduling_assistant(request, slug):
-    """Discovery view: rank people per indicative service on a job."""
-    from ..scheduling_assistant import rank_candidates_for_job, DEFAULT_JOB_DEFAULT_DAYS
+    """Per-phase team suggestions for a job: each schedulable phase with its own
+    ranked candidates, as expandable sections. Actions land on the phase, so no
+    ambiguity about who's being booked/assigned where."""
+    from ..scheduling_assistant import (
+        rank_candidates_for_phase,
+        phase_required_working_days,
+        phase_delivery_day_stats,
+    )
+    import math as _math
 
     job = get_object_or_404(Job, slug=slug)
     pool, filter_form = _assistant_scoped_pool(request)
     weights, toggles_present = _assistant_weights(request)
 
-    try:
-        required_days = (
-            int(request.GET.get("days")) if request.GET.get("days") else DEFAULT_JOB_DEFAULT_DAYS
-        )
-    except (TypeError, ValueError):
-        required_days = DEFAULT_JOB_DEFAULT_DAYS
-
-    results = rank_candidates_for_job(
-        job,
-        required_working_days=required_days,
-        candidate_pool=pool,
-        weights=weights,
+    # Phases worth staffing: anything not already closed off.
+    closed = [
+        PhaseStatuses.DELETED,
+        PhaseStatuses.ARCHIVED,
+        PhaseStatuses.CANCELLED,
+        PhaseStatuses.POSTPONED,
+        PhaseStatuses.COMPLETED,
+        PhaseStatuses.DELIVERED,
+    ]
+    phases = (
+        job.phases.exclude(status__in=closed)
+        .select_related("service")
+        .order_by("phase_number")
     )
 
-    # Actions (Book / Lead / Author) always land on a phase, so group the job's
-    # phases by service and offer them as targets — usually one per service, but
-    # listed so the user can pick when there are several. Closed/deleted phases
-    # are no sensible target.
-    from collections import defaultdict
-
-    phases_by_service = defaultdict(list)
-    for ph in job.phases.exclude(
-        status__in=[PhaseStatuses.DELETED, PhaseStatuses.ARCHIVED]
-    ).order_by("phase_number"):
-        if ph.service_id:
-            phases_by_service[ph.service_id].append(ph)
-
-    groups = [
-        {
-            "service": svc,
-            "candidates": cands,
-            "phases": phases_by_service.get(svc.pk, []),
-        }
-        for svc, cands in results.items()
-    ]
+    groups = []
+    for phase in phases:
+        stats = phase_delivery_day_stats(phase)
+        if not phase.service_id:
+            groups.append(
+                {"phase": phase, "candidates": [], "stats": stats, "has_service": False}
+            )
+            continue
+        remaining = _math.ceil(stats["remaining"]) if stats["remaining"] > 0 else 0
+        required = max(1, remaining or phase_required_working_days(phase))
+        candidates = rank_candidates_for_phase(
+            phase,
+            required_working_days=required,
+            candidate_pool=pool,
+            weights=weights,
+        )
+        groups.append(
+            {
+                "phase": phase,
+                "candidates": candidates,
+                "stats": stats,
+                "service": phase.service,
+                "required_days": required,
+                "has_service": True,
+            }
+        )
 
     data = {
         "html_form": loader.render_to_string(
@@ -1741,7 +1754,6 @@ def job_scheduling_assistant(request, slug):
             {
                 "job": job,
                 "groups": groups,
-                "required_days": required_days,
                 "signal_states": _assistant_signal_states(request, toggles_present),
                 "scope": "job",
                 "filter_form": filter_form,
