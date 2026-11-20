@@ -12,7 +12,15 @@ from rest_framework.filters import OrderingFilter, SearchFilter
 from chaotica_utils.models import User
 from chaotica_utils.models.leave import LeaveRequest
 
-from ...models import Job, Phase, Service, Skill, TimeSlot, TimeSlotComment
+from ...models import (
+    BillingCode,
+    Job,
+    Phase,
+    Service,
+    Skill,
+    TimeSlot,
+    TimeSlotComment,
+)
 from ...selectors.involvement import job_involvement_q, phase_involvement_q
 
 
@@ -97,6 +105,21 @@ def _filter_queue(filterset, qs, value, resource):
     except PermissionError:
         raise PermissionDenied("You don't have this dashboard queue.")
     return qs.filter(pk__in=queue.values("pk"))
+
+
+class BillingCodeFilter(django_filters.FilterSet):
+    client = django_filters.NumberFilter(field_name="client_id")
+    internal = django_filters.BooleanFilter(field_name="client", lookup_expr="isnull")
+
+    class Meta:
+        model = BillingCode
+        fields = [
+            "is_chargeable",
+            "is_recoverable",
+            "is_internal",
+            "is_closed",
+            "region",
+        ]
 
 
 class JobFilter(django_filters.FilterSet):

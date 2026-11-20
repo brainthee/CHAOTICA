@@ -9,7 +9,8 @@ everything they link to), the scheduler, and skills, services and
 qualifications. Writes are limited to:
 
 - notifications (mark as read);
-- a few per-user HR actions ([below](#writes-user-administration)).
+- a few per-user HR actions ([below](#writes-user-administration));
+- billing codes — create/update ([below](#writes-billing-codes)).
 
 The API is built from the **same selectors and policy code as the web pages**.
 It therefore never shows a user more than the UI would. Where the UI is
@@ -197,6 +198,7 @@ The full list, with parameters and fields, is in the schema. In outline:
 | Clients | `clients/`, `clients/{id}/` + `jobs/`, `contacts/`, `frameworks/`; `contacts/`, `frameworks/` |
 | People | `users/`, `users/{id}/` + `profile/`, `stats/`; `org-units/`, `org-units/{id}/` + `members/` |
 | Catalogue | `skills/` (+ `matrix/`, `{id}/users/`), `skill-categories/`, `user-skills/`, `services/{id}/` + `coverage/`, `metrics/`, `phases/`; `qualifications/` (+ `{id}/records/`), `qualification-records/`, `awarding-bodies/` |
+| Finance | `billing-codes/`, `billing-codes/{id}/` (read + create/update — see [below](#writes-billing-codes)) |
 
 ### Schedule windows
 
@@ -251,6 +253,30 @@ Worked examples live in `examples/api/`:
 
 - `sync_aad_status.py` reconciles account status with Entra ID.
 - `job_titles.py` pushes job titles.
+
+## Writes: billing codes
+
+Full read plus create/update of the billing-code record itself, mirroring the
+billing-code admin UI. Billing codes carry **no money** (that lives on users'
+loaded cost rates and on job revenue), so every field is exposed.
+
+| Action | Endpoint | Permission |
+|---|---|---|
+| List / retrieve | `GET billing-codes/`, `GET billing-codes/{id}/` | `jobtracker.view_billingcode` |
+| Create | `POST billing-codes/` | `jobtracker.add_billingcode` |
+| Update | `PATCH`/`PUT billing-codes/{id}/` | `jobtracker.change_billingcode` |
+
+- **Fields:** `code`, `client` (id, null for an internal/WBS code),
+  `is_chargeable`, `is_recoverable`, `is_internal`, `is_closed`, `region`
+  (2-letter country, default `GB`). `code` is unique.
+- **Read scope** matches the UI list (`BillingCode.objects.for_user`): client-less
+  codes plus codes whose client has a job in a unit you can view jobs in.
+- **Retrieve** also returns the code's `assignments` (the dated links to jobs,
+  phases or projects — read-only here; create/edit them from the job/phase).
+- **Delete is not exposed** (`DELETE` → 405); remove codes from the web UI.
+- Filters: `client`, `internal` (client-less), `is_chargeable`, `is_recoverable`,
+  `is_internal`, `is_closed`, `region`; order by `code` / `is_closed` /
+  `is_chargeable`; search `?q=` over code and client name.
 
 ## Developing the API
 
