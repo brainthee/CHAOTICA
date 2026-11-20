@@ -197,3 +197,113 @@ def roll_over_user(user, dry_run=False):
         user.carry_over_leave = new
         user.leave_carry_over_year = year_start
     return old, new, year_start
+
+
+# ---- Requesting leave --------------------------------------------------------
+
+FULL_DAY, AFTERNOON, MORNING = "full", "pm", "am"
+
+
+def request_datetimes(user, start_day, start_part, end_day, end_part):
+    """Aware (start, end) for a request made in days + halves: a request
+    starting in the afternoon begins at midday; one ending in the morning
+    finishes at midday (midday = halfway through the working day)."""
+    wh = user.get_working_hours()
+    tz = user_tz(user)
+    s_min = wh["start"].hour * 60 + wh["start"].minute
+    e_min = wh["end"].hour * 60 + wh["end"].minute
+    mid = (s_min + e_min) // 2
+    midday = datetime.time(mid // 60, mid % 60)
+    start_t = midday if start_part == AFTERNOON else wh["start"]
+    end_t = midday if end_part == MORNING else wh["end"]
+    return (
+        tz.localize(datetime.datetime.combine(start_day, start_t)),
+        tz.localize(datetime.datetime.combine(end_day, end_t)),
+    )
+
+
+@dataclass
+class RequestAssessment:
+    """What a prospective request means for the requester and their approver."""
+
+    leave: object  # unsaved LeaveRequest
+    days: Decimal
+    balance: LeaveBalance  # for the leave year the request starts in
+    available_after: Decimal
+    approvers: list
+    approver_is_fallback: bool
+    work_clashes: list
+    team_off: list
+    errors: list  # block submission
+    warnings: list  # need acknowledging
+
+
+def assess_request(user, start, end, type_of_leave, exclude_pk=None):
+    """Check a prospective request. Shared by the form and the live summary so
+    what the requester sees before saving is exactly what's enforced."""
+    from ..enums import LeaveRequestTypes
+    from ..models import LeaveRequest
+
+    leave = LeaveRequest(user=user, start_date=start, end_date=end, type_of_leave=type_of_leave)
+    errors, warnings = [], []
+    if end <= start:
+        errors.append("The leave must end after it starts.")
+        days = Decimal("0")
+    else:
+        days = _d(leave.affected_days())
+        if days <= 0:
+            errors.append("There are no working days in these dates.")
+
+    overlapping = user.leave_records.filter(
+        cancelled=False, declined=False, start_date__lt=end, end_date__gt=start
+    )
+    if exclude_pk:
+        overlapping = overlapping.exclude(pk=exclude_pk)
+    for other in overlapping[:3]:
+        errors.append(
+            f"You already have leave {other.status_label.lower()} for {other.display_range()}."
+        )
+
+    start_day = start.astimezone(user_tz(user)).date()
+    balance = leave_balance(user, on=start_day)
+    counts = type_of_leave in LeaveRequestTypes.COUNT_TOWARDS_LEAVE
+    available_after = balance.available - days if counts else balance.available
+    if counts and available_after < 0 and not errors:
+        msg = (
+            f"This needs {days} day(s) but you only have {balance.available} available "
+            f"(after requests already awaiting approval)."
+        )
+        (errors if config.LEAVE_ENFORCE_LIMIT else warnings).append(msg)
+
+    today = user_today(user)
+    if start_day < today:
+        warnings.append("This starts in the past.")
+    elif (start_day - today).days < config.LEAVE_DAYS_NOTICE:
+        warnings.append(
+            f"This is less than {config.LEAVE_DAYS_NOTICE} days' notice; it will be flagged as late."
+        )
+
+    work_clashes = list(leave.overlapping_work_slots()) if end > start else []
+    if work_clashes:
+        jobs = sorted({str(s.phase) for s in work_clashes if s.phase_id})
+        warnings.append(
+            "You're scheduled to work during this leave"
+            + (f" ({', '.join(jobs[:3])}{'…' if len(jobs) > 3 else ''})" if jobs else "")
+            + ". Your scheduler will need to rearrange it."
+        )
+
+    managers = user.get_active_managers()
+    approvers = list(managers) if managers else list(leave.get_fallback_approvers())
+
+    return RequestAssessment(
+        leave=leave,
+        days=days,
+        balance=balance,
+        available_after=available_after,
+        approvers=approvers,
+        approver_is_fallback=not managers,
+        work_clashes=work_clashes,
+        team_off=list(leave.overlapping_team_leave()[:8]) if end > start else [],
+        errors=errors,
+        warnings=warnings,
+    )

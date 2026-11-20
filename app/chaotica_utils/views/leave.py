@@ -18,6 +18,7 @@ from django.db.models import Q, Exists, OuterRef, Prefetch
 from django.contrib.auth.decorators import login_required
 from guardian.shortcuts import get_objects_for_user
 from django.shortcuts import get_object_or_404
+from django.contrib import messages
 from django.views.decorators.http import (
     require_http_methods,
     require_safe,
@@ -25,14 +26,36 @@ from django.views.decorators.http import (
 
 
 @login_required
-@require_http_methods(["POST", "GET"])
+@require_safe
 def view_own_leave(request):
-    context = {}
-    leave_list = LeaveRequest.objects.filter(user=request.user).select_related(
-        "timeslot__rm_inbound__record"
+    """The requester's view: balance, who approves, and their requests split
+    into awaiting a decision / coming up / history."""
+    now = timezone.now()
+    leave_list = list(
+        LeaveRequest.objects.filter(user=request.user)
+        .select_related("timeslot__rm_inbound__record", "authorised_by", "declined_by")
+        .order_by("start_date")
+    )
+    awaiting = [l for l in leave_list if l.status_key == "awaiting" and l.end_date > now]
+    upcoming = [l for l in leave_list if l.status_key == "approved" and l.end_date > now]
+    history = sorted(
+        (l for l in leave_list if l not in awaiting and l not in upcoming),
+        key=lambda l: l.start_date,
+        reverse=True,
+    )
+    managers = request.user.get_active_managers()
+    approvers = (
+        list(managers)
+        if managers
+        else list(LeaveRequest(user=request.user).get_fallback_approvers())
     )
     context = {
-        "leave_list": leave_list,
+        "balance": request.user.leave_balance(),
+        "awaiting": awaiting,
+        "upcoming": upcoming,
+        "history": history,
+        "approvers": approvers,
+        "approver_is_fallback": not managers,
     }
     template = loader.get_template("view_own_leave.html")
     context = {**context, **page_defaults(request)}
@@ -49,17 +72,42 @@ def request_own_leave(request):
             leave.user = request.user
             leave.save()
             leave.send_request_notification()
+            messages.success(
+                request,
+                f"Leave requested for {leave.display_range()} ({leave.days} day(s)). "
+                "You'll be notified when it's decided.",
+            )
             return HttpResponseRedirect(reverse("view_own_leave"))
-        else:
-            # Redisplay form with errors
-            form = LeaveRequestForm(request.POST, request=request)
     else:
         form = LeaveRequestForm(request=request)
 
-    context = {"form": form}
+    context = {
+        "form": form,
+        "balance": request.user.leave_balance(),
+        "assessment": form.assessment,
+    }
     template = loader.get_template("forms/add_leave_form.html")
     context = {**context, **page_defaults(request)}
     return HttpResponse(template.render(context, request))
+
+
+@login_required
+@require_safe
+def request_own_leave_preview(request):
+    """Live summary for the request page: runs the same form + checks as the
+    real submission, without saving."""
+    form = LeaveRequestForm(request.GET, request=request)
+    form.is_valid()
+    html = loader.render_to_string(
+        "partials/leave/request_summary.html",
+        {
+            "form": form,
+            "assessment": form.assessment,
+            "balance": request.user.leave_balance(),
+        },
+        request=request,
+    )
+    return JsonResponse({"html": html})
 
 
 @login_required

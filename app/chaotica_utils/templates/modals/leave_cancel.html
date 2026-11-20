@@ -1,37 +1,38 @@
-{% load widget_tweaks %}
-{% load crispy_forms_tags %}
-<div class="modal-dialog modal- modal-dialog-centered modal-" role="document">
-    <div class="modal-content">
-        <form method="post" action="{{ request.get_full_path }}" class="js-submit-modal-form">
-            {% csrf_token %}            
-            <div class="modal-header bg-info">
-                <h6 class="modal-title text-white" 
-                    id="modal-title-default">
-                        Cancel Leave Request
-                </h6>
-                <button type="button" class="btn-close text-body-emphasis" 
-                    data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <p>
-                    {% if leave.rm_managed %}
-                    <span class="badge badge-phoenix badge-phoenix-info me-1">Managed in RM</span>
-                    This leave comes from Resource Manager (RM). Change or cancel it in RM; CHAOTICA picks up the change on the next sync.
-                    {% elif leave.can_cancel %}
-                    Are you sure you wish to cancel your leave? This will update your schedule straight away.
-                    {% else %}
-                    This leave can not be cancelled as it's in the past.
-                    {% endif %}
-                </p>
-            </div>
-            <div class="modal-footer bg-info">
-                <input type="hidden" name="user_action" value="">
-                {% if leave.can_cancel %}
-                <button type="submit" onclick="this.form.user_action.value=this.value" 
-                    value="approve_action" class="btn btn-phoenix-warning mb-0">Cancel Leave</button>
-                {% endif %}
-                <button type="button" class="btn btn-light shadow-none mb-0" data-bs-dismiss="modal">Close</button>
-            </div>
-        </form>
-    </div>
- </div>
+<div class="modal-dialog modal-dialog-centered" role="document">
+  <div class="modal-content">
+    <form method="post" action="{{ request.get_full_path }}" class="js-submit-modal-form">
+      {% csrf_token %}
+      <div class="modal-header">
+        <h5 class="modal-title mb-0">{% if leave.status_key == 'awaiting' %}Withdraw leave request{% else %}Cancel leave{% endif %}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="fw-semibold mb-1">{{ leave.display_range }}</p>
+        <p class="fs-9 text-body-secondary">{{ leave.days|floatformat:"-2" }} day{{ leave.days|pluralize }} &middot; {% include 'partials/leave/status_badge.html' %}</p>
+        {% if leave.rm_managed %}
+          <p class="mb-0">This leave comes from Resource Manager (RM). Change or cancel it in RM; CHAOTICA picks up the change on the next sync.</p>
+        {% elif leave.can_cancel %}
+          <p class="mb-0">
+            {% if leave.status_key == 'awaiting' %}
+              Your approver will no longer be asked to review it.
+            {% else %}
+              The days go back into your balance and your schedule updates straight away. Your approver is told.
+            {% endif %}
+          </p>
+        {% else %}
+          <p class="mb-0">This leave has already started, so it can't be cancelled here. Speak to your manager.</p>
+        {% endif %}
+      </div>
+      <div class="modal-footer">
+        <input type="hidden" name="user_action" value="">
+        <button type="button" class="btn btn-phoenix-secondary" data-bs-dismiss="modal">Keep it</button>
+        {% if leave.can_cancel %}
+          <button type="submit" onclick="this.form.user_action.value=this.value"
+                  value="approve_action" class="btn btn-danger">
+            {% if leave.status_key == 'awaiting' %}Withdraw request{% else %}Cancel leave{% endif %}
+          </button>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+</div>

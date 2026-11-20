@@ -180,6 +180,11 @@ urlpatterns = [
     path("profile/leave/", views.view_own_leave, name="view_own_leave"),
     path("profile/leave/request", views.request_own_leave, name="request_own_leave"),
     path(
+        "profile/leave/request/preview",
+        views.request_own_leave_preview,
+        name="request_own_leave_preview",
+    ),
+    path(
         "profile/leave/<int:pk>/cancel", views.cancel_own_leave, name="cancel_own_leave"
     ),
     # Other user profile bits

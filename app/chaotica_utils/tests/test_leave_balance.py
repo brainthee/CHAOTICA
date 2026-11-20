@@ -124,3 +124,55 @@ class RolloverTests(_Base):
     def test_manual_mode_always_counts_the_figure(self):
         self.user.leave_carry_over_year = datetime.date(2020, 9, 1)
         self.assertEqual(leave_balance(self.user).carried_over, Decimal("3"))
+
+
+class RequestFormTests(_Base):
+    class _Req:
+        def __init__(self, user):
+            self.user = user
+
+    def _form(self, **data):
+        from chaotica_utils.forms.common import LeaveRequestForm
+
+        base = dict(start_day="2026-12-07", start_part="full", end_day="2026-12-11",
+                    end_part="full", type_of_leave=LeaveRequestTypes.ANNUAL_LEAVE, notes="")
+        base.update(data)
+        return LeaveRequestForm(base, request=self._Req(self.user))
+
+    def test_half_days_count_as_half(self):
+        form = self._form(start_part="pm", end_part="am")
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.assessment.days, Decimal("4.00"))
+        self.assertEqual(form.instance.display_range(), "Mon 7 Dec (afternoon) – Fri 11 Dec 2026 (morning)")
+
+    def test_single_morning(self):
+        form = self._form(end_day="2026-12-07", end_part="am")
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.assessment.days, Decimal("0.50"))
+        self.assertEqual(form.instance.display_range(), "Mon 7 Dec 2026 (morning)")
+
+    def test_overlap_blocks_but_declined_does_not(self):
+        self._week(datetime.date(2026, 12, 7), authorised=False, declined=True)
+        self.assertTrue(self._form().is_valid())
+        self._week(datetime.date(2026, 12, 7), authorised=False)
+        self.assertFalse(self._form().is_valid())
+
+    @override_config(LEAVE_ENFORCE_LIMIT=False)
+    def test_over_balance_needs_acknowledging(self):
+        self.user.contracted_leave = 2
+        self.user.carry_over_leave = 0
+        self.user.save()
+        form = self._form()
+        self.assertFalse(form.is_valid())
+        self.assertIn("acknowledge", form.errors)
+        self.assertTrue(self._form(acknowledge="on").is_valid())
+
+    @override_config(LEAVE_ENFORCE_LIMIT=True)
+    def test_over_balance_blocked_when_enforced(self):
+        self.user.contracted_leave = 2
+        self.user.carry_over_leave = 0
+        self.user.save()
+        self.assertFalse(self._form(acknowledge="on").is_valid())
+
+    def test_weekend_only_is_rejected(self):
+        self.assertFalse(self._form(start_day="2026-12-12", end_day="2026-12-13").is_valid())

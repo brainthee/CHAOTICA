@@ -1,0 +1,4 @@
+{% comment %}Status badge for a leave request, plus RM / late flags. Context: leave.{% endcomment %}
+<span class="badge badge-phoenix badge-phoenix-{{ leave.status_colour }}">{{ leave.status_label }}</span>
+{% if leave.rm_managed %}<span class="badge badge-phoenix badge-phoenix-info" title="Comes from Resource Manager - change it there">RM</span>{% endif %}
+{% if leave.status_key == 'awaiting' and leave.requested_late %}<span class="badge badge-phoenix badge-phoenix-warning" title="Requested with less notice than the leave policy asks for">Short notice</span>{% endif %}

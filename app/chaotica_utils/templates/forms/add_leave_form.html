@@ -1,91 +1,122 @@
 {% extends "base.html" %}
-{% load menu %}{% load static %}
-{% load widget_tweaks %}
+{% load static %}
 {% load crispy_forms_tags %}
 
 {% block pageTitle %}Request Leave{% endblock pageTitle %}
 {% block head_title %}Request Leave{% endblock head_title %}
 
-
 {% block breadcrumbItem %}
-<li class="breadcrumb-item"><a class="opacity-50 text-body-emphasis" href="{% url 'view_own_leave' %}">Leave</a></li>
-<li class="breadcrumb-item text-body-emphasis active" aria-current="page">Request Leave</li>
+<li class="breadcrumb-item"><a href="{% url 'view_own_leave' %}">My leave</a></li>
+<li class="breadcrumb-item active" aria-current="page">Request leave</li>
 {% endblock breadcrumbItem %}
 
 {% block content %}
-<div class="mt-3">
-  <form method="post">
-    {% csrf_token %}
-    {{ form.media }}
+<form method="post" id="leave-request-form" class="mt-3"
+      data-preview-url="{% url 'request_own_leave_preview' %}">
+  {% csrf_token %}
+  {{ form.media }}
 
-      <div class="row g-3 flex-between-end mb-5">
-        <div class="col-auto">
-          <h2 class="mb-2">Request Leave</h2>
-        </div>
-        <div class="col-auto">
-          <button onclick="history.back()" class="btn btn-phoenix-secondary me-2 mb-2 mb-sm-0" type="button">Discard</button>
-          <button class="btn btn-outline-success mb-2 mb-sm-0" type="submit">Save</button>
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
+    <div>
+      <h2 class="mb-1">Request leave</h2>
+      <p class="text-body-tertiary fs-9 mb-0">Choose the days you'll be off. Use the half-day options if you're only off for a morning or afternoon.</p>
+    </div>
+  </div>
+
+  {% if form.non_field_errors %}
+    {% for err in form.non_field_errors %}
+      <div class="alert alert-phoenix-danger fs-9 py-2">{{ err }}</div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="row g-4">
+    <div class="col-12 col-xl-7">
+      <div class="card mb-4">
+        <div class="card-header"><h5 class="mb-0">Dates</h5></div>
+        <div class="card-body">
+          <div class="row g-4">
+            <div class="col-12 col-md-6">
+              <label class="form-label fs-9" for="{{ form.start_day.id_for_label }}">First day</label>
+              {{ form.start_day|as_crispy_field }}
+              <div class="d-flex gap-3 fs-9 mt-n2">
+                {% for radio in form.start_part %}
+                  <div class="form-check mb-0">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
+                {% endfor %}
+              </div>
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label fs-9" for="{{ form.end_day.id_for_label }}">Last day</label>
+              {{ form.end_day|as_crispy_field }}
+              <div class="d-flex gap-3 fs-9 mt-n2">
+                {% for radio in form.end_part %}
+                  <div class="form-check mb-0">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
+                {% endfor %}
+              </div>
+              {% if form.end_part.errors %}<div class="text-danger fs-9 mt-1">{{ form.end_part.errors|join:" " }}</div>{% endif %}
+            </div>
+          </div>
         </div>
       </div>
 
-      {% if form.non_field_errors %}
-        <div class="non-field-errors">
-          {% for err in form.non_field_errors %}
-          <div class="alert alert-outline-danger d-flex align-items-center" role="alert">
-            <span class="fas fa-times-circle text-danger fs-3 me-3"></span>
-            <p class="mb-0 flex-1">{{ err }}</p>              
+      <div class="card mb-4">
+        <div class="card-header"><h5 class="mb-0">Details</h5></div>
+        <div class="card-body">
+          {{ form.type_of_leave|as_crispy_field }}
+          {{ form.notes|as_crispy_field }}
+        </div>
+      </div>
+
+      {% if form.acknowledge.errors %}
+        <div class="alert alert-phoenix-warning fs-9">
+          <p class="mb-2 fw-semibold">Before sending, please note:</p>
+          <ul class="mb-2 ps-3">{% for w in assessment.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" name="acknowledge" id="id_acknowledge">
+            <label class="form-check-label fw-semibold" for="id_acknowledge">{{ form.acknowledge.label }}</label>
           </div>
-          {% endfor %}
         </div>
       {% endif %}
 
-
-      <div class="row g-5">
-        <div class="col-12 col-xl-8 gx-5">
-          <h4 class="mb-3">Type of Leave</h4>
-          {{ form.type_of_leave|as_crispy_field }}
-
-          <div class="mt-3">
-            <h4 class="mb-3">Notes</h4>
-              {{ form.notes|as_crispy_field }}
-          </div>
-          
-        </div>
-
-        <div class="col-12 col-xl-4">
-          <div class="row g-2 pt-5">
-
-            <div class="col-12 col-xl-12">
-              <div class="card mb-3">
-                <div class="card-body">
-                  <h4 class="card-title mb-4">Dates</h4>
-                  <div class="row gx-3">
-                    <div class="col-12 col-sm-6 col-xl-12">
-                      <div class="mb-4">
-                        <div class="d-flex flex-wrap mb-2">
-                          <h5 class="mb-0 text-1000 me-2">Start</h5>
-                        </div>
-                        {{ form.start_date|as_crispy_field }}
-                    
-                      </div>
-                    </div>
-                    <div class="col-12 col-sm-6 col-xl-12">
-                      <div class="mb-4">
-                        <div class="d-flex flex-wrap mb-2">
-                          <h5 class="mb-0 text-1000 me-2">End</h5>
-                        </div>
-                        {{ form.end_date|as_crispy_field }}   
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-          </div>
-        </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary" type="submit"><i class="fas fa-paper-plane me-1"></i>Send request</button>
+        <a href="{% url 'view_own_leave' %}" class="btn btn-phoenix-secondary">Cancel</a>
       </div>
-  </form>
-</div>
+    </div>
 
+    <div class="col-12 col-xl-5">
+      <div class="position-sticky" style="top: 5rem">
+        <div id="leave-request-summary" class="mb-4">
+          {% include 'partials/leave/request_summary.html' %}
+        </div>
+        {% include 'partials/leave/balance_card.html' with heading="Your balance" %}
+      </div>
+    </div>
+  </div>
+</form>
 {% endblock content %}
+
+{% block extra_js %}
+{{ block.super }}
+<script>
+$(function () {
+  var form = $('#leave-request-form');
+  var timer = null;
+  function refreshSummary() {
+    var data = form.find(':input').not('[name=csrfmiddlewaretoken]').serialize();
+    $.get(form.data('preview-url') + '?' + data, function (d) {
+      $('#leave-request-summary').html(d.html);
+    });
+  }
+  function queue() { clearTimeout(timer); timer = setTimeout(refreshSummary, 250); }
+  form.on('change input', 'input[name=start_day], input[name=end_day], input[name=start_part], input[name=end_part], select', queue);
+  // The date picker widget fires its own event rather than a plain change.
+  form.on('change.datetimepicker dp.change', queue);
+  // Keep the last day from falling before the first.
+  form.on('change', 'input[name=start_day]', function () {
+    var s = $(this).val(), e = form.find('input[name=end_day]');
+    if (s && (!e.val() || e.val() < s)) { e.val(s).trigger('change'); }
+  });
+  refreshSummary();
+});
+</script>
+{% endblock extra_js %}

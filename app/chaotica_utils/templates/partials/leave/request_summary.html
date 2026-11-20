@@ -1,0 +1,72 @@
+{% comment %}Live summary beside the request form. Context: form, assessment (RequestAssessment or None), balance.{% endcomment %}
+<div class="card">
+  <div class="card-header"><h5 class="mb-0">Summary</h5></div>
+  <div class="card-body">
+    {% if not assessment %}
+      <p class="text-body-tertiary fs-9 mb-0">Pick your dates to see how many days this uses.</p>
+    {% else %}
+      <div class="mb-3">
+        <div class="fs-9 text-body-secondary">{{ assessment.leave.display_range }}</div>
+        <div class="d-flex align-items-baseline gap-2">
+          <span class="fs-4 fw-bold text-body-emphasis">{{ assessment.days|floatformat:"-2" }}</span>
+          <span class="text-body-secondary">working day{{ assessment.days|pluralize }}</span>
+        </div>
+        <div class="fs-10 text-body-tertiary">Weekends aren't counted.</div>
+      </div>
+
+      <table class="table table-sm fs-9 mb-3">
+        <tbody>
+          <tr>
+            <td class="text-body-secondary ps-0">Available now</td>
+            <td class="text-end pe-0">{{ assessment.balance.available|floatformat:"-2" }}</td>
+          </tr>
+          <tr>
+            <td class="ps-0 border-0 fw-semibold">Available after this</td>
+            <td class="text-end pe-0 border-0 fw-bold {% if assessment.available_after < 0 %}text-danger{% endif %}">{{ assessment.available_after|floatformat:"-2" }}</td>
+          </tr>
+        </tbody>
+      </table>
+      {% if assessment.balance.year_start != balance.year_start %}
+        <p class="fs-10 text-body-tertiary mt-n2">Counts against the leave year starting {{ assessment.balance.year_start|date:"j M Y" }}.</p>
+      {% endif %}
+
+      <h6 class="text-body-secondary fs-9 text-uppercase mb-2">Goes to</h6>
+      {% if assessment.approvers %}
+        <ul class="list-unstyled fs-9 mb-1">
+          {% for a in assessment.approvers %}<li><i class="fas fa-user-check text-body-tertiary me-1"></i>{{ a.get_full_name|default:a.email }}</li>{% endfor %}
+        </ul>
+        {% if assessment.approver_is_fallback %}
+          <p class="fs-10 text-body-tertiary mb-3">You have no manager set, so this goes to your unit's lead or manager.</p>
+        {% else %}<div class="mb-3"></div>{% endif %}
+      {% else %}
+        <div class="alert alert-phoenix-danger fs-9 py-2 mb-3">
+          You have no manager set and nobody is set to approve leave for your unit, so nobody will be notified. Ask whoever manages users to set your manager.
+        </div>
+      {% endif %}
+
+      {% if assessment.errors %}
+        <div class="alert alert-phoenix-danger fs-9 py-2 mb-3">
+          <ul class="mb-0 ps-3">{% for e in assessment.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+        </div>
+      {% endif %}
+      {% if assessment.warnings %}
+        <div class="alert alert-phoenix-warning fs-9 py-2 mb-3">
+          <ul class="mb-0 ps-3">{% for w in assessment.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+        </div>
+      {% endif %}
+
+      {% if assessment.team_off %}
+        <h6 class="text-body-secondary fs-9 text-uppercase mb-2">Also off then</h6>
+        <ul class="list-unstyled fs-9 mb-0">
+          {% for other in assessment.team_off %}
+            <li class="mb-1">
+              {{ other.user.get_full_name|default:other.user.email }}
+              <span class="text-body-tertiary">&middot; {{ other.display_range }}</span>
+              {% if other.status_key == 'awaiting' %}<span class="badge badge-phoenix badge-phoenix-warning ms-1">Awaiting</span>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
