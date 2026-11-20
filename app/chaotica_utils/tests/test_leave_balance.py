@@ -1,0 +1,126 @@
+"""Leave balance: carry-over, in-progress / cross-year leave, and the rollover."""
+
+import datetime
+from decimal import Decimal
+from unittest import mock
+
+from constance.test import override_config
+from django.test import TestCase
+from django.utils import timezone
+
+from chaotica_utils.enums import LeaveRequestTypes
+from chaotica_utils.models import User
+from chaotica_utils.models.leave import LeaveRequest
+from chaotica_utils.utils.leave import (
+    leave_balance,
+    leave_year_bounds,
+    roll_over_user,
+    user_tz,
+)
+
+# Wednesday 18 Nov 2026, midday UTC. Leave year (1 Sep renewal): 1 Sep 2026 - 31 Aug 2027.
+NOW = datetime.datetime(2026, 11, 18, 12, 0, tzinfo=datetime.timezone.utc)
+
+
+class _Base(TestCase):
+    def setUp(self):
+        User.objects.create_user(email="root@bal.com", password="pw")
+        self.user = User.objects.create_user(email="person@bal.com", password="pw")
+        self.user.contracted_leave = 25
+        self.user.carry_over_leave = Decimal("3")
+        self.user.contracted_leave_renewal = datetime.date(2023, 9, 1)
+        self.user.pref_timezone = "UTC"
+        self.user.save()
+        patcher = mock.patch("django.utils.timezone.now", return_value=NOW)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _dt(self, day, hh, mm=0):
+        return user_tz(self.user).localize(datetime.datetime.combine(day, datetime.time(hh, mm)))
+
+    def _leave(self, start, end, **kw):
+        kw.setdefault("authorised", True)
+        return LeaveRequest.objects.create(
+            user=self.user,
+            start_date=start,
+            end_date=end,
+            type_of_leave=LeaveRequestTypes.ANNUAL_LEAVE,
+            **kw,
+        )
+
+    def _week(self, monday, **kw):
+        return self._leave(self._dt(monday, 9), self._dt(monday + datetime.timedelta(days=4), 17, 30), **kw)
+
+
+class BalanceTests(_Base):
+    def test_carry_over_counts_towards_remaining(self):
+        bal = leave_balance(self.user)
+        self.assertEqual(bal.total, Decimal("28"))
+        self.assertEqual(bal.remaining, Decimal("28"))
+        self.assertEqual(User.objects.get(pk=self.user.pk).remaining_leave(), Decimal("28"))
+
+    def test_leave_in_progress_splits_into_taken_and_booked(self):
+        self._week(datetime.date(2026, 11, 16))  # Mon-Fri around "now" (Wed)
+        bal = leave_balance(self.user)
+        self.assertEqual(bal.taken + bal.booked, Decimal("5.00"))
+        self.assertGreater(bal.taken, Decimal("2"))
+        self.assertGreater(bal.booked, Decimal("2"))
+        self.assertEqual(bal.remaining, Decimal("23.00"))
+
+    def test_leave_across_the_renewal_only_counts_this_years_part(self):
+        # Mon 30 Aug - Wed 1 Sep 2027: two days this year, one next.
+        self._leave(self._dt(datetime.date(2027, 8, 30), 9), self._dt(datetime.date(2027, 9, 1), 17, 30))
+        self.assertEqual(leave_balance(self.user).booked, Decimal("2.00"))
+
+    def test_declined_ignored_and_undecided_awaiting(self):
+        self._week(datetime.date(2026, 12, 7), authorised=False, declined=True)
+        self._week(datetime.date(2026, 12, 14), authorised=False)
+        bal = leave_balance(self.user)
+        self.assertEqual(bal.booked, Decimal("0"))
+        self.assertEqual(bal.awaiting, Decimal("5.00"))
+        self.assertEqual(bal.remaining, Decimal("28"))
+        self.assertEqual(bal.available, Decimal("23.00"))
+
+    def test_29_february_renewal_does_not_crash(self):
+        self.user.contracted_leave_renewal = datetime.date(2024, 2, 29)
+        start, end = leave_year_bounds(self.user)
+        self.assertEqual(start, datetime.date(2026, 2, 28))
+        self.assertEqual(end, datetime.date(2027, 2, 27))
+
+
+class RolloverTests(_Base):
+    def test_first_run_keeps_hand_entered_figure(self):
+        old, new, year = roll_over_user(self.user)
+        self.assertEqual((old, new, year), (Decimal("3"), Decimal("3"), datetime.date(2026, 9, 1)))
+        self.assertIsNone(roll_over_user(self.user))  # once per year
+
+    def _last_year(self, carried="2"):
+        # Last year (Sep 2025 - Aug 2026): 25 + 2 carried, 10 days taken -> 17 unused.
+        self.user.carry_over_leave = Decimal(carried)
+        self.user.leave_carry_over_year = datetime.date(2025, 9, 1)
+        self.user.save()
+        self._week(datetime.date(2026, 3, 2))
+        self._week(datetime.date(2026, 3, 9))
+
+    @override_config(LEAVE_CARRY_OVER_MAX=5)
+    def test_unused_leave_rolls_over_capped(self):
+        self._last_year()
+        self.assertEqual(roll_over_user(self.user)[1], Decimal("5"))
+        user = User.objects.get(pk=self.user.pk)
+        self.assertEqual(user.leave_carry_over_year, datetime.date(2026, 9, 1))
+        self.assertEqual(user.remaining_leave(), Decimal("30"))
+
+    @override_config(LEAVE_CARRY_OVER_MAX=-1)
+    def test_no_cap(self):
+        self._last_year()
+        self.assertEqual(roll_over_user(self.user)[1], Decimal("17.00"))
+
+    @override_config(LEAVE_CARRY_OVER_MAX=0)
+    def test_zero_cap_means_no_carry_over(self):
+        self._last_year()
+        self.assertEqual(roll_over_user(self.user)[1], Decimal("0"))
+
+    @override_config(LEAVE_AUTO_ROLLOVER=False)
+    def test_manual_mode_always_counts_the_figure(self):
+        self.user.leave_carry_over_year = datetime.date(2020, 9, 1)
+        self.assertEqual(leave_balance(self.user).carried_over, Decimal("3"))

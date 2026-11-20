@@ -166,6 +166,22 @@ class task_clean_historical_records(CronJobBase):
         management.call_command("clean_old_history", "--auto")
 
 
+class task_leave_rollover(CronJobBase):
+    """Carry unused annual leave into each person's new leave year."""
+
+    RUN_AT_TIMES = [
+        "2:15",
+    ]
+    schedule = Schedule(run_at_times=RUN_AT_TIMES)
+    code = "chaotica_utils.task_leave_rollover"
+
+    def do(self):
+        from constance import config
+
+        if config.LEAVE_AUTO_ROLLOVER:
+            management.call_command("leave_rollover")
+
+
 class task_update_phase_dates(CronJobBase):
     RUN_AT_TIMES = [
         "3:30",

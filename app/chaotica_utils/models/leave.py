@@ -91,13 +91,20 @@ class LeaveRequest(models.Model):
             self.requested_on + timedelta(days=config.LEAVE_DAYS_NOTICE)
         )
 
-    def affected_days(self):
+    def affected_days(self, start=None, end=None):
+        """Working days this leave covers. ``start`` / ``end`` (aware datetimes)
+        clip it to a window, so leave in progress or spanning a leave-year
+        boundary counts only its share of each side."""
         unit = "hour"
         days = 0
+        clip_start = max(self.start_date, start) if start else self.start_date
+        clip_end = min(self.end_date, end) if end else self.end_date
+        if clip_end <= clip_start:
+            return 0
         working_hours = self.user.get_working_hours()
 
         # Resolve business hours timezone: org unit → user pref → UTC
-        org = self.user.unit_memberships.first()
+        org = self.user.unit_memberships.filter(left_date__isnull=True).first()
         if org and getattr(org.unit, "businessHours_timezone", None):
             local_tz = pytz.timezone(org.unit.businessHours_timezone)
         elif self.user.pref_timezone:
@@ -107,8 +114,8 @@ class LeaveRequest(models.Model):
 
         # Convert UTC datetimes to local time so wall-clock times match
         # the business hour boundaries (which are defined in local time)
-        local_start = self.start_date.astimezone(local_tz)
-        local_end = self.end_date.astimezone(local_tz)
+        local_start = clip_start.astimezone(local_tz)
+        local_end = clip_end.astimezone(local_tz)
 
         hours = businessDuration(
             local_start,

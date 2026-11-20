@@ -262,10 +262,18 @@ class User(AbstractUser):
         default=25,
         help_text="Days leave you are entitled to",
     )
-    carry_over_leave = models.IntegerField(
+    carry_over_leave = models.DecimalField(
         verbose_name="Leave Carried Over",
+        max_digits=5,
+        decimal_places=2,
         default=0,
         help_text="Days leave carried over from previous period",
+    )
+    leave_carry_over_year = models.DateField(
+        verbose_name="Carry-over Leave Year",
+        null=True,
+        blank=True,
+        help_text="Start of the leave year the carried-over days apply to (set by the automatic rollover)",
     )
     contracted_leave_renewal = models.DateField(
         verbose_name="Leave Renewal Date",
@@ -442,70 +450,35 @@ class User(AbstractUser):
         return get_objects_for_user(self, "can_deliver_job", OrganisationalUnit)
 
     def _get_last_leave_renewal_date(self):
-        # Get current datetime in UTC
-        now_utc = timezone.now()
+        from ..utils.leave import leave_year_bounds
 
-        # Convert to user's timezone if available
-        if hasattr(self, "pref_timezone") and self.pref_timezone:
-            user_tz = pytz.timezone(self.pref_timezone)
-            today = now_utc.astimezone(user_tz).date()
-        else:
-            # Fall back to server timezone if user preference isn't set
-            today = now_utc.date()
-
-        # Calculate renewal date in current year
-        renewal_date = self.contracted_leave_renewal.replace(year=today.year)
-
-        # If renewal date hasn't occurred yet this year, use last year's date
-        if renewal_date > today:
-            return renewal_date.replace(year=today.year - 1)
-        else:
-            return renewal_date
+        return leave_year_bounds(self)[0]
 
     def _get_next_leave_renewal_date(self):
-        # Get current datetime in UTC
-        now_utc = timezone.now()
+        from ..utils.leave import leave_year_bounds
 
-        # Convert to user's timezone if available
-        if hasattr(self, "pref_timezone") and self.pref_timezone:
-            user_tz = pytz.timezone(self.pref_timezone)
-            today = now_utc.astimezone(user_tz).date()
-        else:
-            # Fall back to server timezone if user preference isn't set
-            today = now_utc.date()
+        return leave_year_bounds(self)[1] + timedelta(days=1)
 
-        renewal_date = self.contracted_leave_renewal.replace(year=today.year)
-        if renewal_date > today:
-            return renewal_date
-        else:
-            return renewal_date.replace(year=today.year + 1)
+    def leave_balance(self):
+        """This leave year's :class:`~chaotica_utils.utils.leave.LeaveBalance`
+        (memoised per instance)."""
+        if not hasattr(self, "_leave_balance_cache"):
+            from ..utils.leave import leave_balance
+
+            self._leave_balance_cache = leave_balance(self)
+        return self._leave_balance_cache
 
     def remaining_leave(self):
-        return self.contracted_leave - self.pending_leave() - self.used_leave()
+        """Days left this leave year, carry-over included, after approved leave."""
+        return self.leave_balance().remaining
 
     def pending_leave(self):
-        total = 0
-        for leave in self.leave_records.filter(
-            type_of_leave__in=LeaveRequestTypes.COUNT_TOWARDS_LEAVE,
-            cancelled=False,
-            authorised=True,
-            start_date__gte=self._get_last_leave_renewal_date(),
-            end_date__lte=self._get_next_leave_renewal_date(),
-        ).filter(start_date__gte=timezone.now()):
-            total = total + leave.affected_days()
-        return total
+        """Approved leave still to come this leave year."""
+        return self.leave_balance().booked
 
     def used_leave(self):
-        total = 0
-        for leave in self.leave_records.filter(
-            type_of_leave__in=LeaveRequestTypes.COUNT_TOWARDS_LEAVE,
-            cancelled=False,
-            authorised=True,
-            start_date__gte=self._get_last_leave_renewal_date(),
-            end_date__lte=self._get_next_leave_renewal_date(),
-        ).filter(start_date__lte=timezone.now(), end_date__lte=timezone.now()):
-            total = total + leave.affected_days()
-        return total
+        """Approved leave already taken this leave year."""
+        return self.leave_balance().taken
 
     def unread_notifications(self):
         return self.notification_set.filter(read=False)
