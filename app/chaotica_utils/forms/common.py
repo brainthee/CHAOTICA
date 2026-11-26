@@ -640,14 +640,16 @@ class LeaveRequestForm(forms.ModelForm):
     with the live summary): hard problems block saving; soft ones (short
     notice, over balance, clashing work) need ticking "I understand"."""
 
-    START_PARTS = (("full", "Full day"), ("pm", "Afternoon only"))
+    # On a one-day request start_part picks full / morning / afternoon; over
+    # several days only an afternoon start (and a morning end) make sense.
+    START_PARTS = (("full", "Full day"), ("am", "Morning only"), ("pm", "Afternoon only"))
     END_PARTS = (("full", "Full day"), ("am", "Morning only"))
 
-    start_day = forms.DateField(label="First day", widget=DatePickerInput())
+    start_day = forms.DateField(label="First day", widget=DatePickerInput(attrs={"class": "form-control"}))
     start_part = forms.ChoiceField(
         choices=START_PARTS, initial="full", widget=forms.RadioSelect, label=""
     )
-    end_day = forms.DateField(label="Last day", widget=DatePickerInput())
+    end_day = forms.DateField(label="Last day", widget=DatePickerInput(attrs={"class": "form-control"}))
     end_part = forms.ChoiceField(
         choices=END_PARTS, initial="full", widget=forms.RadioSelect, label=""
     )
@@ -682,7 +684,13 @@ class LeaveRequestForm(forms.ModelForm):
         start_part = cleaned.get("start_part") or "full"
         end_part = cleaned.get("end_part") or "full"
         if start_day == end_day and start_part == "pm" and end_part == "am":
-            self.add_error("end_part", "For a single half day, choose morning or afternoon, not both.")
+            self.add_error("start_part", "For a single half day, choose morning or afternoon, not both.")
+            return cleaned
+        if start_day != end_day and start_part == "am":
+            self.add_error(
+                "start_part",
+                "Over several days, the first day can only be a full day or start in the afternoon.",
+            )
             return cleaned
         start, end = request_datetimes(
             self.request.user, start_day, start_part, end_day, end_part

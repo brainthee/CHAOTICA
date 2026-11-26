@@ -37,24 +37,34 @@
           <div class="row g-4">
             <div class="col-12 col-md-6">
               <label class="form-label fs-9" for="{{ form.start_day.id_for_label }}">First day</label>
-              {{ form.start_day|as_crispy_field }}
-              <div class="d-flex gap-3 fs-9 mt-n2">
-                {% for radio in form.start_part %}
-                  <div class="form-check mb-0">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
-                {% endfor %}
+              {{ form.start_day }}
+              {% if form.start_day.errors %}<div class="text-danger fs-9 mt-1">{{ form.start_day.errors|join:" " }}</div>{% endif %}
+              <div class="mt-2" id="leave-start-part">
+                <div class="fs-10 text-body-tertiary mb-1" data-part-hint="single" hidden>Which part of the day?</div>
+                <div class="d-flex flex-wrap gap-3 fs-9">
+                  {% for radio in form.start_part %}
+                    <div class="form-check mb-0" data-part-option="{{ radio.data.value }}">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
+                  {% endfor %}
+                </div>
               </div>
+              {% if form.start_part.errors %}<div class="text-danger fs-9 mt-1">{{ form.start_part.errors|join:" " }}</div>{% endif %}
             </div>
             <div class="col-12 col-md-6">
               <label class="form-label fs-9" for="{{ form.end_day.id_for_label }}">Last day</label>
-              {{ form.end_day|as_crispy_field }}
-              <div class="d-flex gap-3 fs-9 mt-n2">
-                {% for radio in form.end_part %}
-                  <div class="form-check mb-0">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
-                {% endfor %}
+              {{ form.end_day }}
+              {% if form.end_day.errors %}<div class="text-danger fs-9 mt-1">{{ form.end_day.errors|join:" " }}</div>{% endif %}
+              <div class="mt-2" id="leave-end-part">
+                <div class="d-flex flex-wrap gap-3 fs-9">
+                  {% for radio in form.end_part %}
+                    <div class="form-check mb-0">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
+                  {% endfor %}
+                </div>
               </div>
+              <div class="fs-9 text-body-tertiary mt-2" id="leave-same-day-note" hidden>Same as the first day.</div>
               {% if form.end_part.errors %}<div class="text-danger fs-9 mt-1">{{ form.end_part.errors|join:" " }}</div>{% endif %}
             </div>
           </div>
+          <p class="fs-10 text-body-tertiary mt-3 mb-0" id="leave-multi-day-hint">Half days only apply at the ends: start in the afternoon of your first day, or finish at midday on your last. For a single half day, make the first and last day the same.</p>
         </div>
       </div>
 
@@ -85,10 +95,10 @@
 
     <div class="col-12 col-xl-5">
       <div class="position-sticky" style="top: 5rem">
+        <div class="mb-3">{% include 'partials/leave/balance_strip.html' %}</div>
         <div id="leave-request-summary" class="mb-4">
           {% include 'partials/leave/request_summary.html' %}
         </div>
-        {% include 'partials/leave/balance_card.html' with heading="Your balance" %}
       </div>
     </div>
   </div>
@@ -107,7 +117,23 @@ $(function () {
       $('#leave-request-summary').html(d.html);
     });
   }
-  function queue() { clearTimeout(timer); timer = setTimeout(refreshSummary, 250); }
+  // One day: first-day options are full / morning / afternoon and the last
+  // day has none. Several days: afternoon start and/or morning end only.
+  function syncParts() {
+    var s = form.find('input[name=start_day]').val(), e = form.find('input[name=end_day]').val();
+    var single = !!s && s === e;
+    var am = form.find('[data-part-option=am]');
+    am.prop('hidden', !single);
+    if (!single && am.find('input').is(':checked')) {
+      form.find('[data-part-option=full] input').prop('checked', true);
+    }
+    form.find('[data-part-hint=single]').prop('hidden', !single);
+    $('#leave-end-part').prop('hidden', single);
+    $('#leave-same-day-note').prop('hidden', !single);
+    $('#leave-multi-day-hint').prop('hidden', single);
+    if (single) { form.find('input[name=end_part][value=full]').prop('checked', true); }
+  }
+  function queue() { syncParts(); clearTimeout(timer); timer = setTimeout(refreshSummary, 250); }
   form.on('change input', 'input[name=start_day], input[name=end_day], input[name=start_part], input[name=end_part], select', queue);
   // The date picker widget fires its own event rather than a plain change.
   form.on('change.datetimepicker dp.change', queue);
@@ -116,6 +142,7 @@ $(function () {
     var s = $(this).val(), e = form.find('input[name=end_day]');
     if (s && (!e.val() || e.val() < s)) { e.val(s).trigger('change'); }
   });
+  syncParts();
   refreshSummary();
 });
 </script>

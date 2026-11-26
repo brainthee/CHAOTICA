@@ -233,21 +233,83 @@ FULL_DAY, AFTERNOON, MORNING = "full", "pm", "am"
 
 
 def request_datetimes(user, start_day, start_part, end_day, end_part):
-    """Aware (start, end) for a request made in days + halves: a request
-    starting in the afternoon begins at midday; one ending in the morning
-    finishes at midday (midday = halfway through the working day)."""
+    """Aware (start, end) for a request made in days + halves (midday =
+    halfway through the working day).
+
+    - One day: ``start_part`` says which part (full / morning / afternoon).
+      For older callers, a full ``start_part`` with a morning ``end_part``
+      still means the morning.
+    - Several days: an afternoon ``start_part`` starts at midday on the first
+      day; a morning ``end_part`` finishes at midday on the last."""
     wh = working_hours(user)
     tz = user_tz(user)
     s_min = wh["start"].hour * 60 + wh["start"].minute
     e_min = wh["end"].hour * 60 + wh["end"].minute
     mid = (s_min + e_min) // 2
     midday = datetime.time(mid // 60, mid % 60)
-    start_t = midday if start_part == AFTERNOON else wh["start"]
-    end_t = midday if end_part == MORNING else wh["end"]
+    if start_day == end_day:
+        part = start_part if start_part != FULL_DAY else (end_part or FULL_DAY)
+        start_t = midday if part == AFTERNOON else wh["start"]
+        end_t = midday if part == MORNING else wh["end"]
+    else:
+        start_t = midday if start_part == AFTERNOON else wh["start"]
+        end_t = midday if end_part == MORNING else wh["end"]
     return (
         tz.localize(datetime.datetime.combine(start_day, start_t)),
         tz.localize(datetime.datetime.combine(end_day, end_t)),
     )
+
+
+@dataclass
+class RequestDay:
+    """One calendar day of a prospective request, for the day-by-day table."""
+
+    day: datetime.date
+    counted: Decimal  # working days this date contributes (0, 0.5, 1)
+    label: str  # "Full day", "Morning", "Afternoon", "Weekend", "Not a working day"
+    work: list  # names of scheduled work that day
+
+    @property
+    def skipped(self):
+        return self.counted <= 0
+
+
+MAX_BREAKDOWN_DAYS = 62
+
+
+def request_breakdown(leave, work_slots):
+    """Each calendar day of ``leave`` with what it counts for and any work
+    scheduled that day, so requesters can check the count themselves."""
+    tz = user_tz(leave.user)
+    wh = working_hours(leave.user)
+    local_start = leave.start_date.astimezone(tz)
+    local_end = leave.end_date.astimezone(tz)
+    slots = [
+        (s.start.astimezone(tz), s.end.astimezone(tz), str(s.phase) if s.phase_id else "Scheduled work")
+        for s in work_slots
+    ]
+    rows = []
+    day = local_start.date()
+    while day <= local_end.date() and len(rows) < MAX_BREAKDOWN_DAYS:
+        day_start = tz.localize(datetime.datetime.combine(day, datetime.time.min))
+        day_end = tz.localize(datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time.min))
+        counted = _d(leave.affected_days(start=day_start, end=day_end))
+        if counted <= 0:
+            label = "Weekend" if day.weekday() >= 5 else "Not a working day"
+        elif counted >= 1:
+            label = "Full day"
+        elif day == local_start.date() and local_start.time() > wh["start"]:
+            label = "Afternoon"
+        else:
+            label = "Morning"
+        work = []
+        if counted > 0:
+            for s_start, s_end, name in slots:
+                if s_start < day_end and s_end > day_start and name not in work:
+                    work.append(name)
+        rows.append(RequestDay(day=day, counted=counted, label=label, work=work))
+        day += datetime.timedelta(days=1)
+    return rows
 
 
 @dataclass
@@ -261,7 +323,8 @@ class RequestAssessment:
     approvers: list
     approver_is_fallback: bool
     work_clashes: list
-    team_off: list
+    breakdown: list  # RequestDay per calendar day (capped at MAX_BREAKDOWN_DAYS)
+    total_calendar_days: int
     errors: list  # block submission
     warnings: list  # need acknowledging
 
@@ -312,12 +375,12 @@ def assess_request(user, start, end, type_of_leave, exclude_pk=None):
         )
 
     work_clashes = list(leave.overlapping_work_slots()) if end > start else []
+    breakdown = request_breakdown(leave, work_clashes) if end > start else []
+    work_days = sum(1 for r in breakdown if r.work)
     if work_clashes:
-        jobs = sorted({str(s.phase) for s in work_clashes if s.phase_id})
         warnings.append(
-            "You're scheduled to work during this leave"
-            + (f" ({', '.join(jobs[:3])}{'…' if len(jobs) > 3 else ''})" if jobs else "")
-            + ". Your scheduler will need to rearrange it."
+            f"You're scheduled to work on {work_days or 'some'} of these day{'' if work_days == 1 else 's'} "
+            "(see the day-by-day list). Your scheduler will need to rearrange it."
         )
 
     managers = user.get_active_managers()
@@ -331,7 +394,10 @@ def assess_request(user, start, end, type_of_leave, exclude_pk=None):
         approvers=approvers,
         approver_is_fallback=not managers,
         work_clashes=work_clashes,
-        team_off=list(leave.overlapping_team_leave()[:8]) if end > start else [],
+        breakdown=breakdown,
+        total_calendar_days=(
+            (end.astimezone(user_tz(user)).date() - start_day).days + 1 if end > start else 0
+        ),
         errors=errors,
         warnings=warnings,
     )

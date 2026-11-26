@@ -1,0 +1,18 @@
+{% comment %}Compact one-line leave balance. Context: balance (LeaveBalance).{% endcomment %}
+<div class="card">
+  <div class="card-body py-2 px-3">
+    <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2">
+      <div>
+        <span class="fs-7 fw-bold {% if balance.remaining < 0 %}text-danger{% else %}text-body-emphasis{% endif %}">{{ balance.remaining|floatformat:"-2" }}</span>
+        <span class="fs-9 text-body-secondary">day{{ balance.remaining|pluralize }} left of {{ balance.total|floatformat:"-2" }}</span>
+        {% if balance.awaiting %}<span class="fs-9 text-body-tertiary">&middot; {{ balance.awaiting|floatformat:"-2" }} awaiting approval</span>{% endif %}
+      </div>
+      <span class="fs-10 text-body-tertiary">{{ balance.year_start|date:"j M Y" }} &ndash; {{ balance.year_end|date:"j M Y" }}</span>
+    </div>
+    <div class="progress mt-1" style="height:.35rem" role="img"
+         aria-label="{{ balance.used_pct }}% used, {{ balance.awaiting_pct }}% awaiting approval">
+      <div class="progress-bar bg-primary" style="width: {{ balance.used_pct }}%"></div>
+      <div class="progress-bar bg-warning" style="width: {{ balance.awaiting_pct }}%"></div>
+    </div>
+  </div>
+</div>

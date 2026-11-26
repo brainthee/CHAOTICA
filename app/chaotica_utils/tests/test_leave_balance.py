@@ -151,6 +151,35 @@ class RequestFormTests(_Base):
         self.assertEqual(form.assessment.days, Decimal("0.50"))
         self.assertEqual(form.instance.display_range(), "Mon 7 Dec 2026 (morning)")
 
+    def test_single_morning_from_first_day_choice(self):
+        form = self._form(end_day="2026-12-07", start_part="am")
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.assessment.days, Decimal("0.50"))
+        self.assertEqual(form.instance.display_range(), "Mon 7 Dec 2026 (morning)")
+
+    def test_single_afternoon(self):
+        form = self._form(end_day="2026-12-07", start_part="pm")
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.instance.display_range(), "Mon 7 Dec 2026 (afternoon)")
+
+    def test_morning_only_first_day_rejected_over_several_days(self):
+        form = self._form(start_part="am")
+        self.assertFalse(form.is_valid())
+        self.assertIn("start_part", form.errors)
+
+    def test_breakdown_lists_each_day_and_skips_weekends(self):
+        form = self._form(start_day="2026-12-04", start_part="pm", end_day="2026-12-08", end_part="am")
+        self.assertTrue(form.is_valid(), form.errors)
+        rows = [(r.day.isoformat(), r.label, r.counted) for r in form.assessment.breakdown]
+        self.assertEqual(rows, [
+            ("2026-12-04", "Afternoon", Decimal("0.50")),
+            ("2026-12-05", "Weekend", Decimal("0.00")),
+            ("2026-12-06", "Weekend", Decimal("0.00")),
+            ("2026-12-07", "Full day", Decimal("1.00")),
+            ("2026-12-08", "Morning", Decimal("0.50")),
+        ])
+        self.assertEqual(form.assessment.days, Decimal("2.00"))
+
     def test_overlap_blocks_but_declined_does_not(self):
         self._week(datetime.date(2026, 12, 7), authorised=False, declined=True)
         self.assertTrue(self._form().is_valid())

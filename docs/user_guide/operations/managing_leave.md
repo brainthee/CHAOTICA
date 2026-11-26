@@ -25,14 +25,18 @@ The page also tells you **who your requests go to**, lists what's **coming up** 
 
 ## Requesting leave
 
-1. On **My leave**, click **Request leave**.
-2. Pick the **first day** and **last day**. For half days, choose **Afternoon only** on the first day and/or **Morning only** on the last day. For a single half day, pick the same day for both and choose morning *or* afternoon.
+1. On **My leave**, click **Request leave**. Your balance is shown in a slim bar at the top.
+2. Pick the **first day** and **last day**.
+    - **One day:** choose **Full day**, **Morning only** or **Afternoon only**.
+    - **Several days:** half days only apply at the ends — choose **Afternoon only** on the first day and/or **Morning only** on the last day.
 3. Optionally add a **note for your approver**.
 4. Check the **Summary** beside the form. It updates as you go and shows:
-    - how many working days the request uses;
-    - your available days now and after this request;
+    - how many working days the request uses, and your available days after it;
+    - a **day-by-day** list of every date in the request: whether it counts as a full day, morning or afternoon, or is skipped (weekends), and any **work you're scheduled on** that day — so you can check the count yourself;
     - who it will go to;
-    - anything worth knowing: short notice, not enough days left, clashes with work you're scheduled on, and who else in your team is off then.
+    - anything worth knowing: short notice, not enough days left, or clashes with scheduled work.
+
+    Public holidays aren't known to CHAOTICA, so check none fall within your dates.
 5. Click **Send request**. If there are warnings, you'll be asked to tick **I understand** first.
 
 You can't request dates that overlap leave you already have (unless that leave was declined or cancelled), or a range with no working days. If your organisation enforces leave limits, you can't request more than you have available.
