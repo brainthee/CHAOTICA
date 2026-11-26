@@ -193,6 +193,10 @@ def manage_leave(request):
         .distinct()
     )
 
+    from ..utils.leave import prime_holidays
+
+    prime_holidays([l.user for l in all_leave])
+
     now = timezone.now()
     awaiting = [
         l for l in all_leave if l.status_key == "awaiting" and l.end_date > now

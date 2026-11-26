@@ -129,6 +129,9 @@ def team_leave_tab(request):
     if not request.user.is_people_manager():
         return HttpResponseForbidden()
 
-    team_leave = team_leave_requests(request.user)
+    from chaotica_utils.utils.leave import prime_holidays
+
+    team_leave = list(team_leave_requests(request.user))
+    prime_holidays([l.user for l in team_leave])  # day counts skip holidays
     template = loader.get_template("partials/team_leave_table.html")
     return HttpResponse(template.render({"team_leave": team_leave}, request))

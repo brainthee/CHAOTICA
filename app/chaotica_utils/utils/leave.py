@@ -59,6 +59,48 @@ def working_hours(user):
     return user._leave_hours_cache
 
 
+def user_holidays(user):
+    """``{date: reason}`` of public holidays that aren't counted as leave for
+    ``user``: those recorded under Manage Holidays for their country, plus
+    global (country-less) ones. Regions aren't applied: the recorded list is
+    curated, so what's there is what counts. Cached on the instance."""
+    if not hasattr(user, "_leave_holidays_cache"):
+        from django.db.models import Q
+        from ..models import Holiday
+
+        q = Q(country__isnull=True)
+        if getattr(user, "country", None):
+            q |= Q(country=user.country)
+        user._leave_holidays_cache = dict(
+            Holiday.objects.filter(q).order_by("date").values_list("date", "reason")
+        )
+    return user._leave_holidays_cache
+
+
+def prime_holidays(users):
+    """Fill ``user_holidays``' cache for many users with one query (list pages)."""
+    from collections import defaultdict
+    from django.db.models import Q
+    from ..models import Holiday
+
+    users = [u for u in users if not hasattr(u, "_leave_holidays_cache")]
+    if not users:
+        return
+    countries = {str(u.country) for u in users if getattr(u, "country", None)}
+    shared, by_country = {}, defaultdict(dict)
+    for country, day, reason in (
+        Holiday.objects.filter(Q(country__isnull=True) | Q(country__in=countries))
+        .order_by("date")
+        .values_list("country", "date", "reason")
+    ):
+        (by_country[str(country)] if country else shared)[day] = reason
+    for u in users:
+        hols = dict(shared)
+        if getattr(u, "country", None):
+            hols.update(by_country.get(str(u.country), {}))
+        u._leave_holidays_cache = hols
+
+
 def user_tz(user):
     """The timezone leave is reckoned in: the user's unit business-hours
     timezone, else their own preference, else the site default. (Leave days
@@ -282,6 +324,7 @@ def request_breakdown(leave, work_slots):
     scheduled that day, so requesters can check the count themselves."""
     tz = user_tz(leave.user)
     wh = working_hours(leave.user)
+    holidays = user_holidays(leave.user)
     local_start = leave.start_date.astimezone(tz)
     local_end = leave.end_date.astimezone(tz)
     slots = [
@@ -295,7 +338,12 @@ def request_breakdown(leave, work_slots):
         day_end = tz.localize(datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time.min))
         counted = _d(leave.affected_days(start=day_start, end=day_end))
         if counted <= 0:
-            label = "Weekend" if day.weekday() >= 5 else "Not a working day"
+            if day.weekday() >= 5:
+                label = "Weekend"
+            elif day in holidays:
+                label = f"Public holiday: {holidays[day]}"
+            else:
+                label = "Not a working day"
         elif counted >= 1:
             label = "Full day"
         elif day == local_start.date() and local_start.time() > wh["start"]:
@@ -343,7 +391,7 @@ def assess_request(user, start, end, type_of_leave, exclude_pk=None):
     else:
         days = _d(leave.affected_days())
         if days <= 0:
-            errors.append("There are no working days in these dates.")
+            errors.append("There are no working days in these dates (weekends and public holidays aren't counted).")
 
     overlapping = user.leave_records.filter(
         cancelled=False, declined=False, start_date__lt=end, end_date__gt=start

@@ -19,7 +19,7 @@ Open **My Leave** from your user menu (top right). The balance card shows the cu
 
 The big number is **days left** (entitlement + carried over − taken − booked). Underneath, it tells you what you'd have left if everything awaiting approval were approved. The bar shows used (blue) and awaiting (amber).
 
-Leave is counted in **working days** (weekends aren't counted). Leave you're on right now counts its past days as taken and the rest as booked, and leave that crosses into the next leave year counts each part against its own year.
+Leave is counted in **working days**: weekends and **public holidays** aren't counted. The public holidays are the ones recorded under **Manage Holidays** for the person's country (set on their profile), plus any recorded for everyone. Regions aren't applied, so only record the days that should apply to everyone in that country. Balances are worked out live, so adding a holiday gives the day back on any leave already booked over it. Leave you're on right now counts its past days as taken and the rest as booked, and leave that crosses into the next leave year counts each part against its own year.
 
 The page also tells you **who your requests go to**, lists what's **coming up** (awaiting and approved), and your **history** with who decided each request.
 
@@ -32,11 +32,11 @@ The page also tells you **who your requests go to**, lists what's **coming up** 
 3. Optionally add a **note for your approver**.
 4. Check the **Summary** beside the form. It updates as you go and shows:
     - how many working days the request uses, and your available days after it;
-    - a **day-by-day** list of every date in the request: whether it counts as a full day, morning or afternoon, or is skipped (weekends), and any **work you're scheduled on** that day — so you can check the count yourself;
+    - a **day-by-day** list of every date in the request: whether it counts as a full day, morning or afternoon, or is skipped (weekend or public holiday, named), and any **work you're scheduled on** that day — so you can check the count yourself;
     - who it will go to;
     - anything worth knowing: short notice, not enough days left, or clashes with scheduled work.
 
-    Public holidays aren't known to CHAOTICA, so check none fall within your dates.
+    If a public holiday is missing from the list, ask whoever manages holidays to add it.
 5. Click **Send request**. If there are warnings, you'll be asked to tick **I understand** first.
 
 You can't request dates that overlap leave you already have (unless that leave was declined or cancelled), or a range with no working days. If your organisation enforces leave limits, you can't request more than you have available.

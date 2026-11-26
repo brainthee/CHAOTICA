@@ -205,3 +205,58 @@ class RequestFormTests(_Base):
 
     def test_weekend_only_is_rejected(self):
         self.assertFalse(self._form(start_day="2026-12-12", end_day="2026-12-13").is_valid())
+
+
+class PublicHolidayTests(_Base):
+    """Recorded holidays for the user's country (and global ones) aren't leave."""
+
+    def setUp(self):
+        super().setUp()
+        from chaotica_utils.models import Holiday
+
+        self.user.country = "GB"
+        self.user.save()
+        Holiday.objects.create(date=datetime.date(2026, 12, 25), country="GB", reason="Christmas Day")
+        Holiday.objects.create(date=datetime.date(2026, 12, 28), country="GB", reason="Boxing Day (observed)")
+        Holiday.objects.create(date=datetime.date(2026, 12, 24), country="DE", reason="Heiligabend")
+        self.user = User.objects.get(pk=self.user.pk)  # drop instance caches
+
+    def _form(self, **data):
+        from chaotica_utils.forms.common import LeaveRequestForm
+
+        base = dict(start_day="2026-12-21", start_part="full", end_day="2027-01-01",
+                    end_part="full", type_of_leave=LeaveRequestTypes.ANNUAL_LEAVE, notes="",
+                    acknowledge="on")
+        base.update(data)
+        return LeaveRequestForm(base, request=RequestFormTests._Req(self.user))
+
+    def test_christmas_fortnight_skips_country_holidays_only(self):
+        form = self._form()
+        self.assertTrue(form.is_valid(), form.errors)
+        # 10 weekdays, less 25th and 28th (GB); the German 24th still counts.
+        self.assertEqual(form.assessment.days, Decimal("8.00"))
+        labels = {r.day: r.label for r in form.assessment.breakdown}
+        self.assertEqual(labels[datetime.date(2026, 12, 25)], "Public holiday: Christmas Day")
+        self.assertEqual(labels[datetime.date(2026, 12, 24)], "Full day")
+
+    def test_half_days_next_to_holidays(self):
+        form = self._form(start_day="2026-12-24", start_part="pm", end_day="2026-12-29", end_part="am")
+        self.assertTrue(form.is_valid(), form.errors)
+        # 24th pm (0.5) + 25th hol + weekend + 28th hol + 29th am (0.5)
+        self.assertEqual(form.assessment.days, Decimal("1.00"))
+
+    def test_holiday_only_request_rejected(self):
+        form = self._form(start_day="2026-12-25", end_day="2026-12-25")
+        self.assertFalse(form.is_valid())
+
+    def test_global_holiday_applies_to_everyone(self):
+        from chaotica_utils.models import Holiday
+
+        Holiday.objects.create(date=datetime.date(2026, 12, 29), country=None, reason="Company closure")
+        form = self._form()
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.assessment.days, Decimal("7.00"))
+
+    def test_existing_leave_recounted(self):
+        leave = self._leave(self._dt(datetime.date(2026, 12, 21), 9), self._dt(datetime.date(2026, 12, 25), 17, 30))
+        self.assertEqual(leave.affected_days(), 4)

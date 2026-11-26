@@ -231,7 +231,8 @@ class LeaveRequest(models.Model):
         )
 
     def affected_days(self, start=None, end=None):
-        """Working days this leave covers. ``start`` / ``end`` (aware datetimes)
+        """Working days this leave covers, skipping weekends and the user's
+        public holidays (``utils.leave.user_holidays``). ``start`` / ``end`` (aware datetimes)
         clip it to a window, so leave in progress or spanning a leave-year
         boundary counts only its share of each side."""
         unit = "hour"
@@ -242,7 +243,7 @@ class LeaveRequest(models.Model):
             return 0
         working_hours = _leave_working_hours(self.user)
 
-        from ..utils.leave import user_tz
+        from ..utils.leave import user_holidays, user_tz
 
         local_tz = user_tz(self.user)
 
@@ -257,6 +258,7 @@ class LeaveRequest(models.Model):
             unit=unit,
             starttime=working_hours["start"],
             endtime=working_hours["end"],
+            holidaylist=list(user_holidays(self.user)),
         )
         # Calculate hours in a working day from clock times (DST-independent)
         hours_in_working_day = (

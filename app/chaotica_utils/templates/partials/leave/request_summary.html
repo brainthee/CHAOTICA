@@ -65,7 +65,7 @@
         {% if assessment.total_calendar_days > assessment.breakdown|length %}
           <p class="fs-10 text-body-tertiary mb-1">Showing the first {{ assessment.breakdown|length }} of {{ assessment.total_calendar_days }} days.</p>
         {% endif %}
-        <p class="fs-10 text-body-tertiary mb-3">Weekends aren't counted. Public holidays aren't known to CHAOTICA, so check none fall in here.</p>
+        <p class="fs-10 text-body-tertiary mb-3">Weekends and the public holidays recorded for your country ({{ request.user.country.name }}) aren't counted. If a holiday is missing, tell whoever manages holidays.</p>
       {% endif %}
 
       <h6 class="text-body-secondary fs-9 text-uppercase mb-2">Goes to</h6>
