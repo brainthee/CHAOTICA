@@ -414,12 +414,18 @@ def team_leave_requests(manager):
         LeaveRequest.objects.filter(
             Q(user__manager=manager) | Q(user__acting_manager=manager)
         )
-        .select_related("user__city__country", "user__manager", "user__acting_manager")
+        .select_related(
+            "user__city__country",
+            "user__manager",
+            "user__acting_manager",
+            # The status badge checks whether RM owns the leave.
+            "timeslot__rm_inbound__record",
+        )
         .prefetch_related(
             "user__unit_memberships__unit",
             Prefetch(
                 "user__job_level_history",
-                queryset=UserJobLevel.objects.filter(is_current=True),
+                queryset=UserJobLevel.objects.filter(is_current=True).select_related("job_level"),
                 to_attr="_current_levels",
             ),
         )

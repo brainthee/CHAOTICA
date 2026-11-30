@@ -85,7 +85,7 @@
                   <span class="fw-semibold">{{ leave.user.get_full_name|default:leave.user.email }}</span>
                   <span class="text-body-secondary">{{ leave.display_range }}</span>
                   <span class="ms-auto text-body-tertiary">
-                    {% if leave.user.manager %}with {{ leave.user.manager.get_full_name }}{% elif leave.user_id == request.user.pk %}your own request{% else %}no manager set{% endif %}
+                    {% if leave.user_id == request.user.pk %}your own request{% elif leave.manager_names %}with {{ leave.manager_names }}{% else %}no manager set{% endif %}
                   </span>
                 </li>
               {% endfor %}
@@ -128,10 +128,10 @@
                 <td class="text-end">{{ leave.days|floatformat:"-2" }}</td>
                 <td data-sort="{{ leave.status_label }}">{% include 'partials/leave/status_badge.html' %}{% if leave.has_overlapping_work and leave.status_key != 'cancelled' %} <span class="badge badge-phoenix badge-phoenix-warning" title="Overlaps scheduled work">Work clash</span>{% endif %}</td>
                 <td>
-                  {% if leave.status_key == 'approved' %}{{ leave.authorised_by|default:"RM" }}
+                  {% if leave.status_key == 'approved' %}{% if leave.authorised_by %}{{ leave.authorised_by }}{% elif leave.rm_managed %}RM{% else %}&mdash;{% endif %}
                   {% elif leave.status_key == 'declined' %}{{ leave.declined_by|default:"" }}{% endif %}
                 </td>
-                <td>{{ leave.user.manager.get_full_name|default:"—" }}</td>
+                <td>{{ leave.manager_names|default:"—" }}</td>
                 <td class="text-end">
                   <button class="btn btn-sm btn-phoenix-secondary js-load-modal-form" type="button"
                           data-url="{% url 'manage_leave_auth_request' leave.pk %}">View</button>

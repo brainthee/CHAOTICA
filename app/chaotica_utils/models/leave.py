@@ -234,6 +234,11 @@ class LeaveRequest(models.Model):
         return self._days_cache
 
     @property
+    def manager_names(self):
+        """The requester's active manager / acting manager, for display."""
+        return ", ".join(m.get_full_name() or m.email for m in self.user.get_active_managers())
+
+    @property
     def can_reapprove(self):
         """A declined request can be approved instead until it starts."""
         return self.declined and not self.cancelled and self.start_date > timezone.now()
@@ -266,9 +271,8 @@ class LeaveRequest(models.Model):
         where they can view or approve leave, plus their own reports."""
         from jobtracker.models.orgunit import OrganisationalUnitMember
 
-        unit_ids = set(
-            self.user.unit_memberships.filter(left_date__isnull=True).values_list("unit_id", flat=True)
-        )
+        # From the (usually prefetched) memberships rather than a new query.
+        unit_ids = {m.unit_id for m in self.user.unit_memberships.all() if m.left_date is None}
         managers = [m.pk for m in self.user.get_active_managers()]
         if viewer is not None and not viewer.is_superuser:
             unit_ids &= leave_visible_unit_ids(viewer)
