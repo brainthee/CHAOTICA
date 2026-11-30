@@ -131,6 +131,27 @@ class PeopleTests(ApiV1TestCase):
         self.assertTrue(rows[0]["can_authorise"])
         self.assertFalse(rows[0]["overlaps_work"])
 
+    def test_unit_approver_sees_current_members_leave(self):
+        from guardian.shortcuts import assign_perm
+        from jobtracker.models import OrganisationalUnit, OrganisationalUnitMember
+
+        unit = OrganisationalUnit.objects.create(name="Leave API unit")
+        approver = User.objects.create_user(email="approver@example.com", password="pw")
+        assign_perm("jobtracker.can_approve_leave_requests", approver, unit)
+        current = User.objects.create_user(email="current@example.com", password="pw")
+        former = User.objects.create_user(email="former@example.com", password="pw")
+        OrganisationalUnitMember.objects.create(unit=unit, member=current)
+        OrganisationalUnitMember.objects.create(unit=unit, member=former, left_date=timezone.now())
+        mine = [
+            LeaveRequest.objects.create(
+                user=who, start_date=timezone.now() + timedelta(days=7),
+                end_date=timezone.now() + timedelta(days=8), type_of_leave=LeaveRequestTypes.ANNUAL_LEAVE,
+            )
+            for who in (current, former)
+        ]
+        rows = self.as_user(User.objects.get(pk=approver.pk)).get("/api/v1/leave-requests/").json()["results"]
+        self.assertEqual([r["id"] for r in rows], [mine[0].pk])
+
     def test_feedback_window_follows_the_clock(self):
         """The 12-month default window used to be frozen at import."""
         later = timezone.now() + timedelta(days=400)

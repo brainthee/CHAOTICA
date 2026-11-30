@@ -165,9 +165,12 @@ def manage_leave(request):
             | Q(start_date__gte=history_cutoff),
         )
         .filter(
+            # Current members of units we have permission over (same rule as
+            # can_user_view, so View never 403s on a listed request).
             Q(
-                user__unit_memberships__unit__in=units_with_perm
-            )  # Show leave requests for users we have permission over
+                user__unit_memberships__unit__in=units_with_perm,
+                user__unit_memberships__left_date__isnull=True,
+            )
             | Q(user__manager=request.user)  # where we're manager
             | Q(user__acting_manager=request.user)  # where we're acting manager
             | Q(user=request.user)  # and our own of course....

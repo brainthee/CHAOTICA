@@ -295,9 +295,12 @@ def _scope_leave(p, qs):
     # column, a temp-table scan of all leave.)
     from .models import OrganisationalUnitMember
 
+    # Current members of units where the user can view or approve leave (a
+    # unit Manager decides leave there, so must see it), as Manage Leave does.
     u = p.user
+    unit_ids = p.unit_ids("can_view_all_leave_requests") | p.unit_ids("can_approve_leave_requests")
     members = OrganisationalUnitMember.objects.filter(
-        unit__in=p.units("can_view_all_leave_requests")
+        unit_id__in=unit_ids, left_date__isnull=True
     ).values("member")
     return qs.filter(
         Q(user__in=members)
