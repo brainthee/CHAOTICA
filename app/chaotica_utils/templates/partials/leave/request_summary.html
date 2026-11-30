@@ -17,11 +17,18 @@
           <div class="fs-6 fw-bold text-body-emphasis">{{ assessment.days|floatformat:"-2" }} <span class="fs-9 fw-normal text-body-secondary">working day{{ assessment.days|pluralize }}</span></div>
         </div>
         <div class="col-6 p-3">
-          <div class="fs-9 text-body-tertiary mb-1">Left after this</div>
+          <div class="fs-9 text-body-tertiary mb-1">Left after this{% if assessment.year_parts|length > 1 %} <span class="fs-10">(this leave year)</span>{% endif %}</div>
           <div class="fs-6 fw-bold {% if assessment.available_after < 0 %}text-danger{% else %}text-body-emphasis{% endif %}">{{ assessment.available_after|floatformat:"-2" }} <span class="fs-9 fw-normal text-body-secondary">day{{ assessment.available_after|pluralize }}</span></div>
         </div>
       </div>
-      {% if assessment.balance.year_start != balance.year_start %}
+      {% if assessment.year_parts|length > 1 %}
+        <ul class="list-unstyled fs-9 text-body-secondary mt-n2 mb-3">
+          {% for yp in assessment.year_parts %}
+            <li>{{ yp.days|floatformat:"-2" }} day{{ yp.days|pluralize }} in the leave year from {{ yp.balance.year_start|date:"j M Y" }}
+              &middot; <span class="{% if yp.available_after < 0 %}text-danger{% endif %}">{{ yp.available_after|floatformat:"-2" }} left</span></li>
+          {% endfor %}
+        </ul>
+      {% elif assessment.balance.year_start != balance.year_start %}
         <p class="fs-9 text-body-tertiary mt-n2 mb-3">Counts against the leave year starting {{ assessment.balance.year_start|date:"j M Y" }}.</p>
       {% endif %}
 

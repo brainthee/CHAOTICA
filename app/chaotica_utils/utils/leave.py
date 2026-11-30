@@ -363,6 +363,15 @@ def request_breakdown(leave, work_slots):
 
 
 @dataclass
+class YearPart:
+    """The share of a request falling in one leave year."""
+
+    balance: LeaveBalance
+    days: Decimal
+    available_after: Decimal
+
+
+@dataclass
 class RequestAssessment:
     """What a prospective request means for the requester and their approver."""
 
@@ -370,6 +379,7 @@ class RequestAssessment:
     days: Decimal
     balance: LeaveBalance  # for the leave year the request starts in
     available_after: Decimal
+    year_parts: list  # YearPart per leave year the request touches
     approvers: list
     approver_is_fallback: bool
     work_clashes: list
@@ -406,15 +416,32 @@ def assess_request(user, start, end, type_of_leave, exclude_pk=None):
         )
 
     start_day = start.astimezone(user_tz(user)).date()
-    balance = leave_balance(user, on=start_day)
     counts = type_of_leave in LeaveRequestTypes.COUNT_TOWARDS_LEAVE
-    available_after = balance.available - days if counts else balance.available
-    if counts and available_after < 0 and not errors:
-        msg = (
-            f"This needs {days} day(s) but you only have {balance.available} available "
-            f"(after requests already awaiting approval)."
+    # Each part of the request counts against its own leave year.
+    year_parts = []
+    year_start, year_end = leave_year_bounds(user, start_day)
+    end_day = end.astimezone(user_tz(user)).date() if end > start else start_day
+    while year_start <= end_day:
+        bal = leave_balance(user, year_start=year_start)
+        part = (
+            _d(leave.affected_days(_local_midnight(user, year_start), _local_midnight(user, year_end + datetime.timedelta(days=1))))
+            if end > start
+            else Decimal("0")
         )
-        (errors if config.LEAVE_ENFORCE_LIMIT else warnings).append(msg)
+        year_parts.append(YearPart(balance=bal, days=part, available_after=bal.available - part if counts else bal.available))
+        year_start, year_end = leave_year_bounds(user, year_end + datetime.timedelta(days=1))
+    balance, available_after = year_parts[0].balance, year_parts[0].available_after
+    if counts and not errors:
+        for yp in year_parts:
+            if yp.days > 0 and yp.available_after < 0:
+                where = (
+                    f" in the leave year from {yp.balance.year_start:%-d %b %Y}" if len(year_parts) > 1 else ""
+                )
+                msg = (
+                    f"This needs {yp.days} day(s){where} but you only have {yp.balance.available} "
+                    f"available (after requests already awaiting approval)."
+                )
+                (errors if config.LEAVE_ENFORCE_LIMIT else warnings).append(msg)
 
     today = user_today(user)
     if start_day < today:
@@ -446,6 +473,7 @@ def assess_request(user, start, end, type_of_leave, exclude_pk=None):
         days=days,
         balance=balance,
         available_after=available_after,
+        year_parts=year_parts,
         approvers=approvers,
         approver_is_fallback=not managers,
         work_clashes=work_clashes,

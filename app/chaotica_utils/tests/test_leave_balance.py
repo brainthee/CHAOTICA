@@ -318,3 +318,30 @@ class RequestRangeLimitTests(_Base):
     def test_far_future_or_past_rejected(self):
         self.assertIn("start_day", self._form(start_day="2260-01-01", end_day="2260-01-02").errors)
         self.assertIn("start_day", self._form(start_day="1700-01-01", end_day="1700-01-02").errors)
+
+
+class CrossYearRequestTests(_Base):
+    _Req = RequestFormTests._Req
+    _form = RequestFormTests._form
+
+    @override_config(LEAVE_ENFORCE_LIMIT=True)
+    def test_each_part_checked_against_its_own_year(self):
+        # Renewal 1 Sep: Mon 30 Aug - Fri 3 Sep 2027 = 2 days this year, 3 next.
+        User.objects.filter(pk=self.user.pk).update(contracted_leave=2, carry_over_leave=0)
+        self.user = User.objects.get(pk=self.user.pk)
+        form = self._form(start_day="2027-08-30", end_day="2027-09-03")
+        self.assertTrue(form.is_valid(), form.errors)
+        parts = form.assessment.year_parts
+        self.assertEqual([(p.balance.year_start, p.days) for p in parts], [
+            (datetime.date(2026, 9, 1), Decimal("2.00")),
+            (datetime.date(2027, 9, 1), Decimal("3.00")),
+        ])
+        self.assertEqual(parts[0].available_after, Decimal("0.00"))
+
+    @override_config(LEAVE_ENFORCE_LIMIT=True)
+    def test_short_next_year_blocks(self):
+        User.objects.filter(pk=self.user.pk).update(contracted_leave=2, carry_over_leave=0)
+        self.user = User.objects.get(pk=self.user.pk)
+        form = self._form(start_day="2027-08-30", end_day="2027-09-08")
+        self.assertFalse(form.is_valid())
+        self.assertIn("leave year from 1 Sep 2027", " ".join(form.non_field_errors()))
