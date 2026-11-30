@@ -85,27 +85,24 @@ class InboundResult:
 
 # --------------------------------------------------------------------------- helpers
 def _business_tz(user):
-    # A current unit, as leave counting uses (utils.leave.user_tz); a unit the
-    # person has left could be in another timezone and shift every date.
-    org = (
-        user.unit_memberships.filter(left_date__isnull=True).order_by("pk").first()
-        or user.unit_memberships.order_by("pk").first()
-    )
-    if org and getattr(org.unit, "businessHours_timezone", None):
-        try:
-            return zoneinfo.ZoneInfo(org.unit.businessHours_timezone)
-        except Exception:
-            pass
-    if getattr(user, "pref_timezone", None):
-        try:
-            return zoneinfo.ZoneInfo(str(user.pref_timezone))
-        except Exception:
-            pass
-    return zoneinfo.ZoneInfo("UTC")
+    """The timezone RM dates are placed in: the same one leave is counted in
+    (chaotica_utils.utils.leave.user_tz: current unit, else the person's
+    preference, else TIME_ZONE), as a zoneinfo for datetime.combine()."""
+    from chaotica_utils.utils.leave import user_tz
+
+    try:
+        return zoneinfo.ZoneInfo(str(user_tz(user)))
+    except Exception:
+        return zoneinfo.ZoneInfo("UTC")
+
+
+def _current_membership(user):
+    """A unit the person is still in (lowest pk, as leave counting picks)."""
+    return user.unit_memberships.filter(left_date__isnull=True).order_by("pk").first()
 
 
 def _business_hours(user):
-    org = user.unit_memberships.first()
+    org = _current_membership(user)
     if org:
         return (
             org.unit.businessHours_startTime or DEFAULT_BUSINESS_START,
@@ -116,7 +113,7 @@ def _business_hours(user):
 
 def _working_days(user):
     """Set of ISO weekday numbers (Mon=1 .. Sun=7) that are working days for the user."""
-    org = user.unit_memberships.first()
+    org = _current_membership(user)
     if org and org.unit.businessHours_days:
         try:
             return {int(d) for d in org.unit.businessHours_days}
