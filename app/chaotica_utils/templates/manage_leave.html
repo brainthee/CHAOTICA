@@ -1,6 +1,5 @@
 {% extends 'base.html' %}
 {% load static %}
-{% load leave_tags %}
 
 {% block pageTitle %}Manage Leave{% endblock %}
 {% block head_title %}Manage Leave{% endblock %}
@@ -58,7 +57,7 @@
             <ul class="list-group list-group-flush fs-9">
               {% for leave in off_soon %}
                 <li class="list-group-item d-flex align-items-center gap-2 px-3">
-                  <img src="{{ leave.user.get_avatar_url }}" alt="" class="rounded-circle" width="24" height="24">
+                  <div class="avatar avatar-s"><img class="rounded-circle" src="{{ leave.user.get_avatar_url }}" alt=""></div>
                   <span class="fw-semibold">{{ leave.user.get_full_name|default:leave.user.email }}</span>
                   <span class="text-body-secondary">{{ leave.display_range }}</span>
                   <span class="ms-auto text-body-tertiary">{{ leave.days|floatformat:"-2" }}d</span>
@@ -195,7 +194,7 @@ $(function () {
       inputLabel: 'Reason (optional, shown to them)',
       showCancelButton: true,
       confirmButtonText: 'Decline',
-      confirmButtonColor: '#dc3545'
+      confirmButtonColor: getComputedStyle(document.documentElement).getPropertyValue('--phoenix-danger').trim() || undefined
     }).then(function (r) {
       if (r.isConfirmed) { post(card, 'reject_action', r.value); }
     });

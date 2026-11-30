@@ -301,11 +301,8 @@ def manage_leave(request):
         ),
         key=lambda l: l.start_date,
     )
-    history = sorted(
-        (l for l in all_leave if l not in to_decide and l not in others_awaiting),
-        key=lambda l: l.start_date,
-        reverse=True,
-    )
+    # Everything in scope, awaiting included (they're also listed above).
+    history = sorted(all_leave, key=lambda l: l.start_date, reverse=True)
 
     context = {
         "to_decide": to_decide,

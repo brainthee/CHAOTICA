@@ -34,7 +34,7 @@ The page also tells you **who your requests go to**, lists what's **coming up** 
     - how many working days the request uses, and your available days after it;
     - a **day-by-day** list of every date in the request: whether it counts as a full day, morning or afternoon, or is skipped (weekend or public holiday, named), and any **work you're scheduled on** that day — so you can check the count yourself;
     - who it will go to;
-    - anything worth knowing: short notice, not enough days left, or clashes with scheduled work.
+    - anything worth knowing: dates in the past, short notice, not enough days left, or clashes with scheduled work.
 
     If a public holiday is missing from the list, ask whoever manages holidays to add it.
 5. Click **Send request**. If there are warnings, you'll be asked to tick **I understand** first.
@@ -80,7 +80,7 @@ Open **Operations → People & Teams → Manage Leave** (or **Review** on the da
 - **Awaiting someone else** shows requests you can see that are with another approver.
 - **All requests** is the full list (upcoming plus recent history), with **View** for details.
 
-Approving creates the leave on the person's schedule. A declined request can be **approved instead** later if you change your mind (the requester is told). Approved leave can only be cancelled by the requester.
+Approving creates the leave on the person's schedule. A declined request can be **approved instead** later if you change your mind, until its dates start (the requester is told). It's checked again first: if the person has since booked those dates or no longer has enough leave (where limits are enforced), you're told why it can't be approved. Approved leave can only be cancelled by the requester.
 
 People who can view a unit's leave but not approve it can open the details read-only.
 

@@ -16,7 +16,16 @@
             <div class="mt-3">
               <label class="form-label fs-9" for="leave-decline-reason">Reason, if declining (shown to {{ leave.user.first_name|default:"them" }})</label>
               <textarea class="form-control" id="leave-decline-reason" name="reason" rows="2"></textarea>
+              <div class="fs-10 text-body-tertiary mt-1 d-none" id="leave-reason-hint">A reason is only for declining: clear it to approve.</div>
             </div>
+            <script>
+              {% comment %}A typed reason would be silently dropped on Approve, so only allow Approve when it's empty.{% endcomment %}
+              $('#leave-decline-reason').on('input', function () {
+                var has = $.trim(this.value) !== '';
+                $('.js-leave-approve').prop('disabled', has);
+                $('#leave-reason-hint').toggleClass('d-none', !has);
+              });
+            </script>
           {% else %}
             <p class="fs-9 text-body-secondary mt-3 mb-0">This was declined. You can approve it instead; {{ leave.user.first_name|default:"they" }} will be told.</p>
           {% endif %}
@@ -32,7 +41,7 @@
         {% if not can_decide %}
         {% elif leave.status_key == 'awaiting' %}
           <button type="submit" onclick="this.form.user_action.value=this.value" value="reject_action" class="btn btn-phoenix-danger">Decline</button>
-          <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-success">Approve</button>
+          <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-success js-leave-approve">Approve</button>
         {% elif leave.status_key == 'declined' and not leave.is_past %}
           <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-success">Approve instead</button>
         {% endif %}

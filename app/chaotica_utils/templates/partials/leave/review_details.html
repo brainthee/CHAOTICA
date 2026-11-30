@@ -1,6 +1,6 @@
 {% comment %}What an approver needs to decide on a request. Context: leave (with review_* attached by _attach_review_context).{% endcomment %}
 <div class="d-flex align-items-start gap-3 mb-3">
-  <img src="{{ leave.user.get_avatar_url }}" alt="" class="rounded-circle" width="40" height="40">
+  <div class="avatar avatar-l flex-shrink-0"><img class="rounded-circle" src="{{ leave.user.get_avatar_url }}" alt=""></div>
   <div class="flex-1">
     <div class="d-flex flex-wrap align-items-center gap-2">
       <a href="{{ leave.user.get_absolute_url }}" class="fw-bold text-body-emphasis">{{ leave.user.get_full_name|default:leave.user.email }}</a>
