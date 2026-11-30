@@ -110,3 +110,35 @@ class ManageLeaveTests(TestCase):
         self.assertTrue(self.leave.cancelled)
         self.assertIsNone(self.leave.timeslot_id)
         self.assertFalse(TimeSlot.objects.filter(pk=slot_id).exists())
+
+    def test_stale_copy_cannot_decline_after_approval(self):
+        stale = LeaveRequest.objects.get(pk=self.leave.pk)
+        self.assertTrue(self.leave.authorise(self.boss))
+        self.assertFalse(stale.decline(self.boss, reason="late"))
+        self.leave.refresh_from_db()
+        self.assertTrue(self.leave.authorised)
+        self.assertFalse(self.leave.declined)
+
+    def test_approve_instead_refused_when_dates_now_taken(self):
+        self.leave.decline(self.boss)
+        again = LeaveRequest.objects.create(
+            user=self.person, start_date=self.leave.start_date, end_date=self.leave.end_date,
+            type_of_leave=LeaveRequestTypes.ANNUAL_LEAVE,
+        )
+        self.assertTrue(again.authorise(self.boss))
+        resp = self._post(self.boss, user_action="approve_action")
+        self.assertFalse(resp.json()["form_is_valid"])
+        self.assertIn("already have leave", resp.json()["message"])
+        self.leave.refresh_from_db()
+        self.assertTrue(self.leave.declined)
+
+    def test_each_approval_gets_its_own_slot(self):
+        twin = LeaveRequest.objects.create(
+            user=self.person, start_date=self.leave.start_date, end_date=self.leave.end_date,
+            type_of_leave=LeaveRequestTypes.ANNUAL_LEAVE,
+        )
+        self.leave.authorise(self.boss)
+        twin.authorise(self.boss)
+        self.assertNotEqual(self.leave.timeslot_id, twin.timeslot_id)
+        twin.cancel()
+        self.assertTrue(LeaveRequest.objects.filter(pk=self.leave.pk, authorised=True).exists())

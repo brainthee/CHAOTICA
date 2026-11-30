@@ -1,4 +1,4 @@
-from django.db import models
+from django.db import models, transaction
 from ..enums import LeaveRequestTypes
 from notifications.enums import NotificationTypes
 from django.conf import settings
@@ -423,77 +423,101 @@ class LeaveRequest(models.Model):
 
         send_notifications(notification)
 
+    def _lock(self):
+        """Inside a transaction: lock this row and reload it, so concurrent
+        deciders act on the current state rather than a stale copy."""
+        LeaveRequest.objects.select_for_update().filter(pk=self.pk).first()
+        self.refresh_from_db()
+
     def authorise(self, approved_by):
+        """Approve (or approve a declined request instead). Returns True if
+        it changed; otherwise False with ``decide_error`` saying why."""
         from jobtracker.models.timeslot import TimeSlot, TimeSlotType
 
-        if self.cancelled:
-            # Can't auth at this stage
-            return False
-        if not self.authorised:
-            # Approving a declined request reverses the decision.
+        self.decide_error = "This request has already been decided or cancelled, so nothing changed."
+        with transaction.atomic():
+            self._lock()
+            if self.cancelled or self.authorised:
+                return False
             was_declined = self.declined
+            if was_declined:
+                # Reconsidering: things may have changed since it was declined
+                # (e.g. the dates were requested again and approved).
+                from ..utils.leave import assess_request
+
+                if self.start_date <= timezone.now():
+                    self.decide_error = "This leave has already started, so it can't be approved now."
+                    return False
+                problems = assess_request(
+                    self.user, self.start_date, self.end_date, self.type_of_leave, exclude_pk=self.pk
+                ).errors
+                if problems:
+                    self.decide_error = "Can't approve it now: " + " ".join(problems)
+                    return False
             self.declined = False
             self.declined_on = None
             self.declined_by = None
             self.decline_reason = ""
-            # Set our important fields
             self.authorised = True
             self.authorised_by = approved_by
             self.authorised_on = timezone.now()
-            # Lets add the timeslot...
-            ts, ts_created = TimeSlot.objects.get_or_create(
+            # Always a slot of its own: a shared one would be deleted (and,
+            # via the FK cascade, take other requests with it) on cancel.
+            self.timeslot = TimeSlot.objects.create(
                 user=self.user,
                 start=self.start_date,
                 end=self.end_date,
                 slot_type=TimeSlotType.get_builtin_object(DefaultTimeSlotTypes.LEAVE),
             )
-            self.timeslot = ts
             self.save()
-            from ..audit import record_audit
-            from ..models import AuditVerb, AuditCategory
+        self.decide_error = ""
+        from ..audit import record_audit
+        from ..models import AuditVerb, AuditCategory
 
-            record_audit(
-                self,
-                AuditVerb.STATUS_CHANGE,
-                message=f"Leave request approved for {self.user}",
-                actor=approved_by,
-                category=AuditCategory.WORKFLOW,
-                changes={"authorised": [False, True], **({"declined": [True, False]} if was_declined else {})},
-            )
-            self.send_approved_notification()
-            return True
-        return False
+        record_audit(
+            self,
+            AuditVerb.STATUS_CHANGE,
+            message=f"Leave request approved for {self.user}",
+            actor=approved_by,
+            category=AuditCategory.WORKFLOW,
+            changes={"authorised": [False, True], **({"declined": [True, False]} if was_declined else {})},
+        )
+        self.send_approved_notification()
+        return True
 
     def decline(self, declined_by, reason=""):
-        if self.authorised or self.cancelled:
-            # Can't decline at this stage
-            return False
-        if not self.declined:
-            # Set our important fields
+        self.decide_error = "This request has already been decided or cancelled, so nothing changed."
+        with transaction.atomic():
+            self._lock()
+            if self.authorised or self.cancelled or self.declined:
+                return False
             self.declined = True
             self.declined_by = declined_by
             self.declined_on = timezone.now()
             self.decline_reason = (reason or "").strip()
             self.save()
-            from ..audit import record_audit
-            from ..models import AuditVerb, AuditCategory
+        self.decide_error = ""
+        from ..audit import record_audit
+        from ..models import AuditVerb, AuditCategory
 
-            record_audit(
-                self,
-                AuditVerb.STATUS_CHANGE,
-                message=f"Leave request declined for {self.user}",
-                actor=declined_by,
-                category=AuditCategory.WORKFLOW,
-                changes={"declined": [False, True]},
-            )
-            self.send_declined_notification()
-            return True
-        return False
+        record_audit(
+            self,
+            AuditVerb.STATUS_CHANGE,
+            message=f"Leave request declined for {self.user}",
+            actor=declined_by,
+            category=AuditCategory.WORKFLOW,
+            changes={"declined": [False, True]},
+        )
+        self.send_declined_notification()
+        return True
 
     def cancel(self):
         from jobtracker.models.timeslot import TimeSlot, TimeSlotType
 
-        if not self.cancelled:
+        with transaction.atomic():
+            self._lock()
+            if self.cancelled:
+                return
             # Set our important fields
             self.cancelled = True
             self.cancelled_on = timezone.now()
@@ -506,14 +530,14 @@ class LeaveRequest(models.Model):
             self.save()
             if slot is not None:
                 slot.delete()
-            from ..audit import record_audit
-            from ..models import AuditVerb, AuditCategory
+        from ..audit import record_audit
+        from ..models import AuditVerb, AuditCategory
 
-            record_audit(
-                self,
-                AuditVerb.STATUS_CHANGE,
-                message=f"Leave request cancelled for {self.user}",
-                category=AuditCategory.WORKFLOW,
-                changes={"cancelled": [False, True]},
-            )
-            self.send_cancelled_notification()
+        record_audit(
+            self,
+            AuditVerb.STATUS_CHANGE,
+            message=f"Leave request cancelled for {self.user}",
+            category=AuditCategory.WORKFLOW,
+            changes={"cancelled": [False, True]},
+        )
+        self.send_cancelled_notification()

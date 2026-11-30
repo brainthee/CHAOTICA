@@ -318,7 +318,7 @@ def manage_leave_auth_request(request, pk):
         data["message"] = (
             f"{leave.user}'s leave ({leave.display_range()}) {verb}."
             if done
-            else "This request has already been decided or cancelled, so nothing changed."
+            else leave.decide_error
         )
         if not done:
             # Fall through and re-render so the reviewer sees its current state.
