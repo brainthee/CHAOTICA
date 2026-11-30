@@ -52,12 +52,33 @@ def working_hours(user):
     unit's business hours, else 09:00-17:30), cached on the instance."""
     if not hasattr(user, "_leave_hours_cache"):
         unit = getattr(_active_membership(user), "unit", None)
-        if unit and unit.businessHours_startTime and unit.businessHours_endTime:
+        hours = {"start": datetime.time(9, 0), "end": datetime.time(17, 30)}
+        # Overnight shifts (end before start) aren't supported by the day
+        # counting, which would go negative: use the default day instead.
+        if (
+            unit
+            and unit.businessHours_startTime
+            and unit.businessHours_endTime
+            and unit.businessHours_endTime > unit.businessHours_startTime
+        ):
             hours = {"start": unit.businessHours_startTime, "end": unit.businessHours_endTime}
-        else:
-            hours = {"start": datetime.time(9, 0), "end": datetime.time(17, 30)}
+        hours["days"] = _working_weekdays(getattr(unit, "businessHours_days", None) if unit else None)
         user._leave_hours_cache = hours
     return user._leave_hours_cache
+
+
+def _working_weekdays(unit_days):
+    """Python weekdays (Mon=0) the unit works, from ``businessHours_days``.
+    Accepts both conventions in use (Sunday as 0 or 7); Mon-Fri if unset."""
+    from .utilisation import _normalise_working_days
+
+    days = {(int(d) - 1) % 7 for d in _normalise_working_days(unit_days) if str(d).lstrip("-").isdigit()}
+    return frozenset(days) if days else frozenset(range(5))
+
+
+def non_working_weekdays(user):
+    """Python weekdays (Mon=0) that aren't working days for ``user``."""
+    return sorted(set(range(7)) - working_hours(user)["days"])
 
 
 def user_holidays(user):
@@ -344,8 +365,8 @@ def request_breakdown(leave, work_slots):
         day_end = tz.localize(datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time.min))
         counted = _d(leave.affected_days(start=day_start, end=day_end))
         if counted <= 0:
-            if day.weekday() >= 5:
-                label = "Weekend"
+            if day.weekday() not in wh["days"]:
+                label = "Weekend" if day.weekday() >= 5 else "Not a working day"
             elif day in holidays:
                 label = f"Public holiday: {holidays[day]}"
             else:

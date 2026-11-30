@@ -102,6 +102,7 @@
 {% block extra_js %}
 {{ block.super }}
 {{ holiday_dates|json_script:"leave-holidays" }}
+{{ non_working_js_days|json_script:"leave-days-off" }}
 <style>
   {% comment %}Picker themed to match the summary card. flatpickr.min.css loads after the theme (and Phoenix uses !important), so these are scoped to .leave-picker and assertive.{% endcomment %}
   .leave-picker.flatpickr-calendar {
@@ -162,6 +163,7 @@ $(function () {
   }
   var startIn = form.find('input[name=start_day]'), endIn = form.find('input[name=end_day]');
   var holidays = JSON.parse(document.getElementById('leave-holidays').textContent || '{}');
+  var daysOff = JSON.parse(document.getElementById('leave-days-off').textContent || '[0,6]');
   function iso(d) { return flatpickr.formatDate(d, 'Y-m-d'); }
   function nice(v) { return v ? flatpickr.formatDate(flatpickr.parseDate(v, 'Y-m-d'), 'D j M') : ''; }
 
@@ -213,7 +215,7 @@ $(function () {
     },
     onDayCreate: function (dObj, dStr, fp, dayElem) {
       var d = dayElem.dateObj, key = iso(d);
-      if (d.getDay() === 0 || d.getDay() === 6) { dayElem.classList.add('leave-weekend'); }
+      if (daysOff.indexOf(d.getDay()) !== -1) { dayElem.classList.add('leave-weekend'); }
       if (holidays[key]) { dayElem.classList.add('leave-holiday'); dayElem.title = holidays[key]; }
     }
   });

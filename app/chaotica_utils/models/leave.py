@@ -243,7 +243,7 @@ class LeaveRequest(models.Model):
             return 0
         working_hours = _leave_working_hours(self.user)
 
-        from ..utils.leave import user_holidays, user_tz
+        from ..utils.leave import non_working_weekdays, user_holidays, user_tz
 
         local_tz = user_tz(self.user)
 
@@ -259,6 +259,7 @@ class LeaveRequest(models.Model):
             starttime=working_hours["start"],
             endtime=working_hours["end"],
             holidaylist=list(user_holidays(self.user)),
+            weekendlist=non_working_weekdays(self.user),
         )
         # Calculate hours in a working day from clock times (DST-independent)
         hours_in_working_day = (

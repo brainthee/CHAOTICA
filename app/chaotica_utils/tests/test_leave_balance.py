@@ -359,3 +359,36 @@ class NoTimezoneSourceTests(TestCase):
         user = User.objects.get(pk=user.pk)
         self.assertTrue(hasattr(user_tz(user), "localize"))
         self.assertIsNotNone(leave_balance(user).remaining)
+
+
+class UnitWorkingDaysTests(_Base):
+    def _unit(self, days, start=datetime.time(9), end=datetime.time(17, 30)):
+        from jobtracker.models import OrganisationalUnit, OrganisationalUnitMember
+
+        unit = OrganisationalUnit.objects.create(
+            name="Sun-Thu", businessHours_days=days, businessHours_startTime=start,
+            businessHours_endTime=end, businessHours_timezone="UTC",
+        )
+        OrganisationalUnitMember.objects.create(unit=unit, member=self.user)
+        self.user = User.objects.get(pk=self.user.pk)
+
+    def test_sun_to_thu_unit(self):
+        self._unit([0, 1, 2, 3, 4])  # Sunday as 0
+        # Sun 6 - Sat 12 Dec 2026: Sun-Thu count, Fri/Sat don't.
+        leave = self._leave(self._dt(datetime.date(2026, 12, 6), 9), self._dt(datetime.date(2026, 12, 12), 17, 30))
+        self.assertEqual(leave.affected_days(), 5)
+        from chaotica_utils.utils.leave import request_breakdown
+
+        labels = {r.day.weekday(): r.label for r in request_breakdown(leave, [])}
+        self.assertEqual(labels[4], "Not a working day")  # Friday
+        self.assertEqual(labels[6], "Full day")  # Sunday
+
+    def test_sunday_as_seven_also_understood(self):
+        self._unit([7, 1, 2, 3, 4])
+        leave = self._leave(self._dt(datetime.date(2026, 12, 6), 9), self._dt(datetime.date(2026, 12, 6), 17, 30))
+        self.assertEqual(leave.affected_days(), 1)
+
+    def test_overnight_hours_never_go_negative(self):
+        self._unit([1, 2, 3, 4, 5], start=datetime.time(22), end=datetime.time(6))
+        leave = self._week(datetime.date(2026, 12, 7))
+        self.assertEqual(leave.affected_days(), 5)

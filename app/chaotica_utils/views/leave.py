@@ -83,9 +83,11 @@ def request_own_leave(request):
     else:
         form = LeaveRequestForm(request=request)
 
-    from ..utils.leave import user_holidays
+    from ..utils.leave import non_working_weekdays, user_holidays
 
     context = {
+        # JS getDay() numbering (Sun=0) for dimming days off on the picker.
+        "non_working_js_days": [(d + 1) % 7 for d in non_working_weekdays(request.user)],
         "form": form,
         "balance": request.user.leave_balance(),
         "assessment": form.assessment,
