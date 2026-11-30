@@ -400,10 +400,10 @@ class LeaveRequest(models.Model):
         notification = AppNotification(
             notification_type=NotificationTypes.LEAVE_REJECTED,
             title="Leave Declined",
-            message=(
-                f"{self.user}'s leave ({self.display_range()}) has been declined by {self.declined_by}."
-                + (f" Reason: {self.decline_reason}" if self.decline_reason else "")
-            ),
+            # Everyone subscribed to "leave declined" sees this message, so the
+            # reason isn't in it: the requester sees it on My Leave and in their
+            # email (emails/leave_declined.html shows it to them only).
+            message=f"{self.user}'s leave ({self.display_range()}) has been declined by {self.declined_by}.",
             email_template="emails/leave_declined.html",
             link=reverse("view_own_leave"),
             entity_type=self.__class__.__name__,

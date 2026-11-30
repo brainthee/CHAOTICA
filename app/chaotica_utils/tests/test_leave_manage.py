@@ -142,3 +142,12 @@ class ManageLeaveTests(TestCase):
         self.assertNotEqual(self.leave.timeslot_id, twin.timeslot_id)
         twin.cancel()
         self.assertTrue(LeaveRequest.objects.filter(pk=self.leave.pk, authorised=True).exists())
+
+    def test_decline_reason_kept_out_of_shared_notification(self):
+        from unittest import mock
+
+        with mock.patch("chaotica_utils.models.leave.send_notifications") as sent:
+            self.leave.decline(self.boss, reason="Private detail")
+        self.assertNotIn("Private detail", sent.call_args[0][0].message)
+        self.http.force_login(self.person)
+        self.assertContains(self.http.get(reverse("view_own_leave")), "Private detail")
