@@ -499,10 +499,13 @@ class LeaveRequest(models.Model):
             self.cancelled_on = timezone.now()
             self.authorised = False
             self.declined = False
-            # Lets delete the timeslot...
-            if self.timeslot:
-                self.timeslot.delete()
+            # Detach the schedule slot before deleting it: the FK cascades,
+            # so deleting it while still linked would delete this request too.
+            slot = self.timeslot
+            self.timeslot = None
             self.save()
+            if slot is not None:
+                slot.delete()
             from ..audit import record_audit
             from ..models import AuditVerb, AuditCategory
 

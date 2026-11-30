@@ -97,3 +97,16 @@ class ManageLeaveTests(TestCase):
         resp = self.http.get(reverse("manage_leave"))
         self.assertEqual([l.pk for l in resp.context["decide_reports"]], [self.leave.pk])
         self.assertEqual(resp.context["decide_units"], [])
+
+    def test_cancelling_approved_leave_keeps_the_request(self):
+        from jobtracker.models import TimeSlot
+
+        self.leave.authorise(self.boss)
+        slot_id = self.leave.timeslot_id
+        self.http.force_login(self.person)
+        resp = self.http.post(reverse("cancel_own_leave", args=[self.leave.pk]), {"user_action": "approve_action"})
+        self.assertTrue(resp.json()["form_is_valid"])
+        self.leave.refresh_from_db()
+        self.assertTrue(self.leave.cancelled)
+        self.assertIsNone(self.leave.timeslot_id)
+        self.assertFalse(TimeSlot.objects.filter(pk=slot_id).exists())
