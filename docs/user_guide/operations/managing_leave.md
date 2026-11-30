@@ -95,7 +95,7 @@ Each person's **Carried over** days for a leave year are their **unused days** f
 
 ## Leave from Resource Manager
 
-For people whose schedule comes from Resource Manager (RM), such as the Iberia team, RM is the source of truth. Their leave is imported from RM and shows an **RM** badge:
+For people whose schedule comes from Resource Manager (RM), such as the Iberia team, RM is the source of truth. Their leave is imported from RM and shows a **Managed in RM** badge:
 
 - It can't be cancelled or edited in CHAOTICA. Change or cancel it in RM.
 - If RM changes the dates or the leave type, the next sync updates the same request rather than adding another. If it's removed from RM, it's removed here.

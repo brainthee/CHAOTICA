@@ -10,7 +10,7 @@
         <p class="fw-semibold mb-1">{{ leave.display_range }}</p>
         <p class="fs-9 text-body-secondary">{{ leave.days|floatformat:"-2" }} day{{ leave.days|pluralize }} &middot; {% include 'partials/leave/status_badge.html' %}</p>
         {% if leave.rm_managed %}
-          <p class="mb-0">This leave comes from Resource Manager (RM). Change or cancel it in RM; CHAOTICA picks up the change on the next sync.</p>
+          <p class="mb-0"><span class="fw-semibold">Managed in RM.</span> This leave comes from Resource Manager (RM). Change or cancel it in RM; CHAOTICA picks up the change on the next sync.</p>
         {% elif leave.can_cancel %}
           <p class="mb-0">
             {% if leave.status_key == 'awaiting' %}
