@@ -151,30 +151,39 @@
 <script>
 $(function () {
   var csrf = '{{ csrf_token }}';
+  function removeCard(card) {
+    card.slideUp(200, function () {
+      var group = card.closest('.js-leave-group');
+      card.remove();
+      if (!group.find('.js-leave-review').length) { group.remove(); }
+      var n = $('.js-leave-review').length;
+      $('#leave-decide-count').text(n);
+      if (!n) { $('#leave-decide-empty').removeClass('d-none'); }
+    });
+  }
   function post(card, action, reason) {
     card.find('.js-leave-decide').prop('disabled', true);
-    $.post(card.data('url'), { user_action: action, reason: reason || '', csrfmiddlewaretoken: csrf })
+    $.ajax({
+      url: card.data('url'), method: 'POST', dataType: 'json',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      data: { user_action: action, reason: reason || '', csrfmiddlewaretoken: csrf }
+    })
       .done(function (d) {
         if (d.form_is_valid) {
           Swal.fire({ toast: true, position: 'top-end', icon: 'success', timer: 3000,
                       showConfirmButton: false, titleText: d.message });
-          card.slideUp(200, function () {
-            var group = card.closest('.js-leave-group');
-            card.remove();
-            if (!group.find('.js-leave-review').length) { group.remove(); }
-            var n = $('.js-leave-review').length;
-            $('#leave-decide-count').text(n);
-            if (!n) { $('#leave-decide-empty').removeClass('d-none'); }
-          });
         } else {
-          card.find('.js-leave-decide').prop('disabled', false);
+          // Decided or withdrawn elsewhere meanwhile: it no longer needs us.
           Swal.fire({ icon: 'info', title: 'Nothing changed', text: d.message || 'This request could not be updated.' });
         }
+        removeCard(card);
       })
       .fail(function (xhr) {
         card.find('.js-leave-decide').prop('disabled', false);
-        Swal.fire({ icon: 'error', title: 'Not saved',
-                    text: xhr.status === 403 ? "You can't decide this request." : 'Something went wrong. Please try again.' });
+        var text = 'Something went wrong. Please try again.';
+        if (xhr.status === 401) { text = 'Your session has expired. Reload the page and sign in again.'; }
+        else if (xhr.status === 403) { text = "You can't decide this request, or the page is out of date. Reload and try again."; }
+        Swal.fire({ icon: 'error', title: 'Not saved', text: text });
       });
   }
   $('#leave-decide-list').on('click', '.js-leave-decide', function () {
