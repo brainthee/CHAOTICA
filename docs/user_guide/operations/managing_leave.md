@@ -13,13 +13,13 @@ Open **My Leave** from your user menu (top right). The balance card shows the cu
 |---|---|
 | **Entitlement** | Your contracted days for the year. |
 | **Carried over** | Unused days brought in from last year (see [Carry-over](#carry-over)). |
-| **Taken** | Approved leave that has already happened. |
-| **Booked** | Approved leave still to come. |
+| **Taken** | Approved leave on days before today. |
+| **Booked** | Approved leave from today on. |
 | **Awaiting approval** | Requests not decided yet (only until their dates have passed). |
 
 The big number is **days left** (entitlement + carried over − taken − booked). Underneath, it tells you what you'd have left if everything awaiting approval were approved. The bar shows used (blue) and awaiting (amber).
 
-Leave is counted in **working days**: days your unit doesn't work (set in the unit's business hours, usually Saturday and Sunday) and **public holidays** aren't counted. The public holidays are the ones recorded under **Manage Holidays** for the person's country (set on their profile), plus any recorded for everyone. Regions aren't applied, so only record the days that should apply to everyone in that country. Balances are worked out live, so adding a holiday gives the day back on any leave already booked over it. Leave you're on right now counts its past days as taken and the rest as booked, and leave that crosses into the next leave year counts each part against its own year.
+Leave is counted in **working days**: days your unit doesn't work (set in the unit's business hours, usually Saturday and Sunday) and **public holidays** aren't counted. The public holidays are the ones recorded under **Manage Holidays** for the person's country (set on their profile), plus any recorded for everyone. Regions aren't applied, so only record the days that should apply to everyone in that country. Balances are worked out live, so adding a holiday gives the day back on any leave already booked over it. Leave you're on right now counts its days before today as taken and the rest as booked, and leave that crosses into the next leave year counts each part against its own year.
 
 The page also tells you **who your requests go to**, lists what's **coming up** (awaiting and approved), and your **history** with who decided each request.
 

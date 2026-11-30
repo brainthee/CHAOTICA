@@ -111,7 +111,7 @@ def prime_holidays(users):
     countries = {str(u.country) for u in users if getattr(u, "country", None)}
     shared, by_country = {}, defaultdict(dict)
     for country, day, reason in (
-        Holiday.objects.filter(Q(country__isnull=True) | Q(country__in=countries))
+        Holiday.objects.filter(Q(country__isnull=True) | Q(country="") | Q(country__in=countries))
         .order_by("date")
         .values_list("country", "date", "reason")
     ):
@@ -250,7 +250,9 @@ def leave_balance(user, on=None, year_start=None):
         _, year_end = leave_year_bounds(user, year_start)
     window_start = _local_midnight(user, year_start)
     window_end = _local_midnight(user, year_end + datetime.timedelta(days=1))
-    now = min(max(timezone.now(), window_start), window_end)
+    # "Taken" means days before today, so it stays in whole / half days
+    # rather than ticking through the working day.
+    now = min(max(_local_midnight(user, user_today(user)), window_start), window_end)
 
     taken = booked = awaiting = 0
     for leave in user.leave_records.filter(

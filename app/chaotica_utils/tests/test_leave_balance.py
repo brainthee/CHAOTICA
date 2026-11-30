@@ -62,9 +62,9 @@ class BalanceTests(_Base):
     def test_leave_in_progress_splits_into_taken_and_booked(self):
         self._week(datetime.date(2026, 11, 16))  # Mon-Fri around "now" (Wed)
         bal = leave_balance(self.user)
-        self.assertEqual(bal.taken + bal.booked, Decimal("5.00"))
-        self.assertGreater(bal.taken, Decimal("2"))
-        self.assertGreater(bal.booked, Decimal("2"))
+        # "Now" is Wed: Mon-Tue taken, Wed (today) - Fri booked.
+        self.assertEqual(bal.taken, Decimal("2.00"))
+        self.assertEqual(bal.booked, Decimal("3.00"))
         self.assertEqual(bal.remaining, Decimal("23.00"))
 
     def test_leave_across_the_renewal_only_counts_this_years_part(self):
@@ -443,3 +443,16 @@ class CrossYearCarryTests(_Base):
         form = self._form(start_day="2027-08-25", end_day="2027-09-08")
         self.assertFalse(form.is_valid())
         self.assertIn("leave year from 1 Sep 2027", " ".join(form.non_field_errors()))
+
+
+class HolidayParityTests(_Base):
+    def test_list_pages_and_single_pages_agree_on_blank_country_holidays(self):
+        from chaotica_utils.models import Holiday
+        from chaotica_utils.utils.leave import prime_holidays, user_holidays
+
+        Holiday.objects.create(date=datetime.date(2026, 12, 29), country="", reason="Closure")
+        primed = User.objects.get(pk=self.user.pk)
+        prime_holidays([primed])
+        fresh = User.objects.get(pk=self.user.pk)
+        self.assertIn(datetime.date(2026, 12, 29), primed._leave_holidays_cache)
+        self.assertEqual(primed._leave_holidays_cache, user_holidays(fresh))
