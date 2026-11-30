@@ -71,7 +71,7 @@
       </div>
 
       {% if form.acknowledge.errors %}
-        <div class="alert alert-phoenix-warning fs-9">
+        <div class="alert alert-phoenix-warning fs-9" id="leave-acknowledge">
           <p class="mb-2 fw-semibold">Before sending, please note:</p>
           <ul class="mb-2 ps-3">{% for w in assessment.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
           <div class="form-check mb-0">
@@ -182,14 +182,21 @@ $(function () {
     $('#leave-end-part').prop('hidden', single);
     if (single) { form.find('input[name=end_part][value=full]').prop('checked', true); }
   }
+  // The "I understand" box confirms the warnings for the dates it was shown
+  // with; any change means fresh warnings (in the summary), so ask again.
+  function resetAcknowledge() {
+    $('#id_acknowledge').prop('checked', false);
+    $('#leave-acknowledge').addClass('d-none');
+  }
   function queue() { syncParts(); clearTimeout(timer); timer = setTimeout(refreshSummary, 250); }
-  form.on('change', 'input[name=start_part], input[name=end_part], select', queue);
+  function changed() { resetAcknowledge(); queue(); }
+  form.on('change', 'input[name=start_part], input[name=end_part], select', changed);
 
   function setRange(dates) {
     if (!dates.length) { return; }
     startIn.val(iso(dates[0]));
     endIn.val(iso(dates[dates.length - 1]));
-    queue();
+    changed();
   }
   flatpickr('#leave-range', {
     mode: 'range',
