@@ -563,7 +563,9 @@ class LeaveRequest(models.Model):
 
         with transaction.atomic():
             self._lock()
-            if not self.can_cancel():
+            # State re-check under the lock (timing and RM rules are the
+            # caller's: the view checks can_cancel; admin tidy-ups may not).
+            if self.cancelled or self.declined:
                 return False
             # Set our important fields
             self.cancelled = True
