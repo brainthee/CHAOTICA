@@ -392,3 +392,20 @@ class UnitWorkingDaysTests(_Base):
         self._unit([1, 2, 3, 4, 5], start=datetime.time(22), end=datetime.time(6))
         leave = self._week(datetime.date(2026, 12, 7))
         self.assertEqual(leave.affected_days(), 5)
+
+
+class LegacyShapeTests(_Base):
+    def test_leave_ending_at_midnight_is_not_a_morning(self):
+        leave = self._leave(self._dt(datetime.date(2026, 12, 7), 0), self._dt(datetime.date(2026, 12, 9), 0))
+        self.assertEqual(leave.display_range(), "Mon 7 Dec – Tue 8 Dec 2026")
+
+    def test_odd_part_day_is_not_called_morning(self):
+        from chaotica_utils.utils.leave import request_breakdown
+
+        leave = self._leave(self._dt(datetime.date(2026, 12, 7), 10), self._dt(datetime.date(2026, 12, 7), 17, 30))
+        self.assertEqual(request_breakdown(leave, [])[0].label, "Part day")
+
+    def test_taken_plus_booked_equals_days(self):
+        leave = self._leave(self._dt(datetime.date(2026, 11, 17), 10), self._dt(datetime.date(2026, 11, 19), 16))
+        bal = leave_balance(self.user)
+        self.assertEqual(bal.taken + bal.booked, Decimal(str(leave.days)).quantize(Decimal("0.01")))

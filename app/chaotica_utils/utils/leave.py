@@ -39,10 +39,10 @@ def _active_membership(user):
     if not hasattr(user, "_leave_membership_cache"):
         membership = None
         if getattr(user, "pk", None):
-            for m in user.unit_memberships.all():
-                if m.left_date is None:
-                    membership = m
-                    break
+            # Lowest pk of the current ones, so a multi-unit person's timezone
+            # and hours don't depend on prefetch / query order.
+            current = [m for m in user.unit_memberships.all() if m.left_date is None]
+            membership = min(current, key=lambda m: m.pk) if current else None
         user._leave_membership_cache = membership
     return user._leave_membership_cache
 
@@ -90,7 +90,7 @@ def user_holidays(user):
         from django.db.models import Q
         from ..models import Holiday
 
-        q = Q(country__isnull=True)
+        q = Q(country__isnull=True) | Q(country="")  # no country = everyone (as prime_holidays)
         if getattr(user, "country", None):
             q |= Q(country=user.country)
         user._leave_holidays_cache = dict(
@@ -259,8 +259,12 @@ def leave_balance(user, on=None, year_start=None):
         end_date__gt=window_start,
     ):
         if leave.authorised:
-            taken += leave.affected_days(window_start, now)
-            booked += leave.affected_days(now, window_end)
+            # booked = this year's share - taken, so the two always add up to
+            # the leave's days (rounding each slice separately could drift).
+            share = _d(leave.affected_days(window_start, window_end))
+            done = _d(leave.affected_days(window_start, now))
+            taken += done
+            booked += share - done
         elif leave.end_date > timezone.now():
             # Undecided requests hold days only until they're over; one
             # nobody decided before its dates passed no longer reserves any.
@@ -373,6 +377,8 @@ def request_breakdown(leave, work_slots):
                 label = "Not a working day"
         elif counted >= 1:
             label = "Full day"
+        elif counted != Decimal("0.50"):
+            label = "Part day"
         elif day == local_start.date() and local_start.time() > wh["start"]:
             label = "Afternoon"
         else:

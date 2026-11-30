@@ -131,15 +131,23 @@ class LeaveRequest(models.Model):
         end = wh["end"].hour * 60 + wh["end"].minute
         return (start + end) / 2
 
+    def _working_minutes(self):
+        wh = _leave_working_hours(self.user)
+        return wh["start"].hour * 60 + wh["start"].minute, wh["end"].hour * 60 + wh["end"].minute
+
     def starts_half_day(self):
-        """Starts in the afternoon (a PM half day on the first day)."""
+        """Starts in the afternoon (a PM half day on the first day). Only
+        within the working day, so e.g. an evening start isn't 'afternoon'."""
         t = self._local(self.start_date)
-        return t.hour * 60 + t.minute >= self._midday() - 1
+        _, day_end = self._working_minutes()
+        return self._midday() - 1 <= t.hour * 60 + t.minute < day_end
 
     def ends_half_day(self):
-        """Ends at lunchtime (an AM half day on the last day)."""
+        """Ends at lunchtime (an AM half day on the last day). Only within
+        the working day, so leave ending at midnight isn't 'morning'."""
         t = self._local(self.end_date)
-        return t.hour * 60 + t.minute <= self._midday() + 1
+        day_start, _ = self._working_minutes()
+        return day_start < t.hour * 60 + t.minute <= self._midday() + 1
 
     @property
     def local_start_day(self):
@@ -147,7 +155,13 @@ class LeaveRequest(models.Model):
 
     @property
     def local_end_day(self):
-        return self._local(self.end_date).date()
+        """Last day off. Leave ending before the working day starts (e.g. at
+        midnight, as older records do) ends on the previous day."""
+        end = self._local(self.end_date)
+        day_start, _ = self._working_minutes()
+        if end.hour * 60 + end.minute <= day_start and end.date() > self.local_start_day:
+            return end.date() - timedelta(days=1)
+        return end.date()
 
     def display_range(self):
         """e.g. "Mon 7 Dec – Fri 11 Dec 2026", "Mon 7 Dec 2026 (afternoon)"."""
