@@ -1,0 +1,17 @@
+{% comment %}One request on Manage Leave's "Awaiting your decision" list. Context: leave (review context attached; decide_via_units when not a direct report).{% endcomment %}
+<div class="p-3 border-bottom border-translucent js-leave-review" data-url="{% url 'manage_leave_auth_request' leave.pk %}">
+  {% include 'partials/leave/review_details.html' %}
+  <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mt-3">
+    {% if leave.decide_via_units %}
+      <span class="fs-9 text-body-tertiary me-auto">
+        <i class="fas fa-sitemap me-1"></i>Via {{ leave.decide_via_units|join:", " }}
+        &middot; their manager: {{ leave.user.manager.get_full_name|default:"none set" }}
+      </span>
+    {% endif %}
+    <button type="button" class="btn btn-sm btn-phoenix-danger js-leave-decide" data-action="reject_action"
+            data-name="{{ leave.user.get_full_name|default:leave.user.email }}">Decline&hellip;</button>
+    <button type="button" class="btn btn-sm btn-success js-leave-decide" data-action="approve_action">
+      <i class="fas fa-check me-1"></i>Approve
+    </button>
+  </div>
+</div>

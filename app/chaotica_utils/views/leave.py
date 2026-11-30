@@ -120,9 +120,20 @@ def manage_leave(request):
     from jobtracker.models.orgunit import OrganisationalUnitMember
     from jobtracker.enums import DefaultTimeSlotTypes
 
+    # Units whose members' leave we can see: view-all or approve (a unit
+    # Manager can decide anyone's leave in their unit, so must see it).
     units_with_perm = get_objects_for_user(
-        request.user, "can_view_all_leave_requests", OrganisationalUnit
+        request.user,
+        ["jobtracker.can_view_all_leave_requests", "jobtracker.can_approve_leave_requests"],
+        OrganisationalUnit,
+        any_perm=True,
     )
+    approve_units = {
+        u.pk: u
+        for u in get_objects_for_user(
+            request.user, "jobtracker.can_approve_leave_requests", OrganisationalUnit
+        )
+    }
 
     history_cutoff = timezone.now() - relativedelta(months=config.LEAVE_HISTORY_MONTHS)
     all_leave = list(
@@ -207,13 +218,22 @@ def manage_leave(request):
             l.user.manager_id,
             l.user.acting_manager_id,
         )
-    # Mine to decide first (direct reports before unit-level), soonest first.
+    # Mine to decide: direct reports, then others in units where I approve
+    # leave (e.g. as the unit's Manager), soonest first.
     to_decide = sorted(
         (l for l in awaiting if l.user_can_decide and l.user_id != request.user.pk),
         key=lambda l: (not l.is_direct_report, l.start_date),
     )
     for l in to_decide:
         _attach_review_context(l)
+        if not l.is_direct_report:
+            # Which of their units gives me the say (for "why am I seeing this").
+            l.decide_via_units = [
+                m.unit for m in l.user.unit_memberships.all()
+                if m.left_date is None and m.unit_id in approve_units
+            ]
+    decide_reports = [l for l in to_decide if l.is_direct_report]
+    decide_units = [l for l in to_decide if not l.is_direct_report]
     others_awaiting = [l for l in awaiting if l not in to_decide]
 
     horizon = now + relativedelta(weeks=4)
@@ -233,6 +253,8 @@ def manage_leave(request):
 
     context = {
         "to_decide": to_decide,
+        "decide_reports": decide_reports,
+        "decide_units": decide_units,
         "others_awaiting": others_awaiting,
         "off_soon": off_soon,
         "history": history,

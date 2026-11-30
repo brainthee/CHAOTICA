@@ -23,18 +23,22 @@
       <h5 class="mb-0">Awaiting your decision <span class="badge badge-phoenix badge-phoenix-warning ms-1" id="leave-decide-count">{{ to_decide|length }}</span></h5>
     </div>
     <div class="card-body p-0" id="leave-decide-list">
-      {% for leave in to_decide %}
-        <div class="p-3 border-bottom border-translucent js-leave-review" data-url="{% url 'manage_leave_auth_request' leave.pk %}">
-          {% include 'partials/leave/review_details.html' %}
-          <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
-            <button type="button" class="btn btn-sm btn-phoenix-danger js-leave-decide" data-action="reject_action"
-                    data-name="{{ leave.user.get_full_name|default:leave.user.email }}">Decline&hellip;</button>
-            <button type="button" class="btn btn-sm btn-success js-leave-decide" data-action="approve_action">
-              <i class="fas fa-check me-1"></i>Approve
-            </button>
+      {% if decide_reports %}
+        <div class="js-leave-group">
+          <div class="px-3 py-2 bg-body-highlight border-bottom border-translucent fs-9 fw-semibold text-body-secondary">
+            Your reports <span class="text-body-tertiary fw-normal">&middot; you're their manager or acting manager</span>
           </div>
+          {% for leave in decide_reports %}{% include 'partials/leave/decide_card.html' %}{% endfor %}
         </div>
-      {% endfor %}
+      {% endif %}
+      {% if decide_units %}
+        <div class="js-leave-group">
+          <div class="px-3 py-2 bg-body-highlight border-bottom border-translucent fs-9 fw-semibold text-body-secondary">
+            Others in your units <span class="text-body-tertiary fw-normal">&middot; you can approve leave in these units; their manager can too</span>
+          </div>
+          {% for leave in decide_units %}{% include 'partials/leave/decide_card.html' %}{% endfor %}
+        </div>
+      {% endif %}
       <div class="p-4 text-center text-body-tertiary {% if to_decide %}d-none{% endif %}" id="leave-decide-empty">
         <i class="fas fa-circle-check fs-4 mb-2 d-block text-success"></i>
         You're all caught up &mdash; nothing waiting for you.
@@ -155,7 +159,9 @@ $(function () {
           Swal.fire({ toast: true, position: 'top-end', icon: 'success', timer: 3000,
                       showConfirmButton: false, title: d.message });
           card.slideUp(200, function () {
+            var group = card.closest('.js-leave-group');
             card.remove();
+            if (!group.find('.js-leave-review').length) { group.remove(); }
             var n = $('.js-leave-review').length;
             $('#leave-decide-count').text(n);
             if (!n) { $('#leave-decide-empty').removeClass('d-none'); }

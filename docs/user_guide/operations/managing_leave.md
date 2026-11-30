@@ -55,7 +55,7 @@ If someone has **no active manager**, the request goes to a small group instead:
 2. people holding the unit's **Manager** role; or, if there are none,
 3. the **fallback approver** set in **Settings → Leave**.
 
-Anyone holding *Can approve leave requests* in the person's unit can still approve it from **Manage leave**; they just aren't notified. **Nobody can approve their own leave.**
+Anyone holding *Can approve leave requests* in the person's unit (by default the unit's **Manager** and **Service Delivery** roles) can approve it from **Manage leave**, under *Others in your units*; they just aren't notified. **Nobody can approve their own leave.**
 
 If nobody would be notified, the requester is warned on **My leave** and on the request form. The fix is to set their manager.
 
@@ -67,11 +67,11 @@ People can't set their own manager, acting manager or leave allowance; their man
 
 Open **Operations → People & Teams → Manage Leave** (or **Review** on the dashboard's team-leave tab).
 
-- **Awaiting your decision** lists the requests you can decide — your direct reports first, soonest first. Each shows:
-    - the dates, working days and any note;
-    - the person's **balance after** this request;
-    - **scheduled work** it clashes with;
-    - who else is **also off** then.
+- **Awaiting your decision** lists the requests you can decide, soonest first, in two groups:
+    - **Your reports** — people you manage or acting-manage;
+    - **Others in your units** — anyone in a unit where you hold *Can approve leave requests* (the unit **Manager** role has it). Each shows which unit gives you the say and who their own manager is; you and their manager can both decide it.
+
+    Each request shows the dates, working days and any note; the person's **balance after** it; **scheduled work** it clashes with; and who else is **also off**.
 
     Click **Approve**, or **Decline…** and optionally give a reason (it's shown to the requester).
 - **Off in the next 4 weeks** shows approved leave coming up.

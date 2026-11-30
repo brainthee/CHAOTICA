@@ -80,3 +80,20 @@ class ManageLeaveTests(TestCase):
         self.http.force_login(self.person)
         self.assertEqual(self.http.get(reverse("view_own_leave")).status_code, 200)
         self.assertEqual(self.http.get(reverse("request_own_leave")).status_code, 200)
+
+    def test_unit_approver_sees_and_decides_without_view_perm(self):
+        unit_mgr = User.objects.create_user(email="unitmgr@mgr.com", password="pw")
+        assign_perm("jobtracker.can_approve_leave_requests", unit_mgr, self.unit)
+        self.http.force_login(unit_mgr)
+        resp = self.http.get(reverse("manage_leave"))
+        self.assertEqual([l.pk for l in resp.context["decide_units"]], [self.leave.pk])
+        self.assertEqual(resp.context["decide_reports"], [])
+        self.assertEqual([u.pk for u in resp.context["decide_units"][0].decide_via_units], [self.unit.pk])
+        self.assertContains(resp, "Others in your units")
+        self.assertTrue(self._post(unit_mgr, user_action="approve_action").json()["form_is_valid"])
+
+    def test_direct_report_grouped_under_reports(self):
+        self.http.force_login(self.boss)
+        resp = self.http.get(reverse("manage_leave"))
+        self.assertEqual([l.pk for l in resp.context["decide_reports"]], [self.leave.pk])
+        self.assertEqual(resp.context["decide_units"], [])
