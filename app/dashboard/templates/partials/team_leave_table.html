@@ -1,4 +1,3 @@
-{% load leave_tags %}
 <div class="d-flex justify-content-end mb-2">
   <a href="{% url 'manage_leave' %}" class="btn btn-sm btn-phoenix-primary"><i class="fas fa-umbrella-beach me-1"></i>Manage leave</a>
 </div>
@@ -31,14 +30,11 @@
             {% endif %}
           </td>
           <td class="text-end">
-            {% comment %}The endpoint refuses (403) leave the user can't see or decide, so only offer it where it works.{% endcomment %}
-            {% can_auth leave request.user as can_auth_leave %}
-            {% if can_auth_leave %}
-              <button class="btn btn-sm {% if leave.status_key == 'awaiting' %}btn-primary{% else %}btn-phoenix-secondary{% endif %} js-load-modal-form"
-                data-url="{% url 'manage_leave_auth_request' leave.pk %}" type="button">
-                {% if leave.status_key == 'awaiting' %}Review{% else %}View{% endif %}
-              </button>
-            {% endif %}
+            {% comment %}These are the viewer's own reports: they can always open them, and decide the awaiting ones.{% endcomment %}
+            <button class="btn btn-sm {% if leave.status_key == 'awaiting' %}btn-primary{% else %}btn-phoenix-secondary{% endif %} js-load-modal-form"
+              data-url="{% url 'manage_leave_auth_request' leave.pk %}" type="button">
+              {% if leave.status_key == 'awaiting' %}Review{% else %}View{% endif %}
+            </button>
           </td>
         </tr>
       {% endfor %}

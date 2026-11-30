@@ -131,7 +131,13 @@ def team_leave_tab(request):
 
     from chaotica_utils.utils.leave import prime_holidays
 
-    team_leave = list(team_leave_requests(request.user))
+    from constance import config
+    from dateutil.relativedelta import relativedelta
+    from django.utils import timezone
+
+    # Upcoming plus the same history window as Manage Leave, not everything.
+    since = timezone.now() - relativedelta(months=config.LEAVE_HISTORY_MONTHS)
+    team_leave = list(team_leave_requests(request.user).filter(end_date__gte=since))
     prime_holidays([l.user for l in team_leave])  # day counts skip holidays
     template = loader.get_template("partials/team_leave_table.html")
     return HttpResponse(template.render({"team_leave": team_leave}, request))

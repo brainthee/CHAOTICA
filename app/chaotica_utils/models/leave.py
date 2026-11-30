@@ -362,7 +362,7 @@ class LeaveRequest(models.Model):
         """May see the request's details: the requester, anyone who can
         decide it, or anyone who can view all leave in one of the requester's
         current units (the same people Manage Leave lists it for)."""
-        if user == self.user or self.can_user_auth(user):
+        if user == self.user or user in self.user.get_active_managers() or self.can_user_auth(user):
             return True
         for membership in self.user.unit_memberships.filter(left_date__isnull=True):
             if user.has_perm("can_view_all_leave_requests", membership.unit):

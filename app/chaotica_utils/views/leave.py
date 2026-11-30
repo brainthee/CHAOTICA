@@ -34,7 +34,9 @@ def view_own_leave(request):
     into awaiting a decision / coming up / history."""
     now = timezone.now()
     leave_list = list(
-        LeaveRequest.objects.filter(user=request.user)
+        # Through the relation so every row shares request.user (and its
+        # cached timezone / hours / holidays) instead of a fresh copy each.
+        request.user.leave_records.all()
         .select_related("timeslot__rm_inbound__record", "authorised_by", "declined_by")
         .order_by("start_date")
     )
@@ -238,8 +240,21 @@ def manage_leave(request):
     awaiting = [
         l for l in all_leave if l.status_key == "awaiting" and l.end_date > now
     ]
+    me = request.user
+
+    def can_decide(l):
+        # can_user_auth, answered from what's already loaded (it otherwise
+        # costs several queries per row); the rare fallback case asks it.
+        if l.cancelled or l.user_id == me.pk:
+            return False
+        if me.pk in (l.user.manager_id, l.user.acting_manager_id) and me in l.user.get_active_managers():
+            return True
+        if any(m.left_date is None and m.unit_id in approve_units for m in l.user.unit_memberships.all()):
+            return True
+        return not l.user.get_active_managers() and l.can_user_auth(me)
+
     for l in awaiting:
-        l.user_can_decide = l.can_user_auth(request.user)
+        l.user_can_decide = can_decide(l)
         l.is_direct_report = request.user.pk in (
             l.user.manager_id,
             l.user.acting_manager_id,

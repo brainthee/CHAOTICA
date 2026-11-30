@@ -47,8 +47,10 @@ class TeamLeaveManageButtonTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertIn("html_form", resp.json())
 
-    def test_cancelled_leave_has_no_manage_button(self):
+    def test_cancelled_leave_can_be_viewed_by_the_manager(self):
         leave = self._leave(cancelled=True)
         url = reverse("manage_leave_auth_request", args=[leave.pk])
-        self.assertNotIn(url, self._tab())
-        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertIn(url, self._tab())
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn("approve_action", resp.json()["html_form"])
