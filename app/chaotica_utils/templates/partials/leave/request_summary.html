@@ -72,7 +72,7 @@
         </div>
         <p class="fs-10 text-body-tertiary mt-2 mb-0">
           {% if assessment.total_calendar_days > assessment.breakdown|length %}Showing the first {{ assessment.breakdown|length }} of {{ assessment.total_calendar_days }} days. {% endif %}
-          Weekends and public holidays recorded for {{ request.user.country.name }} aren't counted. If one's missing, ask whoever manages holidays.
+          Days your unit doesn't work and public holidays recorded {% if request.user.country %}for {{ request.user.country.name }}{% else %}for everyone{% endif %} aren't counted. If one's missing, ask whoever manages holidays.
         </p>
       {% endif %}
     </div>
@@ -81,7 +81,7 @@
       {% if assessment.approvers %}
         <span class="text-body-tertiary">Goes to</span>
         <span class="fw-semibold text-body-emphasis">{% for a in assessment.approvers %}{{ a.get_full_name|default:a.email }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
-        {% if assessment.approver_is_fallback %}<div class="fs-10 text-body-tertiary mt-1">You have no manager set, so this goes to your unit's lead or manager.</div>{% endif %}
+        {% if assessment.approver_is_fallback %}<div class="fs-10 text-body-tertiary mt-1">You have no manager set, so it goes to {{ assessment.approvers|length|pluralize:"this person,these people" }} instead. Ask for your manager to be set.</div>{% endif %}
       {% else %}
         <span class="text-danger"><i class="fas fa-circle-xmark me-1"></i>Nobody will be notified: you have no manager set and nobody is set to approve leave for your unit. Ask whoever manages users to set your manager.</span>
       {% endif %}
