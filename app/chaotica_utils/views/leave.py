@@ -70,11 +70,20 @@ def view_own_leave(request):
 @require_http_methods(["POST", "GET"])
 def request_own_leave(request):
     if request.method == "POST":
-        form = LeaveRequestForm(request.POST, request=request)
-        if form.is_valid():
-            leave = form.save(commit=False)
-            leave.user = request.user
-            leave.save()
+        from django.db import transaction
+        from ..models import User
+
+        with transaction.atomic():
+            # One submission per person at a time: a double-click otherwise
+            # passes the overlap check twice and saves two requests.
+            User.objects.select_for_update().filter(pk=request.user.pk).first()
+            form = LeaveRequestForm(request.POST, request=request)
+            leave = None
+            if form.is_valid():
+                leave = form.save(commit=False)
+                leave.user = request.user
+                leave.save()
+        if leave is not None:
             leave.send_request_notification()
             messages.success(
                 request,
