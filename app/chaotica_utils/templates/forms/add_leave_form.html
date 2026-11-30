@@ -14,7 +14,6 @@
 <form method="post" id="leave-request-form" class="mt-3"
       data-preview-url="{% url 'request_own_leave_preview' %}">
   {% csrf_token %}
-  {{ form.media }}
 
   <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
     <div>
@@ -34,37 +33,32 @@
       <div class="card mb-4">
         <div class="card-header"><h5 class="mb-0">Dates</h5></div>
         <div class="card-body">
-          <div class="row g-4">
-            <div class="col-12 col-md-6">
-              <label class="form-label fs-9" for="{{ form.start_day.id_for_label }}">First day</label>
-              {{ form.start_day }}
-              {% if form.start_day.errors %}<div class="text-danger fs-9 mt-1">{{ form.start_day.errors|join:" " }}</div>{% endif %}
-              <div class="mt-2" id="leave-start-part">
-                <div class="fs-10 text-body-tertiary mb-1" data-part-hint="single" hidden>Which part of the day?</div>
-                <div class="d-flex flex-wrap gap-3 fs-9">
-                  {% for radio in form.start_part %}
-                    <div class="form-check mb-0" data-part-option="{{ radio.data.value }}">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
-                  {% endfor %}
-                </div>
+          {{ form.start_day }}{{ form.end_day }}
+          <label class="form-label fs-9" for="leave-range">Days off</label>
+          <input type="text" id="leave-range" class="form-control" placeholder="Pick a day, or a first and last day" autocomplete="off" readonly>
+          <div class="fs-10 text-body-tertiary mt-1">Click one day for a single day off, or your first and last day for a longer break. Weekends are greyed out and public holidays marked.</div>
+          {% for err in form.start_day.errors|add:form.end_day.errors %}<div class="text-danger fs-9 mt-1">{{ err }}</div>{% endfor %}
+
+          <div class="row g-3 mt-1 fs-9">
+            <div class="col-12 col-md-6" id="leave-start-part">
+              <div class="text-body-secondary mb-1"><span data-part-title>First day</span></div>
+              <div class="d-flex flex-wrap gap-3">
+                {% for radio in form.start_part %}
+                  <div class="form-check mb-0" data-part-option="{{ radio.data.value }}">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
+                {% endfor %}
               </div>
-              {% if form.start_part.errors %}<div class="text-danger fs-9 mt-1">{{ form.start_part.errors|join:" " }}</div>{% endif %}
+              {% if form.start_part.errors %}<div class="text-danger mt-1">{{ form.start_part.errors|join:" " }}</div>{% endif %}
             </div>
-            <div class="col-12 col-md-6">
-              <label class="form-label fs-9" for="{{ form.end_day.id_for_label }}">Last day</label>
-              {{ form.end_day }}
-              {% if form.end_day.errors %}<div class="text-danger fs-9 mt-1">{{ form.end_day.errors|join:" " }}</div>{% endif %}
-              <div class="mt-2" id="leave-end-part">
-                <div class="d-flex flex-wrap gap-3 fs-9">
-                  {% for radio in form.end_part %}
-                    <div class="form-check mb-0">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
-                  {% endfor %}
-                </div>
+            <div class="col-12 col-md-6" id="leave-end-part">
+              <div class="text-body-secondary mb-1"><span data-part-title>Last day</span></div>
+              <div class="d-flex flex-wrap gap-3">
+                {% for radio in form.end_part %}
+                  <div class="form-check mb-0">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
+                {% endfor %}
               </div>
-              <div class="fs-9 text-body-tertiary mt-2" id="leave-same-day-note" hidden>Same as the first day.</div>
-              {% if form.end_part.errors %}<div class="text-danger fs-9 mt-1">{{ form.end_part.errors|join:" " }}</div>{% endif %}
+              {% if form.end_part.errors %}<div class="text-danger mt-1">{{ form.end_part.errors|join:" " }}</div>{% endif %}
             </div>
           </div>
-          <p class="fs-10 text-body-tertiary mt-3 mb-0" id="leave-multi-day-hint">Half days only apply at the ends: start in the afternoon of your first day, or finish at midday on your last. For a single half day, make the first and last day the same.</p>
         </div>
       </div>
 
@@ -107,6 +101,18 @@
 
 {% block extra_js %}
 {{ block.super }}
+{{ holiday_dates|json_script:"leave-holidays" }}
+<style>
+  {% comment %}flatpickr.min.css loads after the theme, so in dark mode its default day/month colours win; restate the theme's for this picker.{% endcomment %}
+  .leave-picker .flatpickr-day { color: var(--phoenix-body-color); }
+  .leave-picker .flatpickr-day.prevMonthDay, .leave-picker .flatpickr-day.nextMonthDay { color: var(--phoenix-quaternary-color); }
+  .leave-picker .flatpickr-current-month, .leave-picker .flatpickr-current-month input.cur-year { color: var(--phoenix-flatpickr-current-month-color); font-size: 1rem; font-weight: 700; }
+  .leave-picker .flatpickr-months .flatpickr-prev-month svg, .leave-picker .flatpickr-months .flatpickr-next-month svg { fill: var(--phoenix-body-color); }
+  .leave-picker .flatpickr-day.inRange { background: rgba(var(--phoenix-primary-rgb), .15); border-color: transparent; box-shadow: -5px 0 0 rgba(var(--phoenix-primary-rgb), .15), 5px 0 0 rgba(var(--phoenix-primary-rgb), .15); color: var(--phoenix-body-highlight-color); }
+  .leave-picker .flatpickr-day.selected, .leave-picker .flatpickr-day.startRange, .leave-picker .flatpickr-day.endRange { background: var(--phoenix-primary); border-color: var(--phoenix-primary); color: #fff; }
+  .leave-picker .flatpickr-day.leave-weekend:not(.selected):not(.startRange):not(.endRange) { color: var(--phoenix-quaternary-color); }
+  .leave-picker .flatpickr-day.leave-holiday:not(.selected):not(.startRange):not(.endRange) { box-shadow: inset 0 -3px 0 var(--phoenix-warning); }
+</style>
 <script>
 $(function () {
   var form = $('#leave-request-form');
@@ -117,30 +123,55 @@ $(function () {
       $('#leave-request-summary').html(d.html);
     });
   }
-  // One day: first-day options are full / morning / afternoon and the last
-  // day has none. Several days: afternoon start and/or morning end only.
+  var startIn = form.find('input[name=start_day]'), endIn = form.find('input[name=end_day]');
+  var holidays = JSON.parse(document.getElementById('leave-holidays').textContent || '{}');
+  function iso(d) { return flatpickr.formatDate(d, 'Y-m-d'); }
+  function nice(v) { return v ? flatpickr.formatDate(flatpickr.parseDate(v, 'Y-m-d'), 'D j M') : ''; }
+
+  // One day: full / morning / afternoon, and no last-day choice. Several
+  // days: afternoon start and/or morning end only. Titles name the dates.
   function syncParts() {
-    var s = form.find('input[name=start_day]').val(), e = form.find('input[name=end_day]').val();
+    var s = startIn.val(), e = endIn.val();
     var single = !!s && s === e;
     var am = form.find('[data-part-option=am]');
     am.prop('hidden', !single);
     if (!single && am.find('input').is(':checked')) {
       form.find('[data-part-option=full] input').prop('checked', true);
     }
-    form.find('[data-part-hint=single]').prop('hidden', !single);
+    $('#leave-start-part [data-part-title]').text(single ? 'Which part of ' + nice(s) + '?' : 'First day · ' + nice(s));
+    $('#leave-end-part [data-part-title]').text('Last day · ' + nice(e));
     $('#leave-end-part').prop('hidden', single);
-    $('#leave-same-day-note').prop('hidden', !single);
-    $('#leave-multi-day-hint').prop('hidden', single);
     if (single) { form.find('input[name=end_part][value=full]').prop('checked', true); }
   }
   function queue() { syncParts(); clearTimeout(timer); timer = setTimeout(refreshSummary, 250); }
-  form.on('change input', 'input[name=start_day], input[name=end_day], input[name=start_part], input[name=end_part], select', queue);
-  // The date picker widget fires its own event rather than a plain change.
-  form.on('change.datetimepicker dp.change', queue);
-  // Keep the last day from falling before the first.
-  form.on('change', 'input[name=start_day]', function () {
-    var s = $(this).val(), e = form.find('input[name=end_day]');
-    if (s && (!e.val() || e.val() < s)) { e.val(s).trigger('change'); }
+  form.on('change', 'input[name=start_part], input[name=end_part], select', queue);
+
+  function setRange(dates) {
+    if (!dates.length) { return; }
+    startIn.val(iso(dates[0]));
+    endIn.val(iso(dates[dates.length - 1]));
+    queue();
+  }
+  flatpickr('#leave-range', {
+    mode: 'range',
+    dateFormat: 'Y-m-d',
+    altInput: true,
+    altFormat: 'D j M Y',
+    locale: { firstDayOfWeek: 1, rangeSeparator: '  –  ' },
+    monthSelectorType: 'static',
+    disableMobile: true,
+    onReady: function (d, s, fp) { fp.calendarContainer.classList.add('leave-picker'); },
+    defaultDate: [startIn.val(), endIn.val()].filter(Boolean),
+    onChange: function (dates) { if (dates.length === 2) { setRange(dates); } },
+    // A single click then closing the picker means a one-day request.
+    onClose: function (dates, str, fp) {
+      if (dates.length === 1) { setRange(dates); fp.setDate([dates[0], dates[0]], false); }
+    },
+    onDayCreate: function (dObj, dStr, fp, dayElem) {
+      var d = dayElem.dateObj, key = iso(d);
+      if (d.getDay() === 0 || d.getDay() === 6) { dayElem.classList.add('leave-weekend'); }
+      if (holidays[key]) { dayElem.classList.add('leave-holiday'); dayElem.title = holidays[key]; }
+    }
   });
   syncParts();
   refreshSummary();

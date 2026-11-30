@@ -26,9 +26,9 @@ The page also tells you **who your requests go to**, lists what's **coming up** 
 ## Requesting leave
 
 1. On **My leave**, click **Request leave**. Your balance is shown in a slim bar at the top.
-2. Pick the **first day** and **last day**.
+2. In **Days off**, pick your dates on the calendar: click one day for a single day off, or your first and last day for a longer break. Weekends are greyed out and public holidays are marked (hover for the name).
     - **One day:** choose **Full day**, **Morning only** or **Afternoon only**.
-    - **Several days:** half days only apply at the ends — choose **Afternoon only** on the first day and/or **Morning only** on the last day.
+    - **Several days:** half days only apply at the ends — choose **Afternoon only** for your first day and/or **Morning only** for your last day.
 3. Optionally add a **note for your approver**.
 4. Check the **Summary** beside the form. It updates as you go and shows:
     - how many working days the request uses, and your available days after it;

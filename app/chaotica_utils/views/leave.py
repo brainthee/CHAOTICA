@@ -83,10 +83,14 @@ def request_own_leave(request):
     else:
         form = LeaveRequestForm(request=request)
 
+    from ..utils.leave import user_holidays
+
     context = {
         "form": form,
         "balance": request.user.leave_balance(),
         "assessment": form.assessment,
+        # Marked on the date picker.
+        "holiday_dates": {d.isoformat(): r for d, r in user_holidays(request.user).items()},
     }
     template = loader.get_template("forms/add_leave_form.html")
     context = {**context, **page_defaults(request)}

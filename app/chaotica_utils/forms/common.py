@@ -645,11 +645,12 @@ class LeaveRequestForm(forms.ModelForm):
     START_PARTS = (("full", "Full day"), ("am", "Morning only"), ("pm", "Afternoon only"))
     END_PARTS = (("full", "Full day"), ("am", "Morning only"))
 
-    start_day = forms.DateField(label="First day", widget=DatePickerInput(attrs={"class": "form-control"}))
+    # Set by the single date-range picker on the page (hidden inputs).
+    start_day = forms.DateField(label="First day", widget=forms.HiddenInput())
     start_part = forms.ChoiceField(
         choices=START_PARTS, initial="full", widget=forms.RadioSelect, label=""
     )
-    end_day = forms.DateField(label="Last day", widget=DatePickerInput(attrs={"class": "form-control"}))
+    end_day = forms.DateField(label="Last day", widget=forms.HiddenInput())
     end_part = forms.ChoiceField(
         choices=END_PARTS, initial="full", widget=forms.RadioSelect, label=""
     )
