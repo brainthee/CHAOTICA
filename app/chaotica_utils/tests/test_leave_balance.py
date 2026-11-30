@@ -345,3 +345,13 @@ class CrossYearRequestTests(_Base):
         form = self._form(start_day="2027-08-30", end_day="2027-09-08")
         self.assertFalse(form.is_valid())
         self.assertIn("leave year from 1 Sep 2027", " ".join(form.non_field_errors()))
+
+
+class NoTimezoneSourceTests(TestCase):
+    def test_user_without_unit_or_timezone_pref(self):
+        User.objects.create_user(email="root@notz.com", password="pw")
+        user = User.objects.create_user(email="notz@notz.com", password="pw")
+        User.objects.filter(pk=user.pk).update(pref_timezone=None)
+        user = User.objects.get(pk=user.pk)
+        self.assertTrue(hasattr(user_tz(user), "localize"))
+        self.assertIsNotNone(leave_balance(user).remaining)

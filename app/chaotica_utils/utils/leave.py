@@ -14,6 +14,7 @@ from decimal import Decimal, ROUND_DOWN
 
 import pytz
 from constance import config
+from django.conf import settings
 from django.utils import timezone
 
 TWO_DP = Decimal("0.01")
@@ -108,7 +109,8 @@ def user_tz(user):
     Cached on the instance."""
     if hasattr(user, "_leave_tz_cache"):
         return user._leave_tz_cache
-    tz = timezone.get_default_timezone()
+    # pytz throughout (callers .localize()); Django's default is a ZoneInfo.
+    tz = pytz.timezone(settings.TIME_ZONE)
     for name in (
         getattr(getattr(_active_membership(user), "unit", None), "businessHours_timezone", None),
         getattr(user, "pref_timezone", None),
