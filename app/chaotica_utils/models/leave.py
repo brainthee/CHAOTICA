@@ -233,6 +233,11 @@ class LeaveRequest(models.Model):
             self._days_cache = self.affected_days()
         return self._days_cache
 
+    @property
+    def can_reapprove(self):
+        """A declined request can be approved instead until it starts."""
+        return self.declined and not self.cancelled and self.start_date > timezone.now()
+
     def is_past(self):
         return self.end_date <= timezone.now()
 

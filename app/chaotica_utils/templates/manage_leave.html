@@ -165,7 +165,7 @@ $(function () {
     $.ajax({
       url: card.data('url'), method: 'POST', dataType: 'json',
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
-      data: { user_action: action, reason: reason || '', csrfmiddlewaretoken: csrf }
+      data: { user_action: action, reason: reason || '', inline: '1', csrfmiddlewaretoken: csrf }
     })
       .done(function (d) {
         if (d.form_is_valid) {

@@ -1,6 +1,6 @@
 {% comment %}One request on Manage Leave's "Awaiting your decision" list. Context: leave (review context attached; decide_via_units when not a direct report).{% endcomment %}
 <div class="p-3 border-bottom border-translucent js-leave-review" data-url="{% url 'manage_leave_auth_request' leave.pk %}">
-  {% include 'partials/leave/review_details.html' %}
+  {% include 'partials/leave/review_details.html' with show_work_names=True %}
   <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mt-3">
     {% if leave.decide_via_units %}
       <span class="fs-9 text-body-tertiary me-auto">

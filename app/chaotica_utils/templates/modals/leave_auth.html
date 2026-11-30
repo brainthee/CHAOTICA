@@ -7,11 +7,12 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
+        {% if decide_error %}<div class="alert alert-phoenix-warning fs-9 py-2">{{ decide_error }}</div>{% endif %}
         {% include 'partials/leave/review_details.html' %}
 
         {% if not can_decide %}
           <p class="fs-9 text-body-secondary mt-3 mb-0">You can see this request but it's not yours to decide.</p>
-        {% elif leave.status_key == 'awaiting' or leave.status_key == 'declined' and not leave.is_past %}
+        {% elif leave.status_key == 'awaiting' or leave.can_reapprove %}
           {% if leave.status_key == 'awaiting' %}
             <div class="mt-3">
               <label class="form-label fs-9" for="leave-decline-reason">Reason, if declining (shown to {{ leave.user.first_name|default:"them" }})</label>
@@ -42,7 +43,7 @@
         {% elif leave.status_key == 'awaiting' %}
           <button type="submit" onclick="this.form.user_action.value=this.value" value="reject_action" class="btn btn-phoenix-danger">Decline</button>
           <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-success js-leave-approve">Approve</button>
-        {% elif leave.status_key == 'declined' and not leave.is_past %}
+        {% elif leave.can_reapprove %}
           <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-success">Approve instead</button>
         {% endif %}
       </div>

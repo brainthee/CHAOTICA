@@ -12,7 +12,8 @@
       {{ leave.days|floatformat:"-2" }} working day{{ leave.days|pluralize }} &middot; {{ leave.get_type_of_leave_display }} &middot; requested {{ leave.requested_on|date:"j M Y" }}
     </div>
     {% if leave.notes %}<div class="fs-9 mt-1"><i class="fas fa-quote-left text-body-tertiary me-1"></i>{{ leave.notes }}</div>{% endif %}
-    {% if leave.decline_reason %}<div class="fs-9 text-danger mt-1">Declined{% if leave.declined_by %} by {{ leave.declined_by }}{% endif %}: {{ leave.decline_reason }}</div>{% endif %}
+    {% comment %}The reason is for the requester (and whoever wrote it) only.{% endcomment %}
+    {% if leave.decline_reason and request.user == leave.user or leave.decline_reason and request.user == leave.declined_by %}<div class="fs-9 text-danger mt-1">Declined{% if leave.declined_by %} by {{ leave.declined_by }}{% endif %}: {{ leave.decline_reason }}</div>{% endif %}
   </div>
 </div>
 
@@ -31,7 +32,7 @@
         <div class="fw-bold fs-8 text-warning-emphasis">{{ leave.review_work|length }} clash{{ leave.review_work|length|pluralize:"es" }}</div>
         <ul class="list-unstyled fs-10 text-body-secondary mt-1 mb-0">
           {% for slot in leave.review_work|slice:":3" %}
-            <li>{% if slot.phase %}<a href="{{ slot.phase.get_absolute_url }}">{{ slot.phase }}</a>{% else %}Work{% endif %} &middot; {{ slot.start|date:"j M" }}{% if slot.end|date:"Ymd" != slot.start|date:"Ymd" %}&ndash;{{ slot.end|date:"j M" }}{% endif %}</li>
+            <li>{% if slot.phase and show_work_names %}<a href="{{ slot.phase.get_absolute_url }}">{{ slot.phase }}</a>{% else %}Work{% endif %} &middot; {{ slot.start|date:"j M" }}{% if slot.end|date:"Ymd" != slot.start|date:"Ymd" %}&ndash;{{ slot.end|date:"j M" }}{% endif %}</li>
           {% endfor %}
           {% if leave.review_work|length > 3 %}<li class="text-body-tertiary">+{{ leave.review_work|length|add:"-3" }} more</li>{% endif %}
         </ul>

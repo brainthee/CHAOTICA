@@ -189,3 +189,31 @@ class ManageLeaveTests(TestCase):
         self.leave.decline(self.boss)
         self.assertFalse(self.leave.can_cancel())
         self.assertFalse(self.leave.cancel())
+
+    def test_approve_with_a_reason_is_refused(self):
+        resp = self._post(self.boss, user_action="approve_action", reason="oops")
+        self.assertFalse(resp.json()["form_is_valid"])
+        self.assertIn("Clear it to approve", resp.json()["html_form"])
+        self.leave.refresh_from_db()
+        self.assertFalse(self.leave.authorised)
+
+    def test_failed_approve_instead_is_explained_in_the_modal(self):
+        self.leave.decline(self.boss)
+        LeaveRequest.objects.create(
+            user=self.person, start_date=self.leave.start_date, end_date=self.leave.end_date,
+            type_of_leave=LeaveRequestTypes.ANNUAL_LEAVE, authorised=True,
+        )
+        resp = self._post(self.boss, user_action="approve_action")
+        self.assertIn("already have leave", resp.json()["html_form"])
+
+    def test_decline_reason_hidden_from_other_viewers(self):
+        self.leave.decline(self.boss, reason="Private detail")
+        self.http.force_login(self.viewer)
+        self.assertNotIn("Private detail", self.http.get(self.url).json()["html_form"])
+        self.http.force_login(self.boss)
+        self.assertIn("Private detail", self.http.get(self.url).json()["html_form"])
+
+    def test_inline_decision_returns_just_the_outcome(self):
+        resp = self._post(self.boss, user_action="approve_action", inline="1")
+        self.assertTrue(resp.json()["form_is_valid"])
+        self.assertNotIn("html_form", resp.json())

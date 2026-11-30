@@ -354,7 +354,12 @@ def manage_leave_auth_request(request, pk):
         if not can_decide:
             return HttpResponseForbidden()
         action = request.POST.get("user_action")
-        if action == "approve_action":
+        inline = request.POST.get("inline") == "1"  # Manage Leave's cards
+        if action == "approve_action" and (request.POST.get("reason") or "").strip():
+            # A decline reason with Approve would be silently dropped.
+            done, verb = False, "approved"
+            leave.decide_error = "A reason is only used when declining. Clear it to approve."
+        elif action == "approve_action":
             done = leave.authorise(request.user)
             verb = "approved"
         elif action == "reject_action":
@@ -368,14 +373,24 @@ def manage_leave_auth_request(request, pk):
             if done
             else leave.decide_error
         )
-        if not done:
-            # Fall through and re-render so the reviewer sees its current state.
-            data["form_is_valid"] = False
+        if inline:
+            # The cards only need the outcome, not a re-rendered modal.
+            return JsonResponse(data)
+        if done:
+            # The modal closes and the page reloads: say what happened.
+            messages.success(request, data["message"])
 
     _attach_review_context(leave, request.user)
     data["html_form"] = loader.render_to_string(
         "modals/leave_auth.html",
-        {"leave": leave, "can_decide": can_decide},
+        {
+            "leave": leave,
+            "can_decide": can_decide,
+            # Why a decision just failed, shown in the re-rendered modal.
+            "decide_error": data.get("message") if data.get("form_is_valid") is False else "",
+            # Job names only for people who'd see them anyway.
+            "show_work_names": can_decide or request.user in leave.user.get_active_managers(),
+        },
         request=request,
     )
     return JsonResponse(data)
