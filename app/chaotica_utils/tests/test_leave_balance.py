@@ -14,7 +14,7 @@ from chaotica_utils.models.leave import LeaveRequest
 from chaotica_utils.utils.leave import (
     leave_balance,
     leave_year_bounds,
-    roll_over_user,
+    record_opening_year,
     user_tz,
 )
 
@@ -88,41 +88,87 @@ class BalanceTests(_Base):
         self.assertEqual(end, datetime.date(2027, 2, 27))
 
 
-class RolloverTests(_Base):
-    def test_first_run_keeps_hand_entered_figure(self):
-        old, new, year = roll_over_user(self.user)
-        self.assertEqual((old, new, year), (Decimal("3"), Decimal("3"), datetime.date(2026, 9, 1)))
-        self.assertIsNone(roll_over_user(self.user))  # once per year
+class CarryOverTests(_Base):
+    """Hand-entered carry-over opens a year; later years carry live."""
+
+    def _pin(self, carried, year):
+        # Queryset update so the save() re-pin doesn't kick in.
+        User.objects.filter(pk=self.user.pk).update(
+            carry_over_leave=Decimal(carried), leave_carry_over_year=year
+        )
+        self.user = User.objects.get(pk=self.user.pk)
 
     def _last_year(self, carried="2"):
         # Last year (Sep 2025 - Aug 2026): 25 + 2 carried, 10 days taken -> 17 unused.
-        self.user.carry_over_leave = Decimal(carried)
-        self.user.leave_carry_over_year = datetime.date(2025, 9, 1)
-        self.user.save()
+        self._pin(carried, datetime.date(2025, 9, 1))
         self._week(datetime.date(2026, 3, 2))
         self._week(datetime.date(2026, 3, 9))
 
+    def _carried(self):
+        return leave_balance(User.objects.get(pk=self.user.pk)).carried_over
+
+    def test_unpinned_figure_is_pinned_to_the_current_year(self):
+        User.objects.filter(pk=self.user.pk).update(leave_carry_over_year=None)
+        self.user = User.objects.get(pk=self.user.pk)
+        self.assertEqual(leave_balance(self.user).carried_over, Decimal("3"))
+        self.assertEqual(record_opening_year(self.user), datetime.date(2026, 9, 1))
+        self.assertIsNone(record_opening_year(self.user))
+        self.assertEqual(self._carried(), Decimal("3"))
+
     @override_config(LEAVE_CARRY_OVER_MAX=5)
-    def test_unused_leave_rolls_over_capped(self):
+    def test_unused_leave_carries_capped(self):
         self._last_year()
-        self.assertEqual(roll_over_user(self.user)[1], Decimal("5"))
-        user = User.objects.get(pk=self.user.pk)
-        self.assertEqual(user.leave_carry_over_year, datetime.date(2026, 9, 1))
-        self.assertEqual(user.remaining_leave(), Decimal("30"))
+        self.assertEqual(self._carried(), Decimal("5"))
+        self.assertEqual(User.objects.get(pk=self.user.pk).remaining_leave(), Decimal("30"))
 
     @override_config(LEAVE_CARRY_OVER_MAX=-1)
     def test_no_cap(self):
         self._last_year()
-        self.assertEqual(roll_over_user(self.user)[1], Decimal("17.00"))
+        self.assertEqual(self._carried(), Decimal("17.00"))
 
     @override_config(LEAVE_CARRY_OVER_MAX=0)
     def test_zero_cap_means_no_carry_over(self):
         self._last_year()
-        self.assertEqual(roll_over_user(self.user)[1], Decimal("0"))
+        self.assertEqual(self._carried(), Decimal("0"))
+
+    @override_config(LEAVE_CARRY_OVER_MAX=-1)
+    def test_late_change_to_last_years_leave_flows_through(self):
+        self._last_year()
+        LeaveRequest.objects.filter(user=self.user).order_by("start_date").first().cancel()
+        self.assertEqual(self._carried(), Decimal("22.00"))
+
+    @override_config(LEAVE_CARRY_OVER_MAX=-1)
+    def test_chains_across_years(self):
+        # Opening 0 in Sep 2024; 2024-25 unused 25; 2025-26 has 50, 10 taken -> 40.
+        self._pin("0", datetime.date(2024, 9, 1))
+        self._week(datetime.date(2026, 3, 2))
+        self._week(datetime.date(2026, 3, 9))
+        self.assertEqual(self._carried(), Decimal("40.00"))
+
+    def test_years_before_the_opening_year_carry_nothing(self):
+        self.assertEqual(
+            leave_balance(self.user, year_start=datetime.date(2025, 9, 1)).carried_over, Decimal("0")
+        )
+
+    def test_editing_carry_over_or_renewal_repins_to_current_year(self):
+        self._pin("2", datetime.date(2024, 9, 1))
+        self.user.carry_over_leave = Decimal("4")
+        self.user.save()
+        self.assertEqual(User.objects.get(pk=self.user.pk).leave_carry_over_year, datetime.date(2026, 9, 1))
+        self._pin("2", datetime.date(2024, 9, 1))
+        self.user.contracted_leave_renewal = datetime.date(2023, 4, 1)
+        self.user.save()
+        self.assertEqual(User.objects.get(pk=self.user.pk).leave_carry_over_year, datetime.date(2026, 4, 1))
+
+    def test_unrelated_save_does_not_repin(self):
+        self._pin("2", datetime.date(2025, 9, 1))
+        self.user.first_name = "Renamed"
+        self.user.save()
+        self.assertEqual(User.objects.get(pk=self.user.pk).leave_carry_over_year, datetime.date(2025, 9, 1))
 
     @override_config(LEAVE_AUTO_ROLLOVER=False)
     def test_manual_mode_always_counts_the_figure(self):
-        self.user.leave_carry_over_year = datetime.date(2020, 9, 1)
+        self._pin("3", datetime.date(2020, 9, 1))
         self.assertEqual(leave_balance(self.user).carried_over, Decimal("3"))
 
 

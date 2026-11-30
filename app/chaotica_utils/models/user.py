@@ -267,13 +267,19 @@ class User(AbstractUser):
         max_digits=5,
         decimal_places=2,
         default=0,
-        help_text="Days leave carried over from previous period",
+        help_text=(
+            "Days carried into the leave year shown in Carry-over Leave Year. With "
+            "automatic rollover on, later years carry over unused leave by themselves."
+        ),
     )
     leave_carry_over_year = models.DateField(
         verbose_name="Carry-over Leave Year",
         null=True,
         blank=True,
-        help_text="Start of the leave year the carried-over days apply to (set by the automatic rollover)",
+        help_text=(
+            "Start of the leave year the carried-over days apply to. Reset to the "
+            "current leave year whenever the carry-over or renewal date is changed."
+        ),
     )
     contracted_leave_renewal = models.DateField(
         verbose_name="Leave Renewal Date",
@@ -1190,7 +1196,39 @@ class User(AbstractUser):
         else:
             return False
 
+    #: Fields whose change re-pins carry-over to the current leave year.
+    _LEAVE_OPENING_FIELDS = ("carry_over_leave", "contracted_leave_renewal")
+
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        instance = super().from_db(db, field_names, values)
+        instance._leave_opening_snapshot = tuple(
+            instance.__dict__.get(f) for f in cls._LEAVE_OPENING_FIELDS
+        )
+        return instance
+
+    def _repin_leave_opening_year(self, kwargs):
+        """A new or edited carry-over (or a moved renewal date) applies to the
+        person's current leave year; without this, an edit could land on a
+        stale year and vanish, or last year's leave be counted twice."""
+        current = tuple(self.__dict__.get(f) for f in self._LEAVE_OPENING_FIELDS)
+        before = getattr(self, "_leave_opening_snapshot", None)
+        if self.pk is not None and (before is None or current == before or None in before):
+            return
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and not set(update_fields) & set(self._LEAVE_OPENING_FIELDS):
+            return
+        from ..utils.leave import leave_year_bounds
+
+        for attr in ("_leave_carry_cache", "_leave_balance_cache"):
+            self.__dict__.pop(attr, None)
+        self.leave_carry_over_year = leave_year_bounds(self)[0]
+        if update_fields is not None:
+            kwargs["update_fields"] = list(set(update_fields) | {"leave_carry_over_year"})
+        self._leave_opening_snapshot = current
+
     def save(self, *args, **kwargs):
+        self._repin_leave_opening_year(kwargs)
         # Lets check if we're the only user...
         if User.objects.all().count() == 1:
             # We're the first real user. Bump us to superuser

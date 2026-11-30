@@ -143,21 +143,38 @@ def _local_midnight(user, day):
     return user_tz(user).localize(datetime.datetime.combine(day, datetime.time.min))
 
 
+def opening_year(user):
+    """Start of the leave year the hand-entered ``carry_over_leave`` applies
+    to (``leave_carry_over_year``; the current year until it's recorded)."""
+    return user.leave_carry_over_year or leave_year_bounds(user)[0]
+
+
 def carry_over_for_year(user, year_start):
     """The carried-over days that apply to the leave year starting ``year_start``.
 
-    With auto-rollover off, carry-over is whatever was entered by hand and
-    always applies. With it on, it applies to the year it was rolled into; a
-    figure that has never been rolled (``leave_carry_over_year`` empty) was
-    entered by hand for the current year."""
+    With automatic rollover off, the hand-entered figure applies every year.
+    With it on, the hand-entered figure is the *opening* carry-over for its
+    year (:func:`opening_year`); each later year carries the previous year's
+    unused days, capped by LEAVE_CARRY_OVER_MAX, worked out live from the
+    leave records (so late changes to last year's leave flow through).
+    Earlier years carry nothing. Memoised on the instance."""
     carried = Decimal(str(user.carry_over_leave or 0))
     if not config.LEAVE_AUTO_ROLLOVER:
         return carried
-    stamped = user.leave_carry_over_year
-    if stamped is None:
-        current_start, _ = leave_year_bounds(user)
-        return carried if year_start == current_start else Decimal("0")
-    return carried if stamped == year_start else Decimal("0")
+    opening = opening_year(user)
+    if year_start < opening:
+        return Decimal("0")
+    if year_start == opening:
+        return carried
+    cache = user.__dict__.setdefault("_leave_carry_cache", {})
+    if year_start not in cache:
+        prev_start, _ = leave_year_bounds(user, year_start - datetime.timedelta(days=1))
+        unused = max(leave_balance(user, year_start=prev_start).remaining, Decimal("0"))
+        cap = carry_over_cap()
+        cache[year_start] = (min(unused, cap) if cap is not None else unused).quantize(
+            TWO_DP, rounding=ROUND_DOWN
+        )
+    return cache[year_start]
 
 
 @dataclass
@@ -241,32 +258,17 @@ def carry_over_cap():
     return None if cap is None or cap < 0 else Decimal(str(cap))
 
 
-def roll_over_user(user, dry_run=False):
-    """Roll ``user``'s unused leave into their current leave year if that
-    hasn't happened yet. Returns (old, new, year_start) when it rolls, else None.
-
-    The first run for a user only records that their hand-entered carry-over
-    belongs to the current year, so nothing entered by hand is overwritten."""
-    year_start, _ = leave_year_bounds(user)
-    if user.leave_carry_over_year == year_start:
+def record_opening_year(user, dry_run=False):
+    """Pin a user's hand-entered carry-over to their current leave year if it
+    isn't pinned yet (otherwise it would apply afresh to every new year).
+    Returns the year start when it records one, else None."""
+    if user.leave_carry_over_year is not None:
         return None
-    old = Decimal(str(user.carry_over_leave or 0))
-    if user.leave_carry_over_year is None:
-        new = old
-    else:
-        prev_start, _ = leave_year_bounds(user, year_start - datetime.timedelta(days=1))
-        unused = max(leave_balance(user, year_start=prev_start).remaining, Decimal("0"))
-        cap = carry_over_cap()
-        new = (min(unused, cap) if cap is not None else unused).quantize(
-            TWO_DP, rounding=ROUND_DOWN
-        )
+    year_start, _ = leave_year_bounds(user)
     if not dry_run:
-        type(user).objects.filter(pk=user.pk).update(
-            carry_over_leave=new, leave_carry_over_year=year_start
-        )
-        user.carry_over_leave = new
+        type(user).objects.filter(pk=user.pk).update(leave_carry_over_year=year_start)
         user.leave_carry_over_year = year_start
-    return old, new, year_start
+    return year_start
 
 
 # ---- Requesting leave --------------------------------------------------------

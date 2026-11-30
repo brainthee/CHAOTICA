@@ -167,7 +167,8 @@ class task_clean_historical_records(CronJobBase):
 
 
 class task_leave_rollover(CronJobBase):
-    """Carry unused annual leave into each person's new leave year."""
+    """Pin hand-entered leave carry-over to a leave year (carry-over itself
+    is worked out live; see utils.leave.carry_over_for_year)."""
 
     RUN_AT_TIMES = [
         "2:15",
@@ -176,10 +177,7 @@ class task_leave_rollover(CronJobBase):
     code = "chaotica_utils.task_leave_rollover"
 
     def do(self):
-        from constance import config
-
-        if config.LEAVE_AUTO_ROLLOVER:
-            management.call_command("leave_rollover")
+        management.call_command("leave_rollover")
 
 
 class task_update_phase_dates(CronJobBase):

@@ -296,7 +296,7 @@ CONSTANCE_CONFIG = {
     "LEAVE_ENFORCE_LIMIT": (False, "Should leave be prevented if over balance?"),
     "LEAVE_AUTO_ROLLOVER": (
         True,
-        "Automatically carry unused annual leave into the next leave year (runs nightly, on each person's renewal date)",
+        "Carry unused annual leave into each new leave year (worked out live from the previous year's leave). Off: the hand-entered carry-over applies every year",
     ),
     "LEAVE_CARRY_OVER_MAX": (
         5,

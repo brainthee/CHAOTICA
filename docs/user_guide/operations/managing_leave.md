@@ -86,10 +86,11 @@ People who can view a unit's leave but not approve it can open the details read-
 
 ## Carry-over
 
-At the start of each person's new leave year, CHAOTICA carries their **unused days** from the previous year into **Carried over**, up to the **maximum carry-over** setting. This runs automatically overnight.
+Each person's **Carried over** days for a leave year are their **unused days** from the previous year, up to the **maximum carry-over** setting. CHAOTICA works this out live from their leave records, so it's right from the first day of the new year, and if last year's leave changes later (a late approval or cancellation), this year's carry-over follows.
 
-- The first time it runs for someone, it keeps whatever carry-over was already entered on their profile (so hand-entered figures aren't overwritten), and rolls over normally from then on.
-- An admin can still edit **Leave Carried Over** on a profile; the next automatic rollover replaces it at the following renewal date.
+- **Leave Carried Over** on a profile is the *opening* figure: it applies to the leave year shown next to it (**Carry-over Leave Year**). Each year after that is worked out automatically.
+- Changing **Leave Carried Over** or the **Leave Renewal Date** makes the figure apply to the person's current leave year.
+- A figure that has never been tied to a year is tied to the current year overnight, so it isn't counted again every year.
 - With automatic rollover turned off, the hand-entered figure is used as-is every year.
 
 ## Leave from Resource Manager
@@ -112,7 +113,7 @@ Admins set these under **Settings → Leave**:
 | Maximum carry-over | Most days carried over. `0` = none, `-1` = no limit. |
 | Fallback approver | Email of the person who gets requests when someone has no manager, unit lead or unit Manager. |
 
-The rollover can also be run by hand: `python manage.py leave_rollover --dry-run` shows what would change.
+To see everyone's current carry-over: `python manage.py leave_rollover --dry-run --show`.
 
 ## Related Topics
 
