@@ -55,6 +55,8 @@ If someone has **no active manager**, the request goes to a small group instead:
 2. people holding the unit's **Manager** role; or, if there are none,
 3. the **fallback approver** set in **Settings → Leave**.
 
+Whoever the request goes to can approve or decline it from **Manage leave**, even without the unit permission below.
+
 Anyone holding *Can approve leave requests* in the person's unit (by default the unit's **Manager** and **Service Delivery** roles) can approve it from **Manage leave**, under *Others in your units*; they just aren't notified. **Nobody can approve their own leave.**
 
 If nobody would be notified, the requester is warned on **My leave** and on the request form. The fix is to set their manager.

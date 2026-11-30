@@ -357,6 +357,10 @@ class LeaveRequest(models.Model):
             # Check if user has permission in any of the requester's current units...
             if user.has_perm("can_approve_leave_requests", membership.unit):
                 return True
+        # With no active manager, whoever the request was routed to can decide
+        # it (a unit lead, unit Manager or the configured fallback approver).
+        if not self.user.get_active_managers():
+            return self.get_fallback_approvers().filter(pk=user.pk).exists()
         return False
 
     def send_request_notification(self):

@@ -147,6 +147,28 @@ class NoManagerFallbackTests(_Base):
         with override_config(LEAVE_FALLBACK_APPROVER=""):
             self.assertEqual(list(self._leave().get_approvers()), [])
 
+    def test_configured_fallback_can_decide_and_see_it(self):
+        OrganisationalUnitMember.objects.filter(member=self.unit_manager).update(
+            left_date=timezone.now()
+        )
+        leave = self._leave()
+        with override_config(LEAVE_FALLBACK_APPROVER="newboss@route.com"):
+            self.assertTrue(leave.can_user_auth(self.new_boss))
+            http = TestHttpClient(HTTP_HOST="localhost")
+            http.force_login(self.new_boss)
+            resp = http.get(reverse("manage_leave"))
+            self.assertIn(leave.pk, [l.pk for l in resp.context["to_decide"]])
+        with override_config(LEAVE_FALLBACK_APPROVER=""):
+            self.assertFalse(leave.can_user_auth(self.new_boss))
+
+    def test_lead_without_approve_perm_can_decide(self):
+        self.unit.leads.add(self.boss)
+        OrganisationalUnitMember.objects.filter(unit=self.unit, member=self.boss).update(left_date=None)
+        from guardian.shortcuts import remove_perm
+
+        remove_perm("jobtracker.can_approve_leave_requests", self.boss, self.unit)
+        self.assertTrue(self._leave().can_user_auth(self.boss))
+
 
 class ReassignOnManagerChangeTests(_Base):
     def setUp(self):
