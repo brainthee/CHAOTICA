@@ -87,7 +87,22 @@ def request_own_leave(request):
 
     from ..utils.leave import non_working_weekdays, user_holidays
 
+    # Days already covered by the user's own approved / awaiting leave, marked
+    # on the picker (ISO date -> "Approved" / "Awaiting approval").
+    existing_days = {}
+    for other in request.user.leave_records.filter(
+        cancelled=False,
+        declined=False,
+        end_date__gte=timezone.now() - relativedelta(years=1),
+        start_date__lte=timezone.now() + relativedelta(years=2),
+    ):
+        day, last = other.local_start_day, other.local_end_day
+        while day <= last:
+            existing_days[day.isoformat()] = other.status_label
+            day += relativedelta(days=1)
+
     context = {
+        "existing_leave_days": existing_days,
         # JS getDay() numbering (Sun=0) for dimming days off on the picker.
         "non_working_js_days": [(d + 1) % 7 for d in non_working_weekdays(request.user)],
         "form": form,

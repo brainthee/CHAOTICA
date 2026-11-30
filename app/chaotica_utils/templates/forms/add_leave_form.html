@@ -34,9 +34,9 @@
         <div class="card-header"><h5 class="mb-0">Dates</h5></div>
         <div class="card-body">
           {{ form.start_day }}{{ form.end_day }}
-          <label class="form-label fs-9" for="leave-range">Days off</label>
+          <label class="form-label fs-9" for="leave-range-display">Days off</label>
           <input type="text" id="leave-range" class="form-control" placeholder="Pick a day, or a first and last day" autocomplete="off" readonly>
-          <div class="fs-10 text-body-tertiary mt-1">Click one day for a single day off, or your first and last day for a longer break.</div>
+          <div class="fs-10 text-body-tertiary mt-1" id="leave-range-help">Click your first and last day off. For a single day, click it twice.</div>
           {% for err in form.start_day.errors|add:form.end_day.errors %}<div class="text-danger fs-9 mt-1">{{ err }}</div>{% endfor %}
 
           <div class="row g-3 mt-1 fs-9">
@@ -103,6 +103,7 @@
 {{ block.super }}
 {{ holiday_dates|json_script:"leave-holidays" }}
 {{ non_working_js_days|json_script:"leave-days-off" }}
+{{ existing_leave_days|json_script:"leave-existing" }}
 <style>
   {% comment %}Picker themed to match the summary card. flatpickr.min.css loads after the theme (and Phoenix uses !important), so these are scoped to .leave-picker and assertive.{% endcomment %}
   .leave-picker.flatpickr-calendar {
@@ -141,6 +142,9 @@
   }
   .leave-picker .flatpickr-day.startRange:not(.endRange) { border-radius: .375rem 0 0 .375rem; }
   .leave-picker .flatpickr-day.endRange:not(.startRange) { border-radius: 0 .375rem .375rem 0; }
+  .leave-picker .flatpickr-day.leave-existing:not(.selected):not(.startRange):not(.endRange) {
+    background-image: repeating-linear-gradient(45deg, rgba(var(--phoenix-info-rgb), .22) 0 3px, transparent 3px 7px) !important;
+  }
   .leave-picker .flatpickr-day.leave-holiday::after {
     content: ""; position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px; margin-left: -2px;
     border-radius: 50%; background: var(--phoenix-warning);
@@ -168,6 +172,8 @@ $(function () {
   var startIn = form.find('input[name=start_day]'), endIn = form.find('input[name=end_day]');
   var holidays = JSON.parse(document.getElementById('leave-holidays').textContent || '{}');
   var daysOff = JSON.parse(document.getElementById('leave-days-off').textContent || '[0,6]');
+  var existing = JSON.parse(document.getElementById('leave-existing').textContent || '{}');
+  var rangeBeforeOpen = [];
   function iso(d) { return flatpickr.formatDate(d, 'Y-m-d'); }
   function nice(v) { return v ? flatpickr.formatDate(flatpickr.parseDate(v, 'Y-m-d'), 'D j M') : ''; }
 
@@ -212,22 +218,39 @@ $(function () {
     disableMobile: true,
     onReady: function (d, s, fp) {
       fp.calendarContainer.classList.add('leave-picker');
+      // The visible field is flatpickr's alt input: give it the label.
+      fp.altInput.id = 'leave-range-display';
+      fp.altInput.setAttribute('aria-describedby', 'leave-range-help');
       $(fp.calendarContainer).append(
         '<div class="leave-picker-legend">' +
         '<span><i style="box-shadow: inset 0 0 0 1px var(--phoenix-primary)"></i>Today</span>' +
         '<span><i style="background: var(--phoenix-warning)"></i>Public holiday</span>' +
-        '<span><i style="background: rgba(var(--phoenix-primary-rgb), .35)"></i>Your leave</span></div>');
+        '<span><i style="background: repeating-linear-gradient(45deg, var(--phoenix-info) 0 2px, transparent 2px 4px)"></i>Already booked</span></div>');
     },
     defaultDate: [startIn.val(), endIn.val()].filter(Boolean),
     onChange: function (dates) { if (dates.length === 2) { setRange(dates); } },
-    // A single click then closing the picker means a one-day request.
+    onOpen: function (dates) { rangeBeforeOpen = dates.slice(); },
+    // A single click then closing means a one-day request, unless a range
+    // was already set: then a stray click mustn't silently shrink it (click
+    // a day twice to choose just that day).
     onClose: function (dates, str, fp) {
-      if (dates.length === 1) { setRange(dates); fp.setDate([dates[0], dates[0]], false); }
+      if (dates.length !== 1) { return; }
+      if (rangeBeforeOpen.length === 2 && iso(rangeBeforeOpen[0]) !== iso(rangeBeforeOpen[1])) {
+        fp.setDate(rangeBeforeOpen, false);
+      } else {
+        setRange(dates); fp.setDate([dates[0], dates[0]], false);
+      }
     },
     onDayCreate: function (dObj, dStr, fp, dayElem) {
       var d = dayElem.dateObj, key = iso(d);
       if (daysOff.indexOf(d.getDay()) !== -1) { dayElem.classList.add('leave-weekend'); }
-      if (holidays[key]) { dayElem.classList.add('leave-holiday'); dayElem.title = holidays[key]; }
+      var notes = [];
+      if (holidays[key]) { dayElem.classList.add('leave-holiday'); notes.push(holidays[key]); }
+      if (existing[key]) { dayElem.classList.add('leave-existing'); notes.push('Your leave: ' + existing[key]); }
+      if (notes.length) {
+        dayElem.title = notes.join(' · ');
+        dayElem.setAttribute('aria-label', (dayElem.getAttribute('aria-label') || key) + ', ' + notes.join(', '));
+      }
     }
   });
   syncParts();

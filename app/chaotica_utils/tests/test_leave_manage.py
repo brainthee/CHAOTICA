@@ -167,3 +167,9 @@ class ManageLeaveTests(TestCase):
         self.assertEqual({l.user for l in self.leave.overlapping_team_leave(self.boss)}, {other_report})
         # The unit viewer sees unit colleagues, not the manager's other team.
         self.assertEqual({l.user for l in self.leave.overlapping_team_leave(self.viewer)}, {colleague})
+
+    def test_request_page_marks_existing_leave(self):
+        self.http.force_login(self.person)
+        resp = self.http.get(reverse("request_own_leave"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(self.leave.local_start_day.isoformat(), resp.context["existing_leave_days"])
