@@ -248,7 +248,7 @@ def manage_leave(request):
         key=lambda l: (not l.is_direct_report, l.start_date),
     )
     for l in to_decide:
-        _attach_review_context(l)
+        _attach_review_context(l, request.user)
         if not l.is_direct_report:
             # Which of their units gives me the say (for "why am I seeing this").
             l.decide_via_units = [
@@ -288,7 +288,7 @@ def manage_leave(request):
     return HttpResponse(template.render(context, request))
 
 
-def _attach_review_context(leave):
+def _attach_review_context(leave, viewer):
     """What an approver needs to decide: the requester's balance after this
     request, clashing scheduled work and who else is off."""
     from ..utils.leave import leave_balance, user_tz
@@ -303,7 +303,7 @@ def _attach_review_context(leave):
         else balance.available
     )
     leave.review_work = list(leave.overlapping_work_slots())
-    leave.review_team_off = list(leave.overlapping_team_leave()[:8])
+    leave.review_team_off = list(leave.overlapping_team_leave(viewer)[:8])
     return leave
 
 
@@ -343,7 +343,7 @@ def manage_leave_auth_request(request, pk):
             # Fall through and re-render so the reviewer sees its current state.
             data["form_is_valid"] = False
 
-    _attach_review_context(leave)
+    _attach_review_context(leave, request.user)
     data["html_form"] = loader.render_to_string(
         "modals/leave_auth.html",
         {"leave": leave, "can_decide": can_decide},

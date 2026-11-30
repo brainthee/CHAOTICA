@@ -151,3 +151,19 @@ class ManageLeaveTests(TestCase):
         self.assertNotIn("Private detail", sent.call_args[0][0].message)
         self.http.force_login(self.person)
         self.assertContains(self.http.get(reverse("view_own_leave")), "Private detail")
+
+    def test_also_off_limited_to_what_the_viewer_may_see(self):
+        colleague = User.objects.create_user(email="colleague@mgr.com", password="pw")
+        OrganisationalUnitMember.objects.create(unit=self.unit, member=colleague)
+        other_report = User.objects.create_user(email="report2@mgr.com", password="pw")
+        other_report.manager = self.boss
+        other_report.save()
+        for who in (colleague, other_report):
+            LeaveRequest.objects.create(
+                user=who, start_date=self.leave.start_date, end_date=self.leave.end_date,
+                type_of_leave=LeaveRequestTypes.ANNUAL_LEAVE,
+            )
+        # The manager has no rights in the unit: only their own report shows.
+        self.assertEqual({l.user for l in self.leave.overlapping_team_leave(self.boss)}, {other_report})
+        # The unit viewer sees unit colleagues, not the manager's other team.
+        self.assertEqual({l.user for l in self.leave.overlapping_team_leave(self.viewer)}, {colleague})

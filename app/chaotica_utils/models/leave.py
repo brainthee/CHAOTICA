@@ -19,6 +19,24 @@ def _leave_working_hours(user):
     return working_hours(user)
 
 
+def leave_visible_unit_ids(viewer):
+    """Units whose members' leave ``viewer`` may see (view-all or approve),
+    cached on the instance."""
+    if not hasattr(viewer, "_leave_visible_units"):
+        from guardian.shortcuts import get_objects_for_user
+        from jobtracker.models import OrganisationalUnit
+
+        viewer._leave_visible_units = set(
+            get_objects_for_user(
+                viewer,
+                ["jobtracker.can_view_all_leave_requests", "jobtracker.can_approve_leave_requests"],
+                OrganisationalUnit,
+                any_perm=True,
+            ).values_list("pk", flat=True)
+        )
+    return viewer._leave_visible_units
+
+
 class LeaveRequest(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -170,19 +188,24 @@ class LeaveRequest(models.Model):
             .order_by("start")
         )
 
-    def overlapping_team_leave(self):
-        """Approved / awaiting leave of people sharing a unit or manager with
-        the requester, overlapping these dates — "who else is off"."""
+    def overlapping_team_leave(self, viewer=None):
+        """Approved / awaiting leave overlapping these dates of people in the
+        requester's current units, or sharing their manager — "who else is
+        off". With ``viewer``, only what they may see: colleagues in units
+        where they can view or approve leave, plus their own reports."""
         from jobtracker.models.orgunit import OrganisationalUnitMember
 
-        unit_ids = self.user.unit_memberships.filter(left_date__isnull=True).values(
-            "unit_id"
+        unit_ids = set(
+            self.user.unit_memberships.filter(left_date__isnull=True).values_list("unit_id", flat=True)
         )
+        managers = [m.pk for m in self.user.get_active_managers()]
+        if viewer is not None and not viewer.is_superuser:
+            unit_ids &= leave_visible_unit_ids(viewer)
+            managers = [pk for pk in managers if pk == viewer.pk]
         colleagues = OrganisationalUnitMember.objects.filter(
             unit_id__in=unit_ids, left_date__isnull=True
         ).values("member_id")
         q = models.Q(user_id__in=colleagues)
-        managers = [m.pk for m in self.user.get_active_managers()]
         if managers:
             q |= models.Q(user__manager_id__in=managers) | models.Q(
                 user__acting_manager_id__in=managers
