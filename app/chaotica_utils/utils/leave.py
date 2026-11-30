@@ -240,7 +240,9 @@ def leave_balance(user, on=None, year_start=None):
         if leave.authorised:
             taken += leave.affected_days(window_start, now)
             booked += leave.affected_days(now, window_end)
-        else:
+        elif leave.end_date > timezone.now():
+            # Undecided requests hold days only until they're over; one
+            # nobody decided before its dates passed no longer reserves any.
             awaiting += leave.affected_days(window_start, window_end)
 
     return LeaveBalance(

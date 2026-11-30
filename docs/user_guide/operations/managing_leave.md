@@ -15,7 +15,7 @@ Open **My Leave** from your user menu (top right). The balance card shows the cu
 | **Carried over** | Unused days brought in from last year (see [Carry-over](#carry-over)). |
 | **Taken** | Approved leave that has already happened. |
 | **Booked** | Approved leave still to come. |
-| **Awaiting approval** | Requests not decided yet. |
+| **Awaiting approval** | Requests not decided yet (only until their dates have passed). |
 
 The big number is **days left** (entitlement + carried over − taken − booked). Underneath, it tells you what you'd have left if everything awaiting approval were approved. The bar shows used (blue) and awaiting (amber).
 

@@ -81,6 +81,10 @@ class BalanceTests(_Base):
         self.assertEqual(bal.remaining, Decimal("28"))
         self.assertEqual(bal.available, Decimal("23.00"))
 
+    def test_undecided_request_in_the_past_no_longer_held(self):
+        self._week(datetime.date(2026, 11, 2), authorised=False)
+        self.assertEqual(leave_balance(self.user).awaiting, Decimal("0"))
+
     def test_29_february_renewal_does_not_crash(self):
         self.user.contracted_leave_renewal = datetime.date(2024, 2, 29)
         start, end = leave_year_bounds(self.user)
