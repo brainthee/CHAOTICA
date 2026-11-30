@@ -7,8 +7,8 @@
       {% include 'partials/leave/status_badge.html' %}
       {% if leave.is_direct_report %}<span class="badge badge-phoenix badge-phoenix-primary">Your report</span>{% endif %}
     </div>
-    <div class="fs-6 fw-semibold mt-1">{{ leave.display_range }}</div>
-    <div class="fs-9 text-body-secondary">
+    <div class="fs-8 fw-semibold text-body-emphasis mt-1">{{ leave.display_range }}</div>
+    <div class="fs-9 text-body-tertiary">
       {{ leave.days|floatformat:"-2" }} working day{{ leave.days|pluralize }} &middot; {{ leave.get_type_of_leave_display }} &middot; requested {{ leave.requested_on|date:"j M Y" }}
     </div>
     {% if leave.notes %}<div class="fs-9 mt-1"><i class="fas fa-quote-left text-body-tertiary me-1"></i>{{ leave.notes }}</div>{% endif %}
@@ -16,20 +16,20 @@
   </div>
 </div>
 
-<div class="row g-2 fs-9">
-  <div class="col-12 col-md-4">
-    <div class="rounded bg-body-secondary p-2 h-100">
-      <div class="text-body-secondary">Balance after</div>
+<div class="row g-0 border border-translucent rounded fs-9">
+  <div class="col-12 col-md-4 p-3 border-bottom border-bottom-md-0 border-end-md border-translucent">
+    <div>
+      <div class="text-body-tertiary mb-1">Balance after</div>
       <div class="fw-bold fs-8 {% if leave.review_available_after < 0 %}text-danger{% endif %}">{{ leave.review_available_after|floatformat:"-2" }} days</div>
       <div class="fs-10 text-body-tertiary">of {{ leave.review_balance.total|floatformat:"-2" }} this leave year</div>
     </div>
   </div>
-  <div class="col-12 col-md-4">
-    <div class="rounded bg-body-secondary p-2 h-100">
-      <div class="text-body-secondary">Scheduled work</div>
+  <div class="col-12 col-md-4 p-3 border-bottom border-bottom-md-0 border-end-md border-translucent">
+    <div>
+      <div class="text-body-tertiary mb-1">Scheduled work</div>
       {% if leave.review_work %}
-        <div class="fw-bold fs-8 text-warning">{{ leave.review_work|length }} clash{{ leave.review_work|length|pluralize:"es" }}</div>
-        <ul class="list-unstyled fs-10 mb-0">
+        <div class="fw-bold fs-8 text-warning-emphasis">{{ leave.review_work|length }} clash{{ leave.review_work|length|pluralize:"es" }}</div>
+        <ul class="list-unstyled fs-10 text-body-secondary mt-1 mb-0">
           {% for slot in leave.review_work|slice:":3" %}
             <li>{% if slot.phase %}<a href="{{ slot.phase.get_absolute_url }}">{{ slot.phase }}</a>{% else %}Work{% endif %} &middot; {{ slot.start|date:"j M" }}{% if slot.end|date:"Ymd" != slot.start|date:"Ymd" %}&ndash;{{ slot.end|date:"j M" }}{% endif %}</li>
           {% endfor %}
@@ -40,12 +40,12 @@
       {% endif %}
     </div>
   </div>
-  <div class="col-12 col-md-4">
-    <div class="rounded bg-body-secondary p-2 h-100">
-      <div class="text-body-secondary">Also off then</div>
+  <div class="col-12 col-md-4 p-3">
+    <div>
+      <div class="text-body-tertiary mb-1">Also off then</div>
       {% if leave.review_team_off %}
         <div class="fw-bold fs-8">{{ leave.review_team_off|length }} {% if leave.review_team_off|length == 8 %}or more {% endif %}{{ leave.review_team_off|length|pluralize:"person,people" }}</div>
-        <ul class="list-unstyled fs-10 mb-0">
+        <ul class="list-unstyled fs-10 text-body-secondary mt-1 mb-0">
           {% for other in leave.review_team_off|slice:":3" %}
             <li>{{ other.user.get_full_name|default:other.user.email }} &middot; {{ other.local_start_day|date:"j M" }}{% if other.local_end_day != other.local_start_day %}&ndash;{{ other.local_end_day|date:"j M" }}{% endif %}{% if other.status_key == 'awaiting' %} <span class="text-warning">(awaiting)</span>{% endif %}</li>
           {% endfor %}

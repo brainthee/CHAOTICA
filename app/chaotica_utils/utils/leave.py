@@ -426,9 +426,14 @@ def assess_request(user, start, end, type_of_leave, exclude_pk=None):
     breakdown = request_breakdown(leave, work_clashes) if end > start else []
     work_days = sum(1 for r in breakdown if r.work)
     if work_clashes:
+        if work_days == 1:
+            clash = "on 1 of these days"
+        elif work_days:
+            clash = f"on {work_days} of these days"
+        else:
+            clash = "during this leave"
         warnings.append(
-            f"You're scheduled to work on {work_days or 'some'} of these day{'' if work_days == 1 else 's'} "
-            "(see the day-by-day list). Your scheduler will need to rearrange it."
+            f"You're scheduled to work {clash} (see Day by day). Your scheduler will need to rearrange it."
         )
 
     managers = user.get_active_managers()

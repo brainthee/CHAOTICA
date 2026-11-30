@@ -1,86 +1,83 @@
 {% comment %}Live summary beside the request form. Context: form, assessment (RequestAssessment or None), balance.{% endcomment %}
 <div class="card">
-  <div class="card-header"><h5 class="mb-0">Summary</h5></div>
-  <div class="card-body">
-    {% if not assessment %}
+  <div class="card-header d-flex align-items-center justify-content-between gap-2">
+    <h5 class="mb-0">Summary</h5>
+    {% if assessment %}<span class="fs-9 text-body-tertiary text-end">{{ assessment.leave.display_range }}</span>{% endif %}
+  </div>
+
+  {% if not assessment %}
+    <div class="card-body">
       <p class="text-body-tertiary fs-9 mb-0">Pick your dates to see how many days this uses.</p>
-    {% else %}
-      <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-3">
-        <div>
-          <div class="fs-9 text-body-secondary">{{ assessment.leave.display_range }}</div>
-          <span class="fs-4 fw-bold text-body-emphasis">{{ assessment.days|floatformat:"-2" }}</span>
-          <span class="text-body-secondary">working day{{ assessment.days|pluralize }}</span>
+    </div>
+  {% else %}
+    <div class="card-body">
+      <div class="row g-0 border border-translucent rounded mb-3">
+        <div class="col-6 p-3 border-end border-translucent">
+          <div class="fs-9 text-body-tertiary mb-1">Uses</div>
+          <div class="fs-6 fw-bold text-body-emphasis">{{ assessment.days|floatformat:"-2" }} <span class="fs-9 fw-normal text-body-secondary">working day{{ assessment.days|pluralize }}</span></div>
         </div>
-        <div class="text-end fs-9">
-          <div class="text-body-secondary">Available after this</div>
-          <div class="fw-bold fs-8 {% if assessment.available_after < 0 %}text-danger{% endif %}">{{ assessment.available_after|floatformat:"-2" }}</div>
+        <div class="col-6 p-3">
+          <div class="fs-9 text-body-tertiary mb-1">Left after this</div>
+          <div class="fs-6 fw-bold {% if assessment.available_after < 0 %}text-danger{% else %}text-body-emphasis{% endif %}">{{ assessment.available_after|floatformat:"-2" }} <span class="fs-9 fw-normal text-body-secondary">day{{ assessment.available_after|pluralize }}</span></div>
         </div>
       </div>
       {% if assessment.balance.year_start != balance.year_start %}
-        <p class="fs-10 text-body-tertiary mt-n2">Counts against the leave year starting {{ assessment.balance.year_start|date:"j M Y" }}.</p>
+        <p class="fs-9 text-body-tertiary mt-n2 mb-3">Counts against the leave year starting {{ assessment.balance.year_start|date:"j M Y" }}.</p>
       {% endif %}
 
-      {% if assessment.errors %}
-        <div class="alert alert-phoenix-danger fs-9 py-2 mb-3">
-          <ul class="mb-0 ps-3">{% for e in assessment.errors %}<li>{{ e }}</li>{% endfor %}</ul>
-        </div>
-      {% endif %}
-      {% if assessment.warnings %}
-        <div class="alert alert-phoenix-warning fs-9 py-2 mb-3">
-          <ul class="mb-0 ps-3">{% for w in assessment.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
-        </div>
+      {% if assessment.errors or assessment.warnings %}
+        <ul class="list-unstyled fs-9 mb-3">
+          {% for e in assessment.errors %}
+            <li class="d-flex gap-2 mb-1 text-danger"><i class="fas fa-circle-xmark mt-1"></i><span>{{ e }}</span></li>
+          {% endfor %}
+          {% for w in assessment.warnings %}
+            <li class="d-flex gap-2 mb-1 text-warning-emphasis"><i class="fas fa-triangle-exclamation mt-1"></i><span>{{ w }}</span></li>
+          {% endfor %}
+        </ul>
       {% endif %}
 
       {% if assessment.breakdown %}
-        <h6 class="text-body-secondary fs-9 text-uppercase mb-2">Day by day</h6>
-        <div class="table-responsive scrollbar mb-1" style="max-height: 22rem">
-          <table class="table table-sm fs-9 mb-0">
-            <thead>
+        <h5 class="fs-8 mb-2">Day by day</h5>
+        <div class="table-responsive scrollbar" style="max-height: 22rem">
+          <table class="table table-sm align-middle fs-9 mb-0">
+            <thead class="position-sticky top-0 bg-body-emphasis" style="z-index: 1">
               <tr class="text-body-secondary">
-                <th class="ps-0">Date</th>
+                <th>Date</th>
                 <th>Counts as</th>
-                <th class="text-end pe-0">Days</th>
+                <th class="text-end">Days</th>
               </tr>
             </thead>
             <tbody>
               {% for row in assessment.breakdown %}
-                <tr class="{% if row.skipped %}text-body-tertiary{% endif %}">
-                  <td class="ps-0 text-nowrap">{{ row.day|date:"D j M" }}</td>
+                <tr>
+                  <td class="text-nowrap {% if row.skipped %}text-body-tertiary{% endif %}">{{ row.day|date:"D j M" }}</td>
                   <td>
-                    {% if row.skipped %}
-                      {{ row.label }} &middot; not counted
-                    {% else %}
-                      {{ row.label }}
-                    {% endif %}
+                    <span class="{% if row.skipped %}text-body-tertiary{% endif %}">{{ row.label }}</span>
                     {% for name in row.work %}
-                      <div><span class="badge badge-phoenix badge-phoenix-warning text-wrap text-start" title="Scheduled work this day"><i class="fas fa-briefcase me-1"></i>{{ name }}</span></div>
+                      <div class="fs-10 text-warning-emphasis text-truncate" style="max-width: 18rem" title="Scheduled: {{ name }}"><i class="fas fa-briefcase me-1"></i>{{ name }}</div>
                     {% endfor %}
                   </td>
-                  <td class="text-end pe-0">{% if row.skipped %}&ndash;{% else %}{{ row.counted|floatformat:"-2" }}{% endif %}</td>
+                  <td class="text-end {% if row.skipped %}text-body-tertiary{% endif %}">{% if row.skipped %}&ndash;{% else %}{{ row.counted|floatformat:"-2" }}{% endif %}</td>
                 </tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
-        {% if assessment.total_calendar_days > assessment.breakdown|length %}
-          <p class="fs-10 text-body-tertiary mb-1">Showing the first {{ assessment.breakdown|length }} of {{ assessment.total_calendar_days }} days.</p>
-        {% endif %}
-        <p class="fs-10 text-body-tertiary mb-3">Weekends and the public holidays recorded for your country ({{ request.user.country.name }}) aren't counted. If a holiday is missing, tell whoever manages holidays.</p>
+        <p class="fs-10 text-body-tertiary mt-2 mb-0">
+          {% if assessment.total_calendar_days > assessment.breakdown|length %}Showing the first {{ assessment.breakdown|length }} of {{ assessment.total_calendar_days }} days. {% endif %}
+          Weekends and public holidays recorded for {{ request.user.country.name }} aren't counted. If one's missing, ask whoever manages holidays.
+        </p>
       {% endif %}
+    </div>
 
-      <h6 class="text-body-secondary fs-9 text-uppercase mb-2">Goes to</h6>
+    <div class="card-footer fs-9">
       {% if assessment.approvers %}
-        <ul class="list-unstyled fs-9 mb-1">
-          {% for a in assessment.approvers %}<li><i class="fas fa-user-check text-body-tertiary me-1"></i>{{ a.get_full_name|default:a.email }}</li>{% endfor %}
-        </ul>
-        {% if assessment.approver_is_fallback %}
-          <p class="fs-10 text-body-tertiary mb-0">You have no manager set, so this goes to your unit's lead or manager.</p>
-        {% endif %}
+        <span class="text-body-tertiary">Goes to</span>
+        <span class="fw-semibold text-body-emphasis">{% for a in assessment.approvers %}{{ a.get_full_name|default:a.email }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+        {% if assessment.approver_is_fallback %}<div class="fs-10 text-body-tertiary mt-1">You have no manager set, so this goes to your unit's lead or manager.</div>{% endif %}
       {% else %}
-        <div class="alert alert-phoenix-danger fs-9 py-2 mb-0">
-          You have no manager set and nobody is set to approve leave for your unit, so nobody will be notified. Ask whoever manages users to set your manager.
-        </div>
+        <span class="text-danger"><i class="fas fa-circle-xmark me-1"></i>Nobody will be notified: you have no manager set and nobody is set to approve leave for your unit. Ask whoever manages users to set your manager.</span>
       {% endif %}
-    {% endif %}
-  </div>
+    </div>
+  {% endif %}
 </div>
