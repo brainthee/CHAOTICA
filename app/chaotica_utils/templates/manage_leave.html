@@ -157,7 +157,7 @@ $(function () {
       .done(function (d) {
         if (d.form_is_valid) {
           Swal.fire({ toast: true, position: 'top-end', icon: 'success', timer: 3000,
-                      showConfirmButton: false, title: d.message });
+                      showConfirmButton: false, titleText: d.message });
           card.slideUp(200, function () {
             var group = card.closest('.js-leave-group');
             card.remove();
