@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.db import models
 from django.db.models import Q, Count, Avg
 from django.db.models.functions import Lower
@@ -1197,35 +1198,48 @@ class User(AbstractUser):
             return False
 
     #: Fields whose change re-pins carry-over to the current leave year.
-    _LEAVE_OPENING_FIELDS = ("carry_over_leave", "contracted_leave_renewal")
+    def _leave_carry_snapshot(self):
+        return self.__dict__.get("carry_over_leave")
 
     @classmethod
     def from_db(cls, db, field_names, values):
         instance = super().from_db(db, field_names, values)
-        instance._leave_opening_snapshot = tuple(
-            instance.__dict__.get(f) for f in cls._LEAVE_OPENING_FIELDS
-        )
+        instance._leave_carry_before = instance._leave_carry_snapshot()
         return instance
 
+    def refresh_from_db(self, *args, **kwargs):
+        super().refresh_from_db(*args, **kwargs)
+        self._leave_carry_before = self._leave_carry_snapshot()
+
     def _repin_leave_opening_year(self, kwargs):
-        """A new or edited carry-over (or a moved renewal date) applies to the
-        person's current leave year; without this, an edit could land on a
-        stale year and vanish, or last year's leave be counted twice."""
-        current = tuple(self.__dict__.get(f) for f in self._LEAVE_OPENING_FIELDS)
-        before = getattr(self, "_leave_opening_snapshot", None)
-        if self.pk is not None and (before is None or current == before or None in before):
-            return
+        """A new or edited carry-over figure applies to the person's current
+        leave year (otherwise an edit could land on a stale year and vanish).
+        Moving the renewal date doesn't re-pin: the pinned date is read as
+        "the leave year containing it" (utils.leave.opening_year)."""
+        # Coerce raw values (e.g. strings from the CSV importer) first, so the
+        # comparison and the year maths see real Decimals and dates.
+        for name in ("carry_over_leave", "contracted_leave_renewal"):
+            if name in self.__dict__ and self.__dict__[name] is not None:
+                setattr(self, name, self._meta.get_field(name).to_python(self.__dict__[name]))
         update_fields = kwargs.get("update_fields")
-        if update_fields is not None and not set(update_fields) & set(self._LEAVE_OPENING_FIELDS):
+        if update_fields is not None and "carry_over_leave" not in update_fields:
             return
+        current = self._leave_carry_snapshot()
+        if self.pk is not None:
+            if not hasattr(self, "_leave_carry_before") or current is None:
+                return  # not loaded from the DB / deferred: can't tell
+            before = self._leave_carry_before
+            if before is not None and current is not None and Decimal(str(before)) == Decimal(str(current)):
+                return
         from ..utils.leave import leave_year_bounds
 
-        for attr in ("_leave_carry_cache", "_leave_balance_cache"):
-            self.__dict__.pop(attr, None)
         self.leave_carry_over_year = leave_year_bounds(self)[0]
+        # Computed before units were attached / with the old figure: drop them.
+        for attr in [k for k in self.__dict__ if k.startswith("_leave_") and k.endswith("_cache")]:
+            self.__dict__.pop(attr, None)
         if update_fields is not None:
             kwargs["update_fields"] = list(set(update_fields) | {"leave_carry_over_year"})
-        self._leave_opening_snapshot = current
+        self._leave_carry_before = current
 
     def save(self, *args, **kwargs):
         self._repin_leave_opening_year(kwargs)

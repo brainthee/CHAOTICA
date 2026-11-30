@@ -168,8 +168,10 @@ def _local_midnight(user, day):
 
 def opening_year(user):
     """Start of the leave year the hand-entered ``carry_over_leave`` applies
-    to (``leave_carry_over_year``; the current year until it's recorded)."""
-    return user.leave_carry_over_year or leave_year_bounds(user)[0]
+    to: the year containing ``leave_carry_over_year`` (so it survives a moved
+    renewal date), or the current year until one is recorded."""
+    pinned = user.leave_carry_over_year
+    return leave_year_bounds(user, pinned)[0] if pinned else leave_year_bounds(user)[0]
 
 
 def carry_over_for_year(user, year_start):

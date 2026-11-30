@@ -154,15 +154,33 @@ class CarryOverTests(_Base):
             leave_balance(self.user, year_start=datetime.date(2025, 9, 1)).carried_over, Decimal("0")
         )
 
-    def test_editing_carry_over_or_renewal_repins_to_current_year(self):
+    def test_editing_carry_over_repins_to_current_year(self):
         self._pin("2", datetime.date(2024, 9, 1))
         self.user.carry_over_leave = Decimal("4")
         self.user.save()
         self.assertEqual(User.objects.get(pk=self.user.pk).leave_carry_over_year, datetime.date(2026, 9, 1))
-        self._pin("2", datetime.date(2024, 9, 1))
-        self.user.contracted_leave_renewal = datetime.date(2023, 4, 1)
+
+    @override_config(LEAVE_CARRY_OVER_MAX=-1)
+    def test_moving_renewal_keeps_the_figure_on_its_period(self):
+        # 5 days opened Sep 2024; moving renewal to 1 Jan must not bring the
+        # old 5 back as this year's carry-over.
+        self._pin("5", datetime.date(2024, 9, 1))
+        self.user.contracted_leave_renewal = datetime.date(2023, 1, 1)
         self.user.save()
-        self.assertEqual(User.objects.get(pk=self.user.pk).leave_carry_over_year, datetime.date(2026, 4, 1))
+        user = User.objects.get(pk=self.user.pk)
+        self.assertEqual(user.leave_carry_over_year, datetime.date(2024, 9, 1))
+        # Opening year is now 2024 (Jan-Dec); 2025 carried the unused 30 of
+        # 2024, 2026 the unused 55 of 2025: nothing to do with the old 5.
+        self.assertEqual(leave_balance(user).carried_over, Decimal("55.00"))
+
+    def test_csv_style_string_values_save(self):
+        user = User.objects.get(pk=self.user.pk)
+        user.contracted_leave_renewal = "2024-09-01"
+        user.carry_over_leave = "3"
+        user.save()  # must not crash, and "3" == 3.00 is no change
+        user = User.objects.get(pk=self.user.pk)
+        self.assertEqual(user.contracted_leave_renewal, datetime.date(2024, 9, 1))
+        self.assertEqual(user.carry_over_leave, Decimal("3"))
 
     def test_unrelated_save_does_not_repin(self):
         self._pin("2", datetime.date(2025, 9, 1))
