@@ -155,11 +155,15 @@
 $(function () {
   var form = $('#leave-request-form');
   var timer = null;
+  var previewSeq = 0;
   function refreshSummary() {
-    var data = form.find(':input').not('[name=csrfmiddlewaretoken]').serialize();
-    $.get(form.data('preview-url') + '?' + data, function (d) {
-      $('#leave-request-summary').html(d.html);
-    });
+    // Only what the summary depends on (notes could make the URL too long),
+    // and ignore any response that's been overtaken by a newer one.
+    var data = form.find(':input').not('[name=csrfmiddlewaretoken], [name=notes], [name=acknowledge]').serialize();
+    var seq = ++previewSeq;
+    $.ajax({ url: form.data('preview-url') + '?' + data, dataType: 'json',
+             headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .done(function (d) { if (seq === previewSeq) { $('#leave-request-summary').html(d.html); } });
   }
   var startIn = form.find('input[name=start_day]'), endIn = form.find('input[name=end_day]');
   var holidays = JSON.parse(document.getElementById('leave-holidays').textContent || '{}');
