@@ -260,3 +260,15 @@ class PublicHolidayTests(_Base):
     def test_existing_leave_recounted(self):
         leave = self._leave(self._dt(datetime.date(2026, 12, 21), 9), self._dt(datetime.date(2026, 12, 25), 17, 30))
         self.assertEqual(leave.affected_days(), 4)
+
+
+class RequestRangeLimitTests(_Base):
+    _Req = RequestFormTests._Req
+    _form = RequestFormTests._form
+
+    def test_more_than_a_year_rejected(self):
+        self.assertIn("end_day", self._form(start_day="2026-12-07", end_day="2027-12-31").errors)
+
+    def test_far_future_or_past_rejected(self):
+        self.assertIn("start_day", self._form(start_day="2260-01-01", end_day="2260-01-02").errors)
+        self.assertIn("start_day", self._form(start_day="1700-01-01", end_day="1700-01-02").errors)

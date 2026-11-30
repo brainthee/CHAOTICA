@@ -643,6 +643,7 @@ class LeaveRequestForm(forms.ModelForm):
     # On a one-day request start_part picks full / morning / afternoon; over
     # several days only an afternoon start (and a morning end) make sense.
     START_PARTS = (("full", "Full day"), ("am", "Morning only"), ("pm", "Afternoon only"))
+    MAX_SPAN_DAYS = 366
     END_PARTS = (("full", "Full day"), ("am", "Morning only"))
 
     # Set by the single date-range picker on the page (hidden inputs).
@@ -681,6 +682,17 @@ class LeaveRequestForm(forms.ModelForm):
             return cleaned
         if end_day < start_day:
             self.add_error("end_day", "The last day is before the first day.")
+            return cleaned
+        # Keep requests (and the live preview, which shares this form) to
+        # sensible dates: counting walks every day, so unbounded ranges are slow.
+        from ..utils.leave import user_today
+
+        today = user_today(self.request.user)
+        if (end_day - start_day).days > self.MAX_SPAN_DAYS:
+            self.add_error("end_day", "A request can cover at most a year. Split longer leave into separate requests.")
+            return cleaned
+        if start_day < today - timedelta(days=366) or end_day > today + timedelta(days=731):
+            self.add_error("start_day", "Choose dates within the last year and the next two years.")
             return cleaned
         start_part = cleaned.get("start_part") or "full"
         end_part = cleaned.get("end_part") or "full"
