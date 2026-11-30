@@ -461,7 +461,16 @@ def assess_request(user, start, end, type_of_leave, exclude_pk=None):
             if end > start
             else Decimal("0")
         )
-        year_parts.append(YearPart(balance=bal, days=part, available_after=bal.available - part if counts else bal.available))
+        available = bal.available
+        if year_parts and config.LEAVE_AUTO_ROLLOVER and year_start > opening_year(user):
+            # This year's carry-over assumes last year's unused days stay
+            # unused; this request (and anything awaiting) uses some of them.
+            prev = year_parts[-1]
+            cap = carry_over_cap()
+            left = max(prev.available_after, Decimal("0"))
+            carried = (min(left, cap) if cap is not None else left).quantize(TWO_DP, rounding=ROUND_DOWN)
+            available -= max(bal.carried_over - carried, Decimal("0"))
+        year_parts.append(YearPart(balance=bal, days=part, available_after=available - part if counts else available))
         year_start, year_end = leave_year_bounds(user, year_end + datetime.timedelta(days=1))
     balance, available_after = year_parts[0].balance, year_parts[0].available_after
     if counts and not errors:
@@ -471,7 +480,7 @@ def assess_request(user, start, end, type_of_leave, exclude_pk=None):
                     f" in the leave year from {yp.balance.year_start:%-d %b %Y}" if len(year_parts) > 1 else ""
                 )
                 msg = (
-                    f"This needs {yp.days} day(s){where} but you only have {yp.balance.available} "
+                    f"This needs {yp.days} day(s){where} but you only have {yp.available_after + yp.days} "
                     f"available (after requests already awaiting approval)."
                 )
                 (errors if config.LEAVE_ENFORCE_LIMIT else warnings).append(msg)
