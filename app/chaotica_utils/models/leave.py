@@ -324,6 +324,9 @@ class LeaveRequest(models.Model):
             return False
         if self.cancelled:
             return False
+        if self.declined:
+            # Nothing to withdraw: it was already turned down.
+            return False
         return True
 
     def get_fallback_approvers(self):
@@ -560,8 +563,8 @@ class LeaveRequest(models.Model):
 
         with transaction.atomic():
             self._lock()
-            if self.cancelled:
-                return
+            if not self.can_cancel():
+                return False
             # Set our important fields
             self.cancelled = True
             self.cancelled_on = timezone.now()
@@ -572,7 +575,9 @@ class LeaveRequest(models.Model):
             slot = self.timeslot
             self.timeslot = None
             self.save()
-            if slot is not None:
+            # Older approvals could share one slot (get_or_create); keep it
+            # while another request still uses it, or the cascade deletes that.
+            if slot is not None and not LeaveRequest.objects.filter(timeslot=slot).exists():
                 slot.delete()
         from ..audit import record_audit
         from ..models import AuditVerb, AuditCategory
@@ -585,3 +590,4 @@ class LeaveRequest(models.Model):
             changes={"cancelled": [False, True]},
         )
         self.send_cancelled_notification()
+        return True

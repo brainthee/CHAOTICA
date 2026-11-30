@@ -173,3 +173,19 @@ class ManageLeaveTests(TestCase):
         resp = self.http.get(reverse("request_own_leave"))
         self.assertEqual(resp.status_code, 200)
         self.assertIn(self.leave.local_start_day.isoformat(), resp.context["existing_leave_days"])
+
+    def test_cancelling_keeps_a_slot_another_request_shares(self):
+        self.leave.authorise(self.boss)
+        legacy = LeaveRequest.objects.create(
+            user=self.person, start_date=self.leave.start_date, end_date=self.leave.end_date,
+            type_of_leave=LeaveRequestTypes.ANNUAL_LEAVE, authorised=True, timeslot=self.leave.timeslot,
+        )
+        self.assertTrue(self.leave.cancel())
+        legacy.refresh_from_db()
+        self.assertTrue(legacy.authorised)
+        self.assertIsNotNone(legacy.timeslot_id)
+
+    def test_declined_request_cannot_be_cancelled(self):
+        self.leave.decline(self.boss)
+        self.assertFalse(self.leave.can_cancel())
+        self.assertFalse(self.leave.cancel())

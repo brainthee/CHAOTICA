@@ -405,9 +405,7 @@ def cancel_own_leave(request, pk):
 
         # We need to check which button was pressed... accept or reject!
         if request.POST.get("user_action") == "approve_action":
-            # Approve it!
-            leave.cancel()
-            data["form_is_valid"] = True
+            data["form_is_valid"] = bool(leave.cancel())
         else:
             # invalid choice...
             return HttpResponseBadRequest()
