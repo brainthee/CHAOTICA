@@ -26,7 +26,7 @@ The page also tells you **who your requests go to**, lists what's **coming up** 
 ## Requesting leave
 
 1. On **My leave**, click **Request leave**. Your balance is shown in a slim bar at the top.
-2. In **Days off**, pick your dates on the calendar: click one day for a single day off, or your first and last day for a longer break. Weekends are greyed out and public holidays are marked (hover for the name).
+2. In **Days off**, pick your dates on the calendar: click your first and last day off. For a single day, click it twice. Days your unit doesn't work are greyed out, public holidays have an amber dot, and days you've already booked (approved or awaiting) are hatched; hover a day for details.
     - **One day:** choose **Full day**, **Morning only** or **Afternoon only**.
     - **Several days:** half days only apply at the ends — choose **Afternoon only** for your first day and/or **Morning only** for your last day.
 3. Optionally add a **note for your approver**.
@@ -61,7 +61,7 @@ Anyone holding *Can approve leave requests* in the person's unit (by default the
 
 If nobody would be notified, the requester is warned on **My leave** and on the request form. The fix is to set their manager.
 
-When someone's manager or acting manager changes, or a manager is deactivated or reactivated, their open requests move to the new approvers straight away (notifications included).
+When someone's manager or acting manager changes, or a manager is deactivated or reactivated, their open requests move to the new approvers straight away: the new approvers can decide them and will get later updates about them. They aren't sent a fresh "leave requested" notification for requests made before the change, so it's worth telling them.
 
 People can't set their own manager, acting manager or leave allowance; their manager or an admin does, on the profile's edit page or in bulk with **Users → Import Managers** (see [User Management](../team/user_management.md#setting-managers-in-bulk)).
 
