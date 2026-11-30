@@ -234,6 +234,8 @@ class LeaveRequest(models.Model):
             )
             .exclude(user=self.user)
             .select_related("user")
+            # Their dates are shown in their own unit's timezone.
+            .prefetch_related("user__unit_memberships__unit")
             .distinct()
             .order_by("start_date")
         )
