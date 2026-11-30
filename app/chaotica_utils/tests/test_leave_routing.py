@@ -340,3 +340,61 @@ class ManagerImportTests(_Base):
     def test_missing_email_column_rejected(self):
         resp = self._upload("name,manager_email\nx,y\n")
         self.assertRedirects(resp, self.url, fetch_redirect_response=False)
+
+
+class RoutedVisibilityTests(_Base):
+    """Who a manager-less request is routed to can find, open and decide it."""
+
+    def setUp(self):
+        super().setUp()
+        self.http = TestHttpClient(HTTP_HOST="localhost")
+
+    def _listed(self, viewer):
+        self.http.force_login(viewer)
+        return [l.pk for l in self.http.get(reverse("manage_leave")).context["history"]]
+
+    def test_approver_can_open_a_cancelled_request(self):
+        leave = self._leave()
+        leave.cancel()
+        unit_approver = User.objects.create_user(email="ua@route.com", password="pw")
+        OrganisationalUnitMember.objects.create(unit=self.unit, member=unit_approver)
+        assign_perm("jobtracker.can_approve_leave_requests", unit_approver, self.unit)
+        self.assertTrue(LeaveRequest.objects.get(pk=leave.pk).can_user_view(User.objects.get(pk=unit_approver.pk)))
+
+    def test_self_managed_person_is_routed_and_listed(self):
+        from guardian.shortcuts import remove_perm
+
+        remove_perm("jobtracker.can_approve_leave_requests", self.approver, self.unit)
+        self._set(self.person, manager=self.person)
+        leave = self._leave()
+        self.assertEqual(list(leave.get_approvers()), [self.approver])
+        self.assertIn(leave.pk, self._listed(User.objects.get(pk=self.approver.pk)))
+
+    def test_fallback_email_is_case_and_space_insensitive_and_scoped(self):
+        self.unit.leads.clear()
+        OrganisationalUnitMember.objects.get(unit=self.unit, member=self.approver).roles.clear()
+        routed = self._leave()
+        # Someone in a unit that does have a lead isn't routed to the fallback.
+        other_unit = OrganisationalUnit.objects.create(name="Led unit")
+        led = User.objects.create_user(email="led@route.com", password="pw")
+        OrganisationalUnitMember.objects.create(unit=other_unit, member=led)
+        OrganisationalUnitMember.objects.create(unit=other_unit, member=self.boss)
+        other_unit.leads.add(self.boss)
+        not_routed = self._leave(user=led)
+        with override_config(LEAVE_FALLBACK_APPROVER="  NewBoss@Route.com "):
+            self.assertEqual(list(routed.get_approvers()), [self.new_boss])
+            listed = self._listed(User.objects.get(pk=self.new_boss.pk))
+            self.assertIn(routed.pk, listed)
+            self.assertNotIn(not_routed.pk, listed)
+
+    def test_blank_fallback_setting_matches_nobody(self):
+        blank = User.objects.create_user(email="blank@route.com", password="pw")
+        User.objects.filter(pk=blank.pk).update(email="")
+        from chaotica_utils.models.leave import leave_routed_requester_ids
+
+        with override_config(LEAVE_FALLBACK_APPROVER=""):
+            self.assertEqual(leave_routed_requester_ids(User.objects.get(pk=blank.pk)), set())
+
+    def test_lead_who_left_the_unit_is_not_routed_to(self):
+        OrganisationalUnitMember.objects.filter(unit=self.unit, member=self.approver).update(left_date=timezone.now())
+        self.assertNotIn(self.approver, list(self._leave().get_approvers()))

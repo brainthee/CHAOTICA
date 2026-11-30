@@ -302,11 +302,15 @@ def _scope_leave(p, qs):
     members = OrganisationalUnitMember.objects.filter(
         unit_id__in=unit_ids, left_date__isnull=True
     ).values("member")
+    from chaotica_utils.models.leave import leave_routed_requester_ids
+
     return qs.filter(
         Q(user__in=members)
         | Q(user__manager=u)
         | Q(user__acting_manager=u)
         | Q(user=u)
+        # Manager-less people whose requests are routed to this user.
+        | Q(user_id__in=leave_routed_requester_ids(u))
     )
 
 

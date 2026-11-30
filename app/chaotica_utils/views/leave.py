@@ -167,21 +167,11 @@ def manage_leave(request):
         )
     }
 
-    # Requests from people with no active manager are routed to unit leads,
-    # unit Managers or the fallback approver (see get_fallback_approvers);
-    # those people must be able to find them here.
-    no_manager = (Q(user__manager__isnull=True) | Q(user__manager__is_active=False)) & (
-        Q(user__acting_manager__isnull=True) | Q(user__acting_manager__is_active=False)
-    )
-    fallback_q = Q(pk__in=[])
-    led_units = list(request.user.units_lead.values_list("pk", flat=True))
-    if led_units:
-        fallback_q |= no_manager & Q(
-            user__unit_memberships__unit__in=led_units,
-            user__unit_memberships__left_date__isnull=True,
-        )
-    if (config.LEAVE_FALLBACK_APPROVER or "").strip().lower() == (request.user.email or "").lower():
-        fallback_q |= no_manager
+    # Manager-less people whose requests are routed to us (unit lead, unit
+    # Manager or the configured fallback approver); see get_fallback_approvers.
+    from ..models.leave import leave_routed_requester_ids
+
+    fallback_q = Q(user_id__in=leave_routed_requester_ids(request.user))
 
     history_cutoff = timezone.now() - relativedelta(months=config.LEAVE_HISTORY_MONTHS)
     all_leave = list(

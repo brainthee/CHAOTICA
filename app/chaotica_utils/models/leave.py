@@ -37,6 +37,58 @@ def leave_visible_unit_ids(viewer):
     return viewer._leave_visible_units
 
 
+def fallback_approver_email():
+    """LEAVE_FALLBACK_APPROVER, normalised ('' when unset)."""
+    return (config.LEAVE_FALLBACK_APPROVER or "").strip().lower()
+
+
+def no_active_manager_q(prefix=""):
+    """Q for users with no active manager or acting manager (as
+    User.get_active_managers: unset, deactivated, or themselves)."""
+    f = lambda name: f"{prefix}{name}"  # noqa: E731
+    return (
+        models.Q(**{f("manager__isnull"): True})
+        | models.Q(**{f("manager__is_active"): False})
+        | models.Q(**{f("manager"): models.F(f("pk") if prefix == "" else prefix.rstrip("_") + "__pk")})
+    ) & (
+        models.Q(**{f("acting_manager__isnull"): True})
+        | models.Q(**{f("acting_manager__is_active"): False})
+        | models.Q(**{f("acting_manager"): models.F(f("pk") if prefix == "" else prefix.rstrip("_") + "__pk")})
+    )
+
+
+def leave_routed_requester_ids(viewer):
+    """Users with no active manager whose leave requests are routed to
+    ``viewer`` by get_fallback_approvers (as a unit lead, unit Manager or
+    the configured fallback approver). Cached on the instance."""
+    if hasattr(viewer, "_leave_routed_cache"):
+        return viewer._leave_routed_cache
+    from ..models import User
+    from jobtracker.models.orgunit import OrganisationalUnitMember
+
+    candidates = User.objects.filter(is_active=True).filter(no_active_manager_q()).exclude(pk=viewer.pk)
+    email = (viewer.email or "").strip().lower()
+    if not (email and email == fallback_approver_email()):
+        # Otherwise only people in units the viewer leads or manages.
+        my_units = set(
+            OrganisationalUnitMember.objects.filter(
+                member=viewer, left_date__isnull=True
+            ).filter(models.Q(roles__manage_role=True) | models.Q(unit__leads=viewer)).values_list("unit_id", flat=True)
+        )
+        if not my_units:
+            viewer._leave_routed_cache = set()
+            return viewer._leave_routed_cache
+        candidates = candidates.filter(
+            unit_memberships__unit_id__in=my_units, unit_memberships__left_date__isnull=True
+        ).distinct()
+    viewer._leave_routed_cache = {
+        u.pk
+        for u in candidates
+        if LeaveRequest(user=u).get_fallback_approvers().filter(pk=viewer.pk).exists()
+    }
+    return viewer._leave_routed_cache
+
+
 class LeaveRequest(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -350,7 +402,15 @@ class LeaveRequest(models.Model):
         )
         people = User.objects.filter(is_active=True).exclude(pk=self.user.pk)
         if unit_ids:
-            leads = people.filter(units_lead__in=unit_ids).distinct()
+            # Leads who are still members of the unit they lead.
+            lead_q = models.Q(pk__in=[])
+            for unit_id in unit_ids:
+                lead_q |= models.Q(
+                    pk__in=OrganisationalUnitMember.objects.filter(
+                        unit_id=unit_id, left_date__isnull=True, unit__leads=models.F("member")
+                    ).values("member_id")
+                )
+            leads = people.filter(lead_q).distinct()
             if leads.exists():
                 return leads
             managers = people.filter(
@@ -362,9 +422,13 @@ class LeaveRequest(models.Model):
             )
             if managers.exists():
                 return managers
-        email = (config.LEAVE_FALLBACK_APPROVER or "").strip()
+        email = fallback_approver_email()
         if email:
-            return people.filter(email__iexact=email)
+            # Lower() rather than iexact: prod's binary collation makes
+            # iexact case-sensitive.
+            from django.db.models.functions import Lower, Trim
+
+            return people.annotate(_email=Lower(Trim("email"))).filter(_email=email)
         return User.objects.none()
 
     def get_approvers(self):
@@ -383,9 +447,16 @@ class LeaveRequest(models.Model):
         current units (the same people Manage Leave lists it for)."""
         if user == self.user or user in self.user.get_active_managers() or self.can_user_auth(user):
             return True
-        for membership in self.user.unit_memberships.filter(left_date__isnull=True):
-            if user.has_perm("can_view_all_leave_requests", membership.unit):
-                return True
+        # View or approve rights in a current unit (approvers keep access to
+        # cancelled requests, which can_user_auth refuses).
+        current_units = set(
+            self.user.unit_memberships.filter(left_date__isnull=True).values_list("unit_id", flat=True)
+        )
+        if user.is_superuser or current_units & leave_visible_unit_ids(user):
+            return True
+        # Whoever a manager-less request was routed to.
+        if not self.user.get_active_managers():
+            return self.get_fallback_approvers().filter(pk=user.pk).exists()
         return False
 
     def can_user_auth(self, user):
