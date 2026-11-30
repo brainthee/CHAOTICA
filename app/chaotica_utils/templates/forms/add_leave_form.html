@@ -36,7 +36,7 @@
           {{ form.start_day }}{{ form.end_day }}
           <label class="form-label fs-9" for="leave-range">Days off</label>
           <input type="text" id="leave-range" class="form-control" placeholder="Pick a day, or a first and last day" autocomplete="off" readonly>
-          <div class="fs-10 text-body-tertiary mt-1">Click one day for a single day off, or your first and last day for a longer break. Weekends are greyed out and public holidays marked.</div>
+          <div class="fs-10 text-body-tertiary mt-1">Click one day for a single day off, or your first and last day for a longer break.</div>
           {% for err in form.start_day.errors|add:form.end_day.errors %}<div class="text-danger fs-9 mt-1">{{ err }}</div>{% endfor %}
 
           <div class="row g-3 mt-1 fs-9">
@@ -103,15 +103,52 @@
 {{ block.super }}
 {{ holiday_dates|json_script:"leave-holidays" }}
 <style>
-  {% comment %}flatpickr.min.css loads after the theme, so in dark mode its default day/month colours win; restate the theme's for this picker.{% endcomment %}
-  .leave-picker .flatpickr-day { color: var(--phoenix-body-color); }
+  {% comment %}Picker themed to match the summary card. flatpickr.min.css loads after the theme (and Phoenix uses !important), so these are scoped to .leave-picker and assertive.{% endcomment %}
+  .leave-picker.flatpickr-calendar {
+    width: auto !important; padding: .75rem; border-radius: .5rem;
+    background: var(--phoenix-emphasis-bg) !important;
+    border: 1px solid var(--phoenix-border-color-translucent) !important;
+    box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .12) !important;
+  }
+  .leave-picker.flatpickr-calendar:before, .leave-picker.flatpickr-calendar:after { display: none; }
+  .leave-picker .flatpickr-months, .leave-picker .flatpickr-months .flatpickr-month,
+  .leave-picker .flatpickr-weekdays, .leave-picker .flatpickr-weekdaycontainer,
+  .leave-picker span.flatpickr-weekday { background: transparent !important; }
+  .leave-picker .flatpickr-months { padding-bottom: .5rem; }
+  .leave-picker .flatpickr-months .flatpickr-month { height: 2rem; }
+  .leave-picker .flatpickr-months .flatpickr-month .flatpickr-current-month { background: transparent !important; font-size: .9375rem !important; font-weight: 700; color: var(--phoenix-body-highlight-color); }
+  .leave-picker .flatpickr-current-month .cur-month { font-weight: 700; margin-left: 0; }
+  .leave-picker .flatpickr-current-month input.cur-year { font-weight: 600; color: var(--phoenix-tertiary-color); }
+  .leave-picker .flatpickr-months .flatpickr-prev-month, .leave-picker .flatpickr-months .flatpickr-next-month { top: .75rem; padding: .375rem .75rem; }
+  .leave-picker .flatpickr-months svg { fill: var(--phoenix-tertiary-color) !important; width: 12px; height: 12px; }
+  .leave-picker .flatpickr-months .flatpickr-prev-month:hover svg, .leave-picker .flatpickr-months .flatpickr-next-month:hover svg { fill: var(--phoenix-primary) !important; }
+  .leave-picker span.flatpickr-weekday { color: var(--phoenix-tertiary-color) !important; font-size: .75rem; font-weight: 600; }
+  .leave-picker .flatpickr-days, .leave-picker .dayContainer { width: 280px !important; min-width: 280px !important; max-width: 280px !important; }
+  .leave-picker .flatpickr-day {
+    width: 40px !important; max-width: 40px !important; height: 36px !important; line-height: 36px;
+    margin: 2px 0 !important; border: 0 !important; border-radius: .375rem;
+    font-size: .8125rem; font-weight: 600; color: var(--phoenix-body-color); box-shadow: none !important;
+  }
+  .leave-picker .flatpickr-day:hover { background: var(--phoenix-secondary-bg) !important; }
   .leave-picker .flatpickr-day.prevMonthDay, .leave-picker .flatpickr-day.nextMonthDay { color: var(--phoenix-quaternary-color); }
-  .leave-picker .flatpickr-current-month, .leave-picker .flatpickr-current-month input.cur-year { color: var(--phoenix-flatpickr-current-month-color); font-size: 1rem; font-weight: 700; }
-  .leave-picker .flatpickr-months .flatpickr-prev-month svg, .leave-picker .flatpickr-months .flatpickr-next-month svg { fill: var(--phoenix-body-color); }
-  .leave-picker .flatpickr-day.inRange { background: rgba(var(--phoenix-primary-rgb), .15); border-color: transparent; box-shadow: -5px 0 0 rgba(var(--phoenix-primary-rgb), .15), 5px 0 0 rgba(var(--phoenix-primary-rgb), .15); color: var(--phoenix-body-highlight-color); }
-  .leave-picker .flatpickr-day.selected, .leave-picker .flatpickr-day.startRange, .leave-picker .flatpickr-day.endRange { background: var(--phoenix-primary); border-color: var(--phoenix-primary); color: #fff; }
-  .leave-picker .flatpickr-day.leave-weekend:not(.selected):not(.startRange):not(.endRange) { color: var(--phoenix-quaternary-color); }
-  .leave-picker .flatpickr-day.leave-holiday:not(.selected):not(.startRange):not(.endRange) { box-shadow: inset 0 -3px 0 var(--phoenix-warning); }
+  .leave-picker .flatpickr-day.leave-weekend { color: var(--phoenix-quaternary-color); font-weight: 400; }
+  .leave-picker .flatpickr-day.today { background: transparent !important; color: var(--phoenix-primary); box-shadow: inset 0 0 0 1px var(--phoenix-primary) !important; }
+  .leave-picker .flatpickr-day.inRange { background: rgba(var(--phoenix-primary-rgb), .12) !important; border-radius: 0; color: var(--phoenix-body-highlight-color); }
+  .leave-picker .flatpickr-day.inRange.leave-weekend { color: var(--phoenix-tertiary-color); }
+  .leave-picker .flatpickr-day.selected, .leave-picker .flatpickr-day.startRange, .leave-picker .flatpickr-day.endRange {
+    background: var(--phoenix-primary) !important; color: var(--phoenix-emphasis-bg) !important; box-shadow: none !important;
+  }
+  .leave-picker .flatpickr-day.startRange:not(.endRange) { border-radius: .375rem 0 0 .375rem; }
+  .leave-picker .flatpickr-day.endRange:not(.startRange) { border-radius: 0 .375rem .375rem 0; }
+  .leave-picker .flatpickr-day.leave-holiday::after {
+    content: ""; position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px; margin-left: -2px;
+    border-radius: 50%; background: var(--phoenix-warning);
+  }
+  .leave-picker .flatpickr-day.selected.leave-holiday::after, .leave-picker .flatpickr-day.startRange.leave-holiday::after,
+  .leave-picker .flatpickr-day.endRange.leave-holiday::after { background: var(--phoenix-emphasis-bg); }
+  .leave-picker .leave-picker-legend { display: flex; gap: 1rem; justify-content: center; padding-top: .5rem; margin-top: .5rem;
+    border-top: 1px solid var(--phoenix-border-color-translucent); font-size: .75rem; color: var(--phoenix-tertiary-color); }
+  .leave-picker .leave-picker-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .3rem; vertical-align: middle; }
 </style>
 <script>
 $(function () {
@@ -160,7 +197,14 @@ $(function () {
     locale: { firstDayOfWeek: 1, rangeSeparator: '  –  ' },
     monthSelectorType: 'static',
     disableMobile: true,
-    onReady: function (d, s, fp) { fp.calendarContainer.classList.add('leave-picker'); },
+    onReady: function (d, s, fp) {
+      fp.calendarContainer.classList.add('leave-picker');
+      $(fp.calendarContainer).append(
+        '<div class="leave-picker-legend">' +
+        '<span><i style="box-shadow: inset 0 0 0 1px var(--phoenix-primary)"></i>Today</span>' +
+        '<span><i style="background: var(--phoenix-warning)"></i>Public holiday</span>' +
+        '<span><i style="background: rgba(var(--phoenix-primary-rgb), .35)"></i>Your leave</span></div>');
+    },
     defaultDate: [startIn.val(), endIn.val()].filter(Boolean),
     onChange: function (dates) { if (dates.length === 2) { setRange(dates); } },
     // A single click then closing the picker means a one-day request.
