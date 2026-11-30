@@ -217,3 +217,9 @@ class ManageLeaveTests(TestCase):
         resp = self._post(self.boss, user_action="approve_action", inline="1")
         self.assertTrue(resp.json()["form_is_valid"])
         self.assertNotIn("html_form", resp.json())
+
+    def test_fresh_request_form_starts_with_no_dates(self):
+        self.http.force_login(self.person)
+        resp = self.http.get(reverse("request_own_leave"))
+        self.assertContains(resp, "Pick your dates")
+        self.assertNotContains(resp, "notice")

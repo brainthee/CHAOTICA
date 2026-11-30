@@ -667,11 +667,8 @@ class LeaveRequestForm(forms.ModelForm):
         self.fields["type_of_leave"].label = "Type"
         self.fields["notes"].label = "Note for your approver (optional)"
         self.fields["notes"].widget = forms.Textarea(attrs={"rows": 3})
-        from ..utils.leave import user_today
-
-        tomorrow = user_today(self.request.user) + timedelta(days=1)
-        self.initial.setdefault("start_day", tomorrow)
-        self.initial.setdefault("end_day", tomorrow)
+        # No default dates: the page opens on "pick your dates" rather than
+        # warnings about a day the person never chose.
 
     def clean(self):
         from ..utils.leave import assess_request, request_datetimes
@@ -688,7 +685,7 @@ class LeaveRequestForm(forms.ModelForm):
         from ..utils.leave import user_today
 
         today = user_today(self.request.user)
-        if (end_day - start_day).days > self.MAX_SPAN_DAYS:
+        if (end_day - start_day).days + 1 > self.MAX_SPAN_DAYS:
             self.add_error("end_day", "A request can cover at most a year. Split longer leave into separate requests.")
             return cleaned
         if start_day < today - timedelta(days=366) or end_day > today + timedelta(days=731):

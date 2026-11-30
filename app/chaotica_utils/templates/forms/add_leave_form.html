@@ -39,25 +39,25 @@
           <div class="fs-10 text-body-tertiary mt-1" id="leave-range-help">Click your first and last day off. For a single day, click it twice.</div>
           {% for err in form.start_day.errors|add:form.end_day.errors %}<div class="text-danger fs-9 mt-1">{{ err }}</div>{% endfor %}
 
-          <div class="row g-3 mt-1 fs-9">
-            <div class="col-12 col-md-6" id="leave-start-part">
-              <div class="text-body-secondary mb-1"><span data-part-title>First day</span></div>
+          <div class="row g-3 mt-1 fs-9" id="leave-parts" hidden>
+            <fieldset class="col-12 col-md-6" id="leave-start-part">
+              <legend class="fs-9 text-body-secondary mb-1 fw-normal"><span data-part-title>First day</span></legend>
               <div class="d-flex flex-wrap gap-3">
                 {% for radio in form.start_part %}
                   <div class="form-check mb-0" data-part-option="{{ radio.data.value }}">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
                 {% endfor %}
               </div>
               {% if form.start_part.errors %}<div class="text-danger mt-1">{{ form.start_part.errors|join:" " }}</div>{% endif %}
-            </div>
-            <div class="col-12 col-md-6" id="leave-end-part">
-              <div class="text-body-secondary mb-1"><span data-part-title>Last day</span></div>
+            </fieldset>
+            <fieldset class="col-12 col-md-6" id="leave-end-part">
+              <legend class="fs-9 text-body-secondary mb-1 fw-normal"><span data-part-title>Last day</span></legend>
               <div class="d-flex flex-wrap gap-3">
                 {% for radio in form.end_part %}
                   <div class="form-check mb-0">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
                 {% endfor %}
               </div>
               {% if form.end_part.errors %}<div class="text-danger mt-1">{{ form.end_part.errors|join:" " }}</div>{% endif %}
-            </div>
+            </fieldset>
           </div>
         </div>
       </div>
@@ -78,6 +78,7 @@
             <input class="form-check-input" type="checkbox" name="acknowledge" id="id_acknowledge">
             <label class="form-check-label fw-semibold" for="id_acknowledge">{{ form.acknowledge.label }}</label>
           </div>
+          <div class="text-danger mt-1">{{ form.acknowledge.errors|join:" " }}</div>
         </div>
       {% endif %}
 
@@ -167,7 +168,12 @@ $(function () {
     var seq = ++previewSeq;
     $.ajax({ url: form.data('preview-url') + '?' + data, dataType: 'json',
              headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-      .done(function (d) { if (seq === previewSeq) { $('#leave-request-summary').html(d.html); } });
+      .done(function (d) { if (seq === previewSeq) { $('#leave-request-summary').html(d.html); } })
+      .fail(function () {
+        if (seq !== previewSeq) { return; }
+        $('#leave-request-summary .card-body').first().html(
+          '<p class="fs-9 text-danger mb-0">Couldn\'t work out the summary for these dates. Try again, or reload the page.</p>');
+      });
   }
   var startIn = form.find('input[name=start_day]'), endIn = form.find('input[name=end_day]');
   var holidays = JSON.parse(document.getElementById('leave-holidays').textContent || '{}');
@@ -181,6 +187,7 @@ $(function () {
   // days: afternoon start and/or morning end only. Titles name the dates.
   function syncParts() {
     var s = startIn.val(), e = endIn.val();
+    $('#leave-parts').prop('hidden', !s);
     var single = !!s && s === e;
     var am = form.find('[data-part-option=am]');
     am.prop('hidden', !single);
@@ -254,7 +261,7 @@ $(function () {
     }
   });
   syncParts();
-  refreshSummary();
+  if (startIn.val()) { refreshSummary(); }  // re-shown after a validation error
 });
 </script>
 {% endblock extra_js %}
