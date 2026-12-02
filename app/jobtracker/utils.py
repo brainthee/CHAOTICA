@@ -382,10 +382,15 @@ def _filter_users_on_query(request, cleaned_data=None):
     # highlighted by SchedulerFocus.
     categories = cleaned_data.get("service_categories") or []
     if categories:
-        able = set()
-        for svc in Service.objects.filter(category__in=categories):
-            able.update(svc.can_conduct().values_list("pk", flat=True))
-        query.add(Q(pk__in=able), Q.AND)
+        # One prefetch for every service's requirements, then the per-service
+        # "can conduct" querysets are OR-ed in as subqueries of the user query
+        # (no query per service).
+        able = Q(pk__in=[])
+        for svc in Service.objects.filter(category__in=categories).prefetch_related(
+            "skillsRequired", "skill_requirement_groups__skills"
+        ):
+            able |= Q(pk__in=svc.can_conduct().values("pk"))
+        query.add(able, Q.AND)
 
     # Filter by job levels
     job_levels = cleaned_data.get("job_levels")

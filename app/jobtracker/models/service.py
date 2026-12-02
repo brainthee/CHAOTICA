@@ -169,9 +169,12 @@ class Service(models.Model):
         condition only inside the aggregate avoids that.
         """
         from django.db.models import Count, Q
-        required = self.skillsRequired.all()
-        required_skills_count = required.count()
-        groups = list(self.skill_requirement_groups.prefetch_related("skills"))
+        # ``.all()`` uses a prefetch when the caller made one (e.g. the
+        # scheduler's category filter prefetches across many services), so
+        # building the query costs no extra round trips.
+        required = [s.pk for s in self.skillsRequired.all()]
+        required_skills_count = len(required)
+        groups = list(self.skill_requirement_groups.all())
 
         if not required_skills_count and not groups:
             # No constraint defined — callers treat this as 'nobody specifically
@@ -195,7 +198,7 @@ class Service(models.Model):
         # Each 'one-of' group must be satisfied by ANY one of its skills at
         # >= min_rating (e.g. iOS OR Android for a mobile service).
         for group in groups:
-            group_skill_ids = list(group.skills.values_list("id", flat=True))
+            group_skill_ids = [sk.pk for sk in group.skills.all()]
             if not group_skill_ids:
                 continue  # empty group imposes no constraint
             qs = qs.filter(

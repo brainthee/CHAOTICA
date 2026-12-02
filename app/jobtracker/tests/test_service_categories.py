@@ -258,6 +258,50 @@ class SchedulerFocusTests(ServiceCategoryBase):
         self.assertTrue(focus.is_unfocused(web_slot))
 
 
+class SchedulerCategoryFilterTests(ServiceCategoryBase):
+    def test_filter_people_by_category_in_constant_queries(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from django.test import RequestFactory
+        from chaotica_utils.models import User
+        from jobtracker.enums import UserSkillRatings
+        from jobtracker.models import Skill, SkillCategory, UserSkill
+        from jobtracker.utils import _filter_users_on_query
+
+        cat = SkillCategory.objects.create(name="IR skills")
+        skills = [Skill.objects.create(category=cat, name="Skill %d" % i) for i in range(4)]
+        ir_services = [self.dfir] + [
+            Service.objects.create(name="IR %d" % i, category=self.ir) for i in range(3)
+        ]
+        for svc, skill in zip(ir_services, skills):
+            svc.skillsRequired.add(skill)
+        from jobtracker.models import OrganisationalUnitMember
+
+        able = User.objects.create_user(email="able@test.com", password="pw12345")
+        unable = User.objects.create_user(email="unable@test.com", password="pw12345")
+        for u in (able, unable):  # the scheduler only lists visible units' members
+            OrganisationalUnitMember.objects.create(unit=self.unit, member=u)
+        UserSkill.objects.create(user=able, skill=skills[2], rating=UserSkillRatings.CAN_DO_ALONE)
+
+        request = RequestFactory().get("/")
+        request.user = self.actor
+
+        def run():
+            with CaptureQueriesContext(connection) as ctx:
+                users = list(_filter_users_on_query(request, {"service_categories": [self.ir]}))
+            return users, len(ctx.captured_queries)
+
+        run()  # warm Django's content-type cache
+        users, n_four = run()
+        self.assertIn(able, users)
+        self.assertNotIn(unable, users)
+        for i in range(4):
+            svc = Service.objects.create(name="More IR %d" % i, category=self.ir)
+            svc.skillsRequired.add(skills[i])
+        _users, n_eight = run()
+        self.assertEqual(n_four, n_eight)  # doesn't grow with the category's size
+
+
 class ApiTests(ServiceCategoryBase):
     def test_service_carries_category_and_filters(self):
         data = self.http.get("/api/v1/services/", {"category": self.ir.pk}).json()
