@@ -462,11 +462,33 @@ class Phase(models.Model):
             **{prefix + "job__status__in": JobStatuses.ACTIVE_STATUSES}
         )
 
-    def booking_block_reason(self):
+    @staticmethod
+    def reschedulable_q(prefix=""):
+        """Q for phases whose *existing* slots can be moved / resized: the
+        bookable phases plus Draft ones (pencilled-in bookings made before the
+        scope was signed off), on an active job."""
+        return Q(
+            **{prefix + "status__in": PhaseStatuses.BOOKABLE_STATUSES + [PhaseStatuses.DRAFT]}
+        ) & Q(**{prefix + "job__status__in": JobStatuses.ACTIVE_STATUSES})
+
+    def awaiting_signoff(self):
+        """Draft phase on an active job: not bookable yet, but its existing
+        (pencilled-in) slots can still be tidied up."""
+        return (
+            self.status == PhaseStatuses.DRAFT
+            and self.job.status in JobStatuses.ACTIVE_STATUSES
+        )
+
+    def booking_block_reason(self, existing=False):
         """Why this phase's schedule can't be changed, or ``None`` if it can.
 
         Single source of truth for the booking guard (model save, scheduler
         logic checks, bulk tools, undo and the timeline's locked items).
+
+        ``existing=True`` asks about moving / resizing / restoring slots that
+        are already on the phase rather than adding new ones: a Draft phase
+        refuses new bookings but lets its pencilled-in slots be tidied up.
+        Finished (Completed / Delivered / …) phases and inactive jobs refuse both.
         """
         job = self.job
         if job.status not in JobStatuses.ACTIVE_STATUSES:
@@ -479,6 +501,8 @@ class Phase(models.Model):
         if self.status in PhaseStatuses.BOOKABLE_STATUSES:
             return None
         if self.status == PhaseStatuses.DRAFT:
+            if existing:
+                return None
             return (
                 "It's still Draft — phases can be scheduled once the job's scope "
                 "is signed off."

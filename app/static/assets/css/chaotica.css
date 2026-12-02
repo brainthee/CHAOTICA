@@ -1660,8 +1660,9 @@ svg.christmas {
   margin-bottom: 0;
 }
 
-/* Scheduler: delivery slots that can't be moved (phase finished / not yet
-   scoped, or job inactive). Subtle stripes over the slot colour so it reads
+/* Scheduler: delivery slots that can't be moved (phase finished, or job
+   inactive). Draft-phase slots are NOT locked - they get an hourglass icon
+   (.sched-slot-pending) and stay editable. Subtle stripes over the slot colour so it reads
    as "locked" in both light and dark themes. */
 .vis-item.sched-slot-locked {
   background-image: repeating-linear-gradient(

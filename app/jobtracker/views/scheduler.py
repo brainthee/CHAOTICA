@@ -879,9 +879,11 @@ def _edit_logic_checks(request, updated_slot, old_slot, old_overlap_pks, force, 
 def _booking_rule_error(slot):
     """User-facing booking rule for an edited delivery slot, or ``None``.
 
-    New slots, and existing ones whose phase, dates or person changed, must be
-    on a bookable phase (Phase.booking_block_reason); moving a slot *off* a
-    locked phase is refused too. Compares against the stored row because
+    New slots, and slots moved onto another phase, must be on a bookable
+    phase (Phase.booking_block_reason); moving / resizing an existing slot on
+    its own phase only needs the phase to be reschedulable (a Draft phase's
+    pencilled-in slots can be tidied up). Moving a slot *off* a locked phase is
+    refused too. Compares against the stored row because
     ``form.save(commit=False)`` mutates the instance in place.
     """
     if not (slot.is_delivery() and slot.phase_id):
@@ -899,10 +901,11 @@ def _booking_rule_error(slot):
         if not changed:
             return None
         if old.phase_id and old.phase_id != slot.phase_id:
-            reason = old.phase.booking_block_reason()
+            reason = old.phase.booking_block_reason(existing=True)
             if reason:
                 return "{} can't be rescheduled. {}".format(old.phase, reason)
-    reason = slot.phase.booking_block_reason()
+    same_phase = old is not None and old.phase_id == slot.phase_id
+    reason = slot.phase.booking_block_reason(existing=same_phase)
     if reason:
         return "{} can't be scheduled. {}".format(slot.phase, reason)
     return None
@@ -2095,11 +2098,12 @@ def _reschedulable(job, phase, qs):
 
     Returns ``(editable_qs, locked_count, notice)``. A single (locked) phase
     or a closed/completed job locks everything; on an active job only the
-    slots on finished or not-yet-scoped phases are left out. ``notice`` is a
+    slots on finished phases are left out (a Draft phase's pencilled-in slots
+    can still be moved). ``notice`` is a
     user-facing explanation (or ``None``) for the modal.
     """
     if phase is not None:
-        reason = phase.booking_block_reason()
+        reason = phase.booking_block_reason(existing=True)
         if reason:
             return qs.none(), qs.count(), "{} can't be rescheduled. {}".format(phase, reason)
         return qs, 0, None
@@ -2108,12 +2112,12 @@ def _reschedulable(job, phase, qs):
         return qs.none(), qs.count(), "This job is {}, so its schedule can't be changed.{}".format(
             job.get_status_display(), hint
         )
-    editable = qs.filter(Q(phase__isnull=True) | Phase.bookable_q("phase__"))
+    editable = qs.filter(Q(phase__isnull=True) | Phase.reschedulable_q("phase__"))
     locked = qs.count() - editable.count()
     notice = None
     if locked:
         notice = (
-            "{} timeslot{} on phases that are finished (or not yet scoped) will be "
+            "{} timeslot{} on phases that are finished will be "
             "left unchanged — reopen a phase to reschedule it.".format(
                 locked, "" if locked == 1 else "s"
             )

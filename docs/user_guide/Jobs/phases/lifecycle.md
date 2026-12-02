@@ -12,7 +12,7 @@ Like a job, a Phase also has a `status` which follows a strict workflow. Even mo
 - Cancelling, postponing or deleting a phase deletes its scheduled timeslots.
 - A closed phase can't be cancelled or postponed again. In particular, a cancelled, deleted or archived phase can no longer be "revived" by postponing it and then moving it back to *Pending Scheduling*. Only a **Postponed** phase can return to *Pending Scheduling*.
 - Closed phases can't take new scheduler bookings, and slots can't be moved onto them (see [Booking & Validation](../../scheduling/validation.md)).
-- Only phases from **Pending Scheduling** to the end of QA can be scheduled at all — Draft, Completed and Delivered phases are locked in the scheduler too.
+- Only phases from **Pending Scheduling** to the end of QA can take new bookings. Completed and Delivered phases are locked in the scheduler too; a Draft phase's existing (pencilled-in) bookings show an hourglass and can still be moved until the scope is signed off.
 
 ## Reopening a phase
 

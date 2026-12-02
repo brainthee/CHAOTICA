@@ -543,7 +543,7 @@ def revert(action, actor):
         raise PermissionDenied("You can't revert this schedule change.")
 
     # Booking rule: undo can't put slots back on (or move slots of) a phase
-    # that's since been finished / un-scoped, or a job that's no longer
+    # that's since been finished, or a job that's no longer
     # active. Undoing a create (a delete) is still fine.
     from django.core.exceptions import ValidationError
     from .models import Phase
@@ -556,7 +556,9 @@ def revert(action, actor):
             if fields.get("phase_id"):
                 phase_ids.add(fields["phase_id"])
     for phase in Phase.objects.filter(pk__in=phase_ids).select_related("job"):
-        reason = phase.booking_block_reason()
+        # existing=True: undo only puts back / moves slots that were there,
+        # so a Draft phase's pencilled-in bookings can be restored.
+        reason = phase.booking_block_reason(existing=True)
         if reason:
             raise ValidationError(
                 "Can't undo this change: {} can't be rescheduled. {}".format(phase, reason)

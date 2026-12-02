@@ -279,6 +279,55 @@ class BookingRuleTests(CascadeTestBase):
         self.assertEqual(TimeSlot.objects.get(pk=slot.pk).end, slot.end)
 
 
+class DraftPhaseSlotTests(CascadeTestBase):
+    """Slots on a Draft phase (job still being scoped) are pencilled in, not
+    locked: they can be moved / resized, but new bookings wait for sign-off."""
+
+    def setUp(self):
+        super().setUp()
+        self._set_job_status(JobStatuses.SCOPING)
+        self.http.force_login(self.actor)
+        self.draft = self._phase(PhaseStatuses.DRAFT)
+        self.slot = self._slot(self.draft, days_ahead=1)
+
+    def test_draft_blocks_new_bookings_only(self):
+        self.assertIn("Draft", self.draft.booking_block_reason())
+        self.assertIsNone(self.draft.booking_block_reason(existing=True))
+        # Finished work stays locked either way.
+        delivered = self._phase(PhaseStatuses.DELIVERED)
+        self.assertIsNotNone(delivered.booking_block_reason(existing=True))
+
+    def test_feed_marks_draft_slots_pending_not_locked(self):
+        data = self.slot.get_schedule_json()
+        self.assertTrue(data["can_edit"])
+        self.assertNotIn("locked_reason", data)
+        self.assertIn("scope sign-off", data["pending_reason"])
+
+    def test_drag_allowed_on_draft_phase(self):
+        new_start = timezone.localtime(self.slot.start + timedelta(days=1))
+        resp = self.http.post(
+            reverse("change_scheduler_slot_date", kwargs={"pk": self.slot.pk}),
+            {
+                "user": self.actor.pk,
+                "start": new_start.strftime("%Y-%m-%d %H:%M"),
+                "end": (new_start + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M"),
+            },
+        )
+        self.assertTrue(resp.json()["form_is_valid"], resp.json())
+        self.slot.refresh_from_db()
+        self.assertEqual(self.slot.start, new_start.replace(second=0, microsecond=0))
+
+    def test_job_shift_moves_draft_slots(self):
+        start = self.slot.start
+        resp = self.http.post(
+            reverse("job_schedule_shift", kwargs={"slug": self.job.slug}),
+            {"direction": "forward", "days": 7},
+        )
+        self.assertTrue(resp.json()["form_is_valid"])
+        self.slot.refresh_from_db()
+        self.assertEqual(self.slot.start, start + timedelta(days=7))
+
+
 class CompletedJobCleanupMigrationTests(CascadeTestBase):
     """0088: recent in-flight work reopens its job; stale work and never-started
     drafts on Completed jobs are archived; every change is audited."""

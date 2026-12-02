@@ -81,7 +81,8 @@
       start: t.start, end: t.end, slot_type_name: t.slot_type_name,
       backgroundColor: d.colour, textColor: d.text_colour, icon: d.icon,
       can_edit: d.can_edit, is_comment: false, is_tentative: d.tentative,
-      locked_reason: d.locked_reason, rm_managed: d.rm_managed,
+      locked_reason: d.locked_reason, pending_reason: d.pending_reason,
+      rm_managed: d.rm_managed,
       edit_url: d.edit_url, viewURL: d.view_url, out_of_scope: !!t.out_of_scope
     };
   }
@@ -674,10 +675,14 @@
     // (never hidden) so gaps can be trusted; they aren't editable from here.
     var faded = !!e.out_of_scope;
     var canEdit = !!e.can_edit && !faded;
-    // Booking guard: the server marks slots on finished / unscoped phases (or
-    // inactive jobs) as locked — show a lock and say why in the tooltip.
+    // Booking guard: the server marks slots on finished phases (or inactive
+    // jobs) as locked — show a lock and say why in the tooltip. Slots on a
+    // Draft phase are only *waiting* for scope sign-off: still editable, so
+    // they get an hourglass rather than a padlock.
     var locked = !!e.locked_reason;
+    var pending = !locked && !!e.pending_reason;
     if (locked) icon = '<i class="fa-solid fa-lock me-1"></i>' + icon;
+    else if (pending) icon = '<i class="fa-solid fa-hourglass-half me-1"></i>' + icon;
     // Resource Manager owns it (PULL sync): badge it so it's clearly not
     // editable here.
     if (e.rm_managed) icon = '<span class="sched-rm-badge me-1" title="Managed in RM">RM</span>' + icon;
@@ -687,8 +692,8 @@
       start: dispStart,
       end: dispEnd,
       content: icon + escapeHtml(e.title || ''),
-      title: escapeHtml(buildTooltip(e) + (locked ? '\nLocked: ' + e.locked_reason : '')),
-      className: (e.is_comment ? 'cmt' : '') + (faded ? ' sched-faded' : '') + (e.is_tentative ? ' sched-slot-tentative' : '') + (locked ? ' sched-slot-locked' : ''),
+      title: escapeHtml(buildTooltip(e) + (locked ? '\nLocked: ' + e.locked_reason : '') + (pending ? '\n' + e.pending_reason : '')),
+      className: (e.is_comment ? 'cmt' : '') + (faded ? ' sched-faded' : '') + (e.is_tentative ? ' sched-slot-tentative' : '') + (locked ? ' sched-slot-locked' : '') + (pending ? ' sched-slot-pending' : ''),
       style: 'background-color:' + bg + '; color:' + fg + '; border-color:' + bg + ';',
       editable: canEdit ? { updateTime: true, updateGroup: true, remove: false } : false,
       _meta: {

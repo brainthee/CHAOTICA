@@ -52,6 +52,10 @@ class SlotDisplaySerializer(serializers.Serializer):
     tentative = serializers.BooleanField()
     can_edit = serializers.BooleanField()
     locked_reason = serializers.CharField(allow_null=True)
+    pending_reason = serializers.CharField(
+        allow_null=True,
+        help_text="Set (and the slot still editable) when the phase is Draft, awaiting scope sign-off.",
+    )
     rm_managed = serializers.BooleanField()
     edit_url = serializers.CharField(allow_null=True, help_text="Main-UI edit modal.")
     view_url = serializers.CharField(allow_null=True, help_text="Main-UI page.")
@@ -67,6 +71,7 @@ def slot_display(obj, context):
         "tentative": bool(data.get("is_tentative")),
         "can_edit": bool(data.get("can_edit")),
         "locked_reason": data.get("locked_reason"),
+        "pending_reason": data.get("pending_reason"),
         "rm_managed": bool(data.get("rm_managed")),
         "edit_url": data.get("edit_url"),
         "view_url": data.get("viewURL"),

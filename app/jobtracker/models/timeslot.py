@@ -17,6 +17,10 @@ from rm_sync.enums import RMSyncDirection
 
 #: Shown wherever CHAOTICA refuses to change a slot Resource Manager owns.
 RM_MANAGED_MESSAGE = "Managed in RM — change it there."
+PENDING_SIGNOFF_MESSAGE = (
+    "Waiting for scope sign-off: this phase is still Draft. You can move or "
+    "resize these bookings; new ones can be added once the scope is signed off."
+)
 from chaotica_utils.middleware.common import get_current_user
 from django.core.exceptions import ValidationError
 from django.utils import timezone as dj_timezone
@@ -359,13 +363,17 @@ class TimeSlot(models.Model):
             data["rm_managed"] = True
             data["locked_reason"] = RM_MANAGED_MESSAGE
 
-        # Booking guard: delivery slots on finished / not-yet-scoped phases (or
-        # inactive jobs) are locked on the timeline, with the reason shown.
+        # Booking guard: delivery slots on finished phases (or inactive jobs)
+        # are locked on the timeline, with the reason shown. Slots on a Draft
+        # phase aren't locked - they're pencilled in, waiting for the scope to
+        # be signed off - so they stay editable and say so instead.
         if self.is_delivery() and self.phase_id:
-            reason = self.phase.booking_block_reason()
+            reason = self.phase.booking_block_reason(existing=True)
             if reason:
                 data["can_edit"] = False
                 data["locked_reason"] = reason
+            elif self.phase.awaiting_signoff():
+                data["pending_reason"] = PENDING_SIGNOFF_MESSAGE
 
         # Draft styling: a delivery slot on a not-yet-confirmed phase — or a slot on a
         # Tentative-state project — is a "proposed" booking; render it as a dashed ghost so
