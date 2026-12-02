@@ -252,3 +252,14 @@ class ServiceCategoryDeleteView(ServiceCategoryBaseView, DeleteView):
 
     def get_success_url(self):
         return self.success_url
+
+    def form_valid(self, form):
+        from django.db import transaction
+
+        # SET_NULL would be one bulk UPDATE, skipping Service.save (history +
+        # cache clearing); uncategorise each service properly first.
+        with transaction.atomic():
+            for svc in self.object.services.all():
+                svc.category = None
+                svc.save()
+            return super().form_valid(form)

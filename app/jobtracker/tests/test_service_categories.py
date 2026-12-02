@@ -179,6 +179,9 @@ class CategoryPageTests(ServiceCategoryBase):
         self.assertEqual(resp.status_code, 302)
         self.dfir.refresh_from_db()
         self.assertIsNone(self.dfir.category)
+        # Recorded in the service's history (not a silent bulk update).
+        self.assertIsNone(self.dfir.history.first().category_id)
+        self.assertEqual(self.dfir.history.all()[1].category_id, self.ir.pk)
 
     def test_create_moves_services_and_sets_units(self):
         resp = self.http.post(
