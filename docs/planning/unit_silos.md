@@ -178,6 +178,16 @@ data — no change) · rm_sync (external; out of scope, note only).
 | 8 | Visibility page for jobs / phases. | New page |
 | 9 | Rollout: security review of the diff, full suite, staging copy of prod with the flag on, then prod. | — |
 
+## Progress
+
+- **Phase 0 done (2026-12-02).** `chaotica_utils/tests/test_url_access_inventory.py`
+  (all routes, anonymous + no-permission user, with another unit's data seeded)
+  and `jobtracker/tests/test_access_matrix.py` (two units sharing a client:
+  9 rules that hold today, 7 known leaks as tagged expected failures — L1, L2,
+  L3, L4, L5 ×2, P1). Run with `ACCESS_MATRIX_STRICT=1` to see why each
+  expected failure fails. Remaining items (L6–L11, P2–P8, B1, B2) get their
+  matrix test as the first step of their fix.
+
 ## Verification
 
 - Every phase lands with tests; the Phase 0 matrix is extended as rules

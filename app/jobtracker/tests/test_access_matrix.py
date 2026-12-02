@@ -1,0 +1,273 @@
+"""Cross-unit access matrix (Phase 0 of docs/planning/unit_silos.md).
+
+Two units share a client. Each test states the INTENDED access for one viewer
+on one surface. Behaviour that is wrong today is marked ``expectedFailure``
+with its plan ID (L* = leak, P* = unit-permission bug): the fix removes the
+decorator, so the matrix records the rule and proves the fix in one place.
+
+Cast:
+    unit A ("Alpha")  - a_consultant (Consultant), a_scheduler (Scheduler),
+                        borrowed (Consultant, booked on Bravo's job = guest)
+    unit B ("Bravo")  - b_consultant (Consultant)
+    client "Shared Client" has a job in each unit.
+"""
+
+import json
+import os
+from datetime import timedelta
+
+from django.conf import settings
+from django.test import TestCase, Client as TestClient
+from django.urls import reverse
+from django.utils import timezone
+
+from chaotica_utils.enums import GlobalRoles
+from chaotica_utils.models import Group, User
+from jobtracker import schedule_history
+from jobtracker.enums import (
+    DefaultTimeSlotTypes,
+    PhaseStatuses,
+    TimeSlotDeliveryRole,
+)
+from jobtracker.models import (
+    Client,
+    Job,
+    OrganisationalUnit,
+    OrganisationalUnitMember,
+    OrganisationalUnitRole,
+    Phase,
+    ScheduleActionType,
+    TimeSlot,
+    TimeSlotType,
+)
+
+def expectedFailure_L(plan_id):
+    """``unittest.expectedFailure`` tagged with the plan item that fixes it
+    (docs/planning/unit_silos.md). Remove it in that fix's commit."""
+    from unittest import expectedFailure
+
+    def deco(fn):
+        fn.plan_id = plan_id
+        # ACCESS_MATRIX_STRICT=1 runs them unwrapped, to read why each fails.
+        if os.environ.get("ACCESS_MATRIX_STRICT"):
+            return fn
+        return expectedFailure(fn)
+
+    return deco
+
+
+B_JOB = "Bravo Secret Job"
+B_OTHER_JOB = "Bravo Other Job"
+B_PHASE = "Bravo Secret Phase"
+B_OTHER_PHASE = "Bravo Other Phase"
+
+
+def _global_user_group():
+    grp = Group.objects.get(
+        name=settings.GLOBAL_GROUP_PREFIX + dict(GlobalRoles.CHOICES)[GlobalRoles.USER]
+    )
+    grp.sync_global_permissions()
+    return grp
+
+
+def _role(name):
+    role, _ = OrganisationalUnitRole.objects.get_or_create(name=name)
+    role.sync_default_permissions()
+    return role
+
+
+class AccessMatrixBase(TestCase):
+    def setUp(self):
+        super().setUp()
+        # First user is auto-promoted to superuser: keep it out of the cast.
+        self.root = User.objects.create_user(email="root@test.com", password="pw12345")
+        user_group = _global_user_group()
+
+        self.alpha = OrganisationalUnit.objects.create(name="Alpha")
+        self.bravo = OrganisationalUnit.objects.create(name="Bravo")
+        consultant, scheduler = _role("Consultant"), _role("Scheduler")
+
+        def person(email, unit, *roles):
+            u = User.objects.create_user(email=email, password="pw12345")
+            u.groups.add(user_group)
+            m = OrganisationalUnitMember.objects.create(unit=unit, member=u)
+            m.roles.add(*roles)
+            unit.sync_permissions(users=[u.pk])
+            return User.objects.get(pk=u.pk)
+
+        self.a_consultant = person("a.consultant@test.com", self.alpha, consultant)
+        self.a_scheduler = person("a.scheduler@test.com", self.alpha, scheduler)
+        self.borrowed = person("borrowed@test.com", self.alpha, consultant)
+        self.b_consultant = person("b.consultant@test.com", self.bravo, consultant)
+
+        self.client_obj = Client.objects.create(name="Shared Client")
+
+        def job(unit, title, phase_title):
+            j = Job.objects.create(unit=unit, client=self.client_obj, title=title,
+                                   created_by=self.root, account_manager=self.root)
+            p = Phase.objects.create(job=j, title=phase_title,
+                                     status=PhaseStatuses.SCHEDULED_CONFIRMED)
+            return j, p
+
+        self.job_a, self.phase_a = job(self.alpha, "Alpha Job", "Alpha Phase")
+        self.job_b, self.phase_b = job(self.bravo, B_JOB, B_PHASE)
+        self.job_b2, self.phase_b2 = job(self.bravo, B_OTHER_JOB, B_OTHER_PHASE)
+
+        self.start = (timezone.now() + timedelta(days=7)).replace(
+            hour=9, minute=0, second=0, microsecond=0
+        )
+        self.end = self.start + timedelta(hours=8)
+        self.b_slot = self._slot(self.b_consultant, self.phase_b)
+        self.b_other_slot = self._slot(self.b_consultant, self.phase_b2, days=1)
+        self.borrowed_slot = self._slot(self.borrowed, self.phase_b)  # the guest booking
+        self.a_slot = self._slot(self.a_consultant, self.phase_a)
+
+    def _slot(self, user, phase, days=0):
+        return TimeSlot.objects.create(
+            user=user, phase=phase, deliveryRole=TimeSlotDeliveryRole.DELIVERY,
+            slot_type=TimeSlotType.get_builtin_object(DefaultTimeSlotTypes.DELIVERY),
+            start=self.start + timedelta(days=days), end=self.end + timedelta(days=days),
+        )
+
+    def http(self, user):
+        c = TestClient(HTTP_HOST="localhost")
+        c.force_login(user)
+        return c
+
+    def window(self):
+        return {
+            "start": (self.start - timedelta(days=1)).date().isoformat(),
+            "end": (self.end + timedelta(days=3)).date().isoformat(),
+        }
+
+
+class JobPageMatrix(AccessMatrixBase):
+    def test_other_units_job_is_refused(self):
+        resp = self.http(self.a_consultant).get(reverse("job_detail", kwargs={"slug": self.job_b.slug}))
+        self.assertIn(resp.status_code, (403, 404))
+
+    def test_own_units_job_is_visible(self):
+        resp = self.http(self.a_consultant).get(reverse("job_detail", kwargs={"slug": self.job_a.slug}))
+        self.assertEqual(resp.status_code, 200)
+
+    def test_borrowed_guest_sees_the_job_they_are_on(self):
+        resp = self.http(self.borrowed).get(reverse("job_detail", kwargs={"slug": self.job_b.slug}))
+        self.assertEqual(resp.status_code, 200)
+
+    def test_borrowed_guest_doesnt_see_the_units_other_jobs(self):
+        resp = self.http(self.borrowed).get(reverse("job_detail", kwargs={"slug": self.job_b2.slug}))
+        self.assertIn(resp.status_code, (403, 404))
+
+    def test_job_api_scope(self):
+        data = self.http(self.a_consultant).get("/api/v1/jobs/").json()
+        titles = {r["title"] for r in data["results"]}
+        self.assertIn("Alpha Job", titles)
+        self.assertNotIn(B_JOB, titles)
+
+
+class ScheduleMatrix(AccessMatrixBase):
+    def test_scheduler_people_are_own_units(self):
+        data = self.http(self.a_consultant).get("/api/v1/schedule/", self.window()).json()
+        people = {u["user"] for u in data["users"]}
+        self.assertIn(self.borrowed.pk, people)
+        self.assertNotIn(self.b_consultant.pk, people)
+
+    def test_other_units_bookings_never_in_global_schedule(self):
+        body = self.http(self.a_consultant).get("/api/v1/schedule/", self.window()).content.decode()
+        self.assertNotIn(B_OTHER_JOB, body)
+        self.assertNotIn(B_OTHER_PHASE, body)
+
+    def test_raw_timeslots_api_scope(self):
+        data = self.http(self.a_consultant).get("/api/v1/timeslots/").json()
+        owners = {r["user"]["id"] if isinstance(r["user"], dict) else r["user"] for r in data["results"]}
+        self.assertNotIn(self.b_consultant.pk, owners)
+
+    @expectedFailure_L("L2")
+    def test_guest_job_schedule_hides_team_members_other_work(self):
+        # The borrowed guest may see job B's schedule, but not what Bravo's
+        # people are doing on Bravo's other jobs.
+        params = dict(self.window())
+        body = self.http(self.borrowed).get(
+            "/api/v1/jobs/{}/schedule/".format(self.job_b.pk), params
+        )
+        self.assertEqual(body.status_code, 200)  # the guest may see job B's schedule
+        body = body.content.decode()
+        self.assertIn(B_PHASE, body)
+        self.assertNotIn(B_OTHER_PHASE, body)
+
+    @expectedFailure_L("L1")
+    def test_overlap_warning_doesnt_reveal_another_units_bookings(self):
+        # A's scheduler batch-books Bravo's consultant (and an A person) on
+        # Alpha's job over Bravo's booking: the clash message must not name it.
+        resp = self.http(self.a_scheduler).post(
+            reverse("create_scheduler_phase_slot")
+            + "?job={}&phase={}&batch_users={},{}".format(
+                self.job_a.pk, self.phase_a.pk, self.b_consultant.pk, self.a_consultant.pk
+            ),
+            {
+                "user": self.b_consultant.pk,
+                "phase": self.phase_a.pk,
+                "deliveryRole": TimeSlotDeliveryRole.DELIVERY,
+                "start": self.start.strftime("%Y-%m-%d %H:%M:%S"),
+                "end": self.end.strftime("%Y-%m-%d %H:%M:%S"),
+            },
+        )
+        body = resp.content.decode()
+        self.assertIn("Overlapping", body)  # the clash is reported...
+        self.assertNotIn(B_PHASE, body)  # ...without naming Bravo's work
+
+    @expectedFailure_L("L3")
+    def test_history_doesnt_reveal_another_units_items(self):
+        # One action that moves A's consultant's booking and moves Bravo's
+        # booking between Bravo's phases (labels appear on "Work" changes).
+        before = [schedule_history.snapshot(self.a_slot), schedule_history.snapshot(self.b_slot)]
+        self.a_slot.end = self.a_slot.end - timedelta(hours=1)
+        self.a_slot.save()
+        self.b_slot.phase = self.phase_b2
+        self.b_slot.save()
+        after = [schedule_history.snapshot(self.a_slot), schedule_history.snapshot(self.b_slot)]
+        schedule_history.record(self.root, ScheduleActionType.UPDATE, before, after)
+        data = self.http(self.a_consultant).get("/api/v1/schedule/actions/").json()
+        rows = data if isinstance(data, list) else data["results"]
+        self.assertEqual(len(rows), 1)  # listed: A's item is visible...
+        body = json.dumps(rows)
+        self.assertNotIn(B_OTHER_PHASE, body)  # ...but not Bravo's item
+        self.assertNotIn(B_PHASE, body)
+
+
+class ClientAndProfileMatrix(AccessMatrixBase):
+    def test_shared_client_is_visible(self):
+        resp = self.http(self.a_consultant).get(reverse("client_detail", kwargs={"slug": self.client_obj.slug}))
+        self.assertEqual(resp.status_code, 200)
+
+    @expectedFailure_L("L4")
+    def test_shared_client_page_hides_other_units_jobs(self):
+        resp = self.http(self.a_consultant).get(reverse("client_detail", kwargs={"slug": self.client_obj.slug}))
+        self.assertContains(resp, "Alpha Job")
+        self.assertNotContains(resp, B_JOB)
+
+    @expectedFailure_L("L5")
+    def test_profile_hides_jobs_the_viewer_cant_see(self):
+        resp = self.http(self.a_consultant).get(reverse("user_profile", kwargs={"email": self.b_consultant.email}))
+        self.assertNotContains(resp, B_JOB)
+
+    @expectedFailure_L("L5")
+    def test_feedback_summary_needs_permission(self):
+        resp = self.http(self.a_consultant).get(
+            reverse("user_feedback_summary", kwargs={"email": self.b_consultant.email})
+        )
+        self.assertIn(resp.status_code, (403, 404))
+
+
+class UnitPermissionMatrix(AccessMatrixBase):
+    @expectedFailure_L("P1")
+    def test_leaver_cant_create_jobs_in_their_old_unit(self):
+        from jobtracker.forms import JobForm
+
+        sales = _role("Sales")
+        m = OrganisationalUnitMember.objects.get(unit=self.alpha, member=self.a_consultant)
+        m.roles.add(sales)
+        m.left_date = timezone.now().date()
+        m.save()
+        form = JobForm(user=User.objects.get(pk=self.a_consultant.pk))
+        self.assertNotIn(self.alpha, form.fields["unit"].queryset)
