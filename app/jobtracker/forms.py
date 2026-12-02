@@ -4741,6 +4741,11 @@ class ServiceCategoryForm(forms.ModelForm):
             attrs={"class": "select2-widget", "data-width": "100%"}
         ),
     )
+    has_colour = forms.BooleanField(
+        required=False,
+        label="Use a custom colour",
+        help_text="Untick for the default badge styling.",
+    )
     units = forms.ModelMultipleChoiceField(
         required=False,
         label="Offered by",
@@ -4776,15 +4781,23 @@ class ServiceCategoryForm(forms.ModelForm):
             attrs={"type": "color", "class": "form-control form-control-color"}
         )
         self.fields["colour"].required = False
+        self.fields["has_colour"].initial = bool(self.instance.colour)
+        if not self.instance.colour:
+            # A colour input always posts a value; start it on a useful one.
+            self.initial.setdefault("colour", "#d9480f")
 
-    def clean_colour(self):
-        colour = (self.cleaned_data.get("colour") or "").strip()
-        # An untouched <input type=color> posts #000000; treat it as "none".
-        if colour.lower() == "#000000":
-            return ""
-        if colour and not re.fullmatch(r"#[0-9a-fA-F]{6}", colour):
-            raise forms.ValidationError("Use a hex colour like #d9480f.")
-        return colour
+    def clean(self):
+        cleaned = super().clean()
+        colour = (cleaned.get("colour") or "").strip()
+        # A colour <input> always posts something, so "no colour" is the
+        # checkbox, not a magic value - any colour (black included) is valid.
+        if not cleaned.get("has_colour"):
+            cleaned["colour"] = ""
+        elif not re.fullmatch(r"#[0-9a-fA-F]{6}", colour):
+            self.add_error("colour", "Use a hex colour like #d9480f.")
+        else:
+            cleaned["colour"] = colour.lower()
+        return cleaned
 
     def save(self, commit=True):
         if not commit:

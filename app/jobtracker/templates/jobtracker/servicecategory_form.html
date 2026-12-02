@@ -46,6 +46,7 @@
           <div class="card mb-3">
             <div class="card-body">
               <h4 class="card-title mb-4">Appearance</h4>
+              {{ form.has_colour|as_crispy_field }}
               <div class="row gx-3">
                 <div class="col-6">{{ form.colour|as_crispy_field }}</div>
                 <div class="col-6">{{ form.order|as_crispy_field }}</div>

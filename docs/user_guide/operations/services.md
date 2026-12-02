@@ -31,7 +31,7 @@ category form you can:
 | --- | --- |
 | **Name / Description** | Shown as the section heading and intro. |
 | **Services** | The services in this category. Adding one here moves it out of its old category; removing one makes it Uncategorised. Only services you can edit are offered (others in the category are left alone). You can also set a service's category on the service's own edit page. |
-| **Colour / Icon** | Optional. Tints the category's badge and heading icon (icon is a Font Awesome class such as `fa-solid fa-fire-extinguisher`). |
+| **Colour / Icon** | Optional. Tick **Use a custom colour** to tint the category's badge and heading icon (any colour, black included); untick for the default styling. The icon is a Font Awesome class such as `fa-solid fa-fire-extinguisher`. |
 | **Order** | Lower numbers are listed first. |
 | **Owners** | People responsible for this group of services (informational). |
 | **Offered by** | Optional. The org units that deliver this kind of work — see below. |

@@ -189,7 +189,7 @@ class CategoryPageTests(ServiceCategoryBase):
             {
                 "name": "Forensics",
                 "description": "",
-                "colour": "#000000",
+                "colour": "#000000",  # posted by the picker, but has_colour is unticked
                 "icon": "",
                 "order": 5,
                 "services": [self.dfir.pk],
@@ -198,7 +198,7 @@ class CategoryPageTests(ServiceCategoryBase):
         )
         self.assertEqual(resp.status_code, 302, getattr(resp, "context", None) and resp.context["form"].errors)
         cat = ServiceCategory.objects.get(name="Forensics")
-        self.assertEqual(cat.colour, "")  # untouched colour picker = none
+        self.assertEqual(cat.colour, "")  # custom colour not ticked = none
         self.dfir.refresh_from_db()
         self.assertEqual(self.dfir.category, cat)
         self.assertIn(cat, self.ir_unit.service_categories.all())
@@ -243,9 +243,17 @@ class CategoryPageTests(ServiceCategoryBase):
         self.assertEqual(self.dfir.category, self.ir)  # untouched: not theirs to move
 
     def test_bad_colour_rejected(self):
-        form = ServiceCategoryForm(data={"name": "X", "order": 0, "colour": "red"})
+        form = ServiceCategoryForm(data={"name": "X", "order": 0, "colour": "red", "has_colour": "on"})
         self.assertFalse(form.is_valid())
         self.assertIn("colour", form.errors)
+
+    def test_black_is_a_real_colour(self):
+        form = ServiceCategoryForm(
+            data={"name": "X", "order": 0, "colour": "#000000", "has_colour": "on"},
+            user=self.actor,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save().colour, "#000000")
 
 
 class SchedulerFocusTests(ServiceCategoryBase):
