@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.db import models
 from django.db.models import Q, Count, Avg
 from django.db.models.functions import Lower
@@ -262,10 +263,24 @@ class User(AbstractUser):
         default=25,
         help_text="Days leave you are entitled to",
     )
-    carry_over_leave = models.IntegerField(
+    carry_over_leave = models.DecimalField(
         verbose_name="Leave Carried Over",
+        max_digits=5,
+        decimal_places=2,
         default=0,
-        help_text="Days leave carried over from previous period",
+        help_text=(
+            "Days carried into the leave year shown in Carry-over Leave Year. With "
+            "automatic rollover on, later years carry over unused leave by themselves."
+        ),
+    )
+    leave_carry_over_year = models.DateField(
+        verbose_name="Carry-over Leave Year",
+        null=True,
+        blank=True,
+        help_text=(
+            "Start of the leave year the carried-over days apply to. Reset to the "
+            "current leave year whenever the carry-over or renewal date is changed."
+        ),
     )
     contracted_leave_renewal = models.DateField(
         verbose_name="Leave Renewal Date",
@@ -442,70 +457,35 @@ class User(AbstractUser):
         return get_objects_for_user(self, "can_deliver_job", OrganisationalUnit)
 
     def _get_last_leave_renewal_date(self):
-        # Get current datetime in UTC
-        now_utc = timezone.now()
+        from ..utils.leave import leave_year_bounds
 
-        # Convert to user's timezone if available
-        if hasattr(self, "pref_timezone") and self.pref_timezone:
-            user_tz = pytz.timezone(self.pref_timezone)
-            today = now_utc.astimezone(user_tz).date()
-        else:
-            # Fall back to server timezone if user preference isn't set
-            today = now_utc.date()
-
-        # Calculate renewal date in current year
-        renewal_date = self.contracted_leave_renewal.replace(year=today.year)
-
-        # If renewal date hasn't occurred yet this year, use last year's date
-        if renewal_date > today:
-            return renewal_date.replace(year=today.year - 1)
-        else:
-            return renewal_date
+        return leave_year_bounds(self)[0]
 
     def _get_next_leave_renewal_date(self):
-        # Get current datetime in UTC
-        now_utc = timezone.now()
+        from ..utils.leave import leave_year_bounds
 
-        # Convert to user's timezone if available
-        if hasattr(self, "pref_timezone") and self.pref_timezone:
-            user_tz = pytz.timezone(self.pref_timezone)
-            today = now_utc.astimezone(user_tz).date()
-        else:
-            # Fall back to server timezone if user preference isn't set
-            today = now_utc.date()
+        return leave_year_bounds(self)[1] + timedelta(days=1)
 
-        renewal_date = self.contracted_leave_renewal.replace(year=today.year)
-        if renewal_date > today:
-            return renewal_date
-        else:
-            return renewal_date.replace(year=today.year + 1)
+    def leave_balance(self):
+        """This leave year's :class:`~chaotica_utils.utils.leave.LeaveBalance`
+        (memoised per instance)."""
+        if not hasattr(self, "_leave_balance_cache"):
+            from ..utils.leave import leave_balance
+
+            self._leave_balance_cache = leave_balance(self)
+        return self._leave_balance_cache
 
     def remaining_leave(self):
-        return self.contracted_leave - self.pending_leave() - self.used_leave()
+        """Days left this leave year, carry-over included, after approved leave."""
+        return self.leave_balance().remaining
 
     def pending_leave(self):
-        total = 0
-        for leave in self.leave_records.filter(
-            type_of_leave__in=LeaveRequestTypes.COUNT_TOWARDS_LEAVE,
-            cancelled=False,
-            authorised=True,
-            start_date__gte=self._get_last_leave_renewal_date(),
-            end_date__lte=self._get_next_leave_renewal_date(),
-        ).filter(start_date__gte=timezone.now()):
-            total = total + leave.affected_days()
-        return total
+        """Approved leave still to come this leave year."""
+        return self.leave_balance().booked
 
     def used_leave(self):
-        total = 0
-        for leave in self.leave_records.filter(
-            type_of_leave__in=LeaveRequestTypes.COUNT_TOWARDS_LEAVE,
-            cancelled=False,
-            authorised=True,
-            start_date__gte=self._get_last_leave_renewal_date(),
-            end_date__lte=self._get_next_leave_renewal_date(),
-        ).filter(start_date__lte=timezone.now(), end_date__lte=timezone.now()):
-            total = total + leave.affected_days()
-        return total
+        """Approved leave already taken this leave year."""
+        return self.leave_balance().taken
 
     def unread_notifications(self):
         return self.notification_set.filter(read=False)
@@ -1217,7 +1197,52 @@ class User(AbstractUser):
         else:
             return False
 
+    #: Fields whose change re-pins carry-over to the current leave year.
+    def _leave_carry_snapshot(self):
+        return self.__dict__.get("carry_over_leave")
+
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        instance = super().from_db(db, field_names, values)
+        instance._leave_carry_before = instance._leave_carry_snapshot()
+        return instance
+
+    def refresh_from_db(self, *args, **kwargs):
+        super().refresh_from_db(*args, **kwargs)
+        self._leave_carry_before = self._leave_carry_snapshot()
+
+    def _repin_leave_opening_year(self, kwargs):
+        """A new or edited carry-over figure applies to the person's current
+        leave year (otherwise an edit could land on a stale year and vanish).
+        Moving the renewal date doesn't re-pin: the pinned date is read as
+        "the leave year containing it" (utils.leave.opening_year)."""
+        # Coerce raw values (e.g. strings from the CSV importer) first, so the
+        # comparison and the year maths see real Decimals and dates.
+        for name in ("carry_over_leave", "contracted_leave_renewal"):
+            if name in self.__dict__ and self.__dict__[name] is not None:
+                setattr(self, name, self._meta.get_field(name).to_python(self.__dict__[name]))
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "carry_over_leave" not in update_fields:
+            return
+        current = self._leave_carry_snapshot()
+        if self.pk is not None:
+            if not hasattr(self, "_leave_carry_before") or current is None:
+                return  # not loaded from the DB / deferred: can't tell
+            before = self._leave_carry_before
+            if before is not None and current is not None and Decimal(str(before)) == Decimal(str(current)):
+                return
+        from ..utils.leave import leave_year_bounds
+
+        self.leave_carry_over_year = leave_year_bounds(self)[0]
+        # Computed before units were attached / with the old figure: drop them.
+        for attr in [k for k in self.__dict__ if k.startswith("_leave_") and k.endswith("_cache")]:
+            self.__dict__.pop(attr, None)
+        if update_fields is not None:
+            kwargs["update_fields"] = list(set(update_fields) | {"leave_carry_over_year"})
+        self._leave_carry_before = current
+
     def save(self, *args, **kwargs):
+        self._repin_leave_opening_year(kwargs)
         # Lets check if we're the only user...
         if User.objects.all().count() == 1:
             # We're the first real user. Bump us to superuser

@@ -295,15 +295,22 @@ def _scope_leave(p, qs):
     # column, a temp-table scan of all leave.)
     from .models import OrganisationalUnitMember
 
+    # Current members of units where the user can view or approve leave (a
+    # unit Manager decides leave there, so must see it), as Manage Leave does.
     u = p.user
+    unit_ids = p.unit_ids("can_view_all_leave_requests") | p.unit_ids("can_approve_leave_requests")
     members = OrganisationalUnitMember.objects.filter(
-        unit__in=p.units("can_view_all_leave_requests")
+        unit_id__in=unit_ids, left_date__isnull=True
     ).values("member")
+    from chaotica_utils.models.leave import leave_routed_requester_ids
+
     return qs.filter(
         Q(user__in=members)
         | Q(user__manager=u)
         | Q(user__acting_manager=u)
         | Q(user=u)
+        # Manager-less people whose requests are routed to this user.
+        | Q(user_id__in=leave_routed_requester_ids(u))
     )
 
 

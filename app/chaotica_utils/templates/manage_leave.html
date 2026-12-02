@@ -1,40 +1,204 @@
 {% extends 'base.html' %}
-{% load menu %}
 {% load static %}
 
-{% block pageTitle %}
-  Manage Leave
-{% endblock %}
-{% block head_title %}
-  Manage Leave
-{% endblock %}
-
-{% block headerBlock_css %}
-  mb-6
-{% endblock %}
+{% block pageTitle %}Manage Leave{% endblock %}
+{% block head_title %}Manage Leave{% endblock %}
 
 {% block breadcrumbItem %}
-  <li class="breadcrumb-item active" aria-current="page">Manage Leave</li>
+  <li class="breadcrumb-item active" aria-current="page">Manage leave</li>
 {% endblock %}
 
 {% block content %}
-  <div class="row mb-4 gx-6 gy-3 mt-2 align-items-center">
-    <div class="col">
-      <h2 class="mb-0">Manage Leave Requests</h2>
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mt-3 mb-4">
+    <div>
+      <h2 class="mb-1">Manage leave</h2>
+      <p class="text-body-tertiary fs-9 mb-0">Requests from your reports and the units you look after.</p>
     </div>
-    <div class="col-3 d-flex justify-content-end"></div>
   </div>
 
-  {% if pending_leave %}
-  <div class="mx-n4 mb-3 px-3 py-3 mx-lg-n6 px-lg-6 bg-body-emphasis border-top border-bottom border-200 position-relative top-1">
-    <h3>Pending Requests</h3>
-    {% include 'partials/manage_leave_table.html' with leave_requests=pending_leave %}
+  {% comment %}Awaiting your decision{% endcomment %}
+  <div class="card mb-4">
+    <div class="card-header d-flex align-items-center justify-content-between">
+      <h5 class="mb-0">Awaiting your decision <span class="badge badge-phoenix badge-phoenix-warning ms-1" id="leave-decide-count">{{ to_decide|length }}</span></h5>
+    </div>
+    <div class="card-body p-0" id="leave-decide-list">
+      {% if decide_reports %}
+        <div class="js-leave-group">
+          <div class="px-3 py-2 bg-body-highlight border-bottom border-translucent fs-9 fw-semibold text-body-secondary">
+            Your reports <span class="text-body-tertiary fw-normal">&middot; you're their manager or acting manager</span>
+          </div>
+          {% for leave in decide_reports %}{% include 'partials/leave/decide_card.html' %}{% endfor %}
+        </div>
+      {% endif %}
+      {% if decide_units %}
+        <div class="js-leave-group">
+          <div class="px-3 py-2 bg-body-highlight border-bottom border-translucent fs-9 fw-semibold text-body-secondary">
+            Others in your units <span class="text-body-tertiary fw-normal">&middot; you can approve leave in these units; their manager can too</span>
+          </div>
+          {% for leave in decide_units %}{% include 'partials/leave/decide_card.html' %}{% endfor %}
+        </div>
+      {% endif %}
+      <div class="p-4 text-center text-body-tertiary {% if to_decide %}d-none{% endif %}" id="leave-decide-empty">
+        <i class="fas fa-circle-check fs-4 mb-2 d-block text-success"></i>
+        You're all caught up &mdash; nothing waiting for you.
+      </div>
+    </div>
   </div>
-  {% endif %}
 
-  <div class="mx-n4 px-3 py-3 mx-lg-n6 px-lg-6 bg-body-emphasis border-top border-bottom border-200 position-relative top-1">
-    <h3>All Requests</h3>
-    {% include 'partials/manage_leave_table.html' with leave_requests=leave_list %}
+  <div class="row g-4 mb-4">
+    <div class="col-12 col-xl-6">
+      <div class="card h-100">
+        <div class="card-header d-flex align-items-center justify-content-between">
+          <h5 class="mb-0">Off in the next 4 weeks</h5>
+          <span class="fs-9 text-body-tertiary">{{ off_soon|length }} approved</span>
+        </div>
+        <div class="card-body p-0">
+          {% if off_soon %}
+            <ul class="list-group list-group-flush fs-9">
+              {% for leave in off_soon %}
+                <li class="list-group-item d-flex align-items-center gap-2 px-3">
+                  <div class="avatar avatar-s"><img class="rounded-circle" src="{{ leave.user.get_avatar_url }}" alt=""></div>
+                  <span class="fw-semibold">{{ leave.user.get_full_name|default:leave.user.email }}</span>
+                  <span class="text-body-secondary">{{ leave.display_range }}</span>
+                  <span class="ms-auto text-body-tertiary">{{ leave.days|floatformat:"-2" }}d</span>
+                  {% if leave.in_progress %}<span class="badge badge-phoenix badge-phoenix-success">Off now</span>{% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="p-3 mb-0 text-body-tertiary fs-9">Nobody has approved leave in the next 4 weeks.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="col-12 col-xl-6">
+      <div class="card h-100">
+        <div class="card-header d-flex align-items-center justify-content-between">
+          <h5 class="mb-0">Awaiting someone else</h5>
+          <span class="fs-9 text-body-tertiary">{{ others_awaiting|length }}</span>
+        </div>
+        <div class="card-body p-0">
+          {% if others_awaiting %}
+            <ul class="list-group list-group-flush fs-9">
+              {% for leave in others_awaiting %}
+                <li class="list-group-item d-flex align-items-center gap-2 px-3">
+                  <span class="fw-semibold">{{ leave.user.get_full_name|default:leave.user.email }}</span>
+                  <span class="text-body-secondary">{{ leave.display_range }}</span>
+                  <span class="ms-auto text-body-tertiary">
+                    {% if leave.user_id == request.user.pk %}your own request{% elif leave.manager_names %}with {{ leave.manager_names }}{% else %}no manager set{% endif %}
+                  </span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="p-3 mb-0 text-body-tertiary fs-9">No other requests are waiting.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
   </div>
 
+  <div class="card">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <h5 class="mb-0">All requests</h5>
+      <span class="fs-9 text-body-tertiary">Upcoming, plus the last {{ history_months }} month{{ history_months|pluralize }}</span>
+    </div>
+    <div class="card-body">
+      <div class="table-responsive">
+        <table class="table table-sm align-middle fs-9 mb-0 datatable">
+          <thead>
+            <tr class="text-body-secondary">
+              <th>Person</th>
+              <th>Dates</th>
+              <th class="text-end">Days</th>
+              <th>Status</th>
+              <th>Decided by</th>
+              <th>Manager</th>
+              <th class="text-end"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for leave in history %}
+              <tr>
+                <td>{% include 'partials/users/user_table_display.html' with u=leave.user %}</td>
+                <td data-sort="{{ leave.start_date|date:'U' }}">
+                  {{ leave.display_range }}
+                  {% if leave.notes %}<div class="fs-10 text-body-tertiary">{{ leave.notes|truncatechars:80 }}</div>{% endif %}
+                </td>
+                <td class="text-end">{{ leave.days|floatformat:"-2" }}</td>
+                <td data-sort="{{ leave.status_label }}">{% include 'partials/leave/status_badge.html' %}{% if leave.has_overlapping_work and leave.status_key != 'cancelled' %} <span class="badge badge-phoenix badge-phoenix-warning" title="Overlaps scheduled work">Work clash</span>{% endif %}</td>
+                <td>
+                  {% if leave.status_key == 'approved' %}{% if leave.authorised_by %}{{ leave.authorised_by }}{% elif leave.rm_managed %}RM{% else %}&mdash;{% endif %}
+                  {% elif leave.status_key == 'declined' %}{{ leave.declined_by|default:"" }}{% endif %}
+                </td>
+                <td>{{ leave.manager_names|default:"—" }}</td>
+                <td class="text-end">
+                  <button class="btn btn-sm btn-phoenix-secondary js-load-modal-form" type="button"
+                          data-url="{% url 'manage_leave_auth_request' leave.pk %}">View</button>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+{{ block.super }}
+<script>
+$(function () {
+  var csrf = '{{ csrf_token }}';
+  function removeCard(card) {
+    card.slideUp(200, function () {
+      var group = card.closest('.js-leave-group');
+      card.remove();
+      if (!group.find('.js-leave-review').length) { group.remove(); }
+      var n = $('.js-leave-review').length;
+      $('#leave-decide-count').text(n);
+      if (!n) { $('#leave-decide-empty').removeClass('d-none'); }
+    });
+  }
+  function post(card, action, reason) {
+    card.find('.js-leave-decide').prop('disabled', true);
+    $.ajax({
+      url: card.data('url'), method: 'POST', dataType: 'json',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      data: { user_action: action, reason: reason || '', inline: '1', csrfmiddlewaretoken: csrf }
+    })
+      .done(function (d) {
+        if (d.form_is_valid) {
+          Swal.fire({ toast: true, position: 'top-end', icon: 'success', timer: 3000,
+                      showConfirmButton: false, titleText: d.message });
+        } else {
+          // Decided or withdrawn elsewhere meanwhile: it no longer needs us.
+          Swal.fire({ icon: 'info', title: 'Nothing changed', text: d.message || 'This request could not be updated.' });
+        }
+        removeCard(card);
+      })
+      .fail(function (xhr) {
+        card.find('.js-leave-decide').prop('disabled', false);
+        var text = 'Something went wrong. Please try again.';
+        if (xhr.status === 401) { text = 'Your session has expired. Reload the page and sign in again.'; }
+        else if (xhr.status === 403) { text = "You can't decide this request, or the page is out of date. Reload and try again."; }
+        Swal.fire({ icon: 'error', title: 'Not saved', text: text });
+      });
+  }
+  $('#leave-decide-list').on('click', '.js-leave-decide', function () {
+    var btn = $(this), card = btn.closest('.js-leave-review');
+    if (btn.data('action') === 'approve_action') { post(card, 'approve_action'); return; }
+    Swal.fire({
+      title: 'Decline ' + $('<span>').text(btn.data('name')).html() + "'s leave?",
+      input: 'textarea',
+      inputLabel: 'Reason (optional, shown to them)',
+      showCancelButton: true,
+      confirmButtonText: 'Decline',
+      confirmButtonColor: getComputedStyle(document.documentElement).getPropertyValue('--phoenix-danger').trim() || undefined
+    }).then(function (r) {
+      if (r.isConfirmed) { post(card, 'reject_action', r.value); }
+    });
+  });
+});
+</script>
 {% endblock %}

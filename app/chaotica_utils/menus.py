@@ -42,7 +42,7 @@ Menu.add_item(
 Menu.add_item(
     "user",
     MenuItem(
-        "Manage Annual Leave",
+        "My Leave",
         reverse("view_own_leave"),
         check=lambda request: request.user.is_authenticated,
         icon="person-walking-arrow-right",

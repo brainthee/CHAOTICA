@@ -74,8 +74,9 @@ def client_account_managers(entity, params=None):
 def user_manager(entity, params=None):
     """Return the user's active manager and acting manager.
 
-    For a leave request with neither active, the request's unit leave
-    approvers instead (the same people who can approve it)."""
+    For a leave request with neither active, the request's fallback
+    approvers instead (unit leads, else unit Managers, else the configured
+    fallback approver) — see ``LeaveRequest.get_fallback_approvers``."""
     from chaotica_utils.models import LeaveRequest
 
     # Add the ability to specify the field to lookup the user
@@ -90,7 +91,7 @@ def user_manager(entity, params=None):
     if managers:
         return User.objects.filter(pk__in=[m.pk for m in managers])
     if isinstance(entity, LeaveRequest) and user_field == "user":
-        return entity.get_unit_approvers()
+        return entity.get_fallback_approvers()
     return User.objects.none()
 
 

@@ -1,31 +1,51 @@
-{% load widget_tweaks %}
-{% load crispy_forms_tags %}
-<div class="modal-dialog modal- modal-dialog-centered modal-" role="document">
+<div class="modal-dialog modal-lg modal-dialog-centered" role="document">
   <div class="modal-content">
     <form method="post" action="{{ request.get_full_path }}" class="js-submit-modal-form">
       {% csrf_token %}
-      <div class="modal-header bg-info">
-        <h6 class="modal-title text-white" id="modal-title-default">Review Leave Request</h6>
-        <button type="button" class="btn-close text-body-emphasis" data-bs-dismiss="modal" aria-label="Close"></button>
+      <div class="modal-header">
+        <h5 class="modal-title mb-0">Review leave request</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
-        <p>{{ leave.user }} has requested leave from {{ leave.start_date }} to {{ leave.end_date }}</p>
-      </div>
-      <div class="modal-footer bg-info">
-        <input type="hidden" name="user_action" value="" />
+        {% if decide_error %}<div class="alert alert-phoenix-warning fs-9 py-2">{{ decide_error }}</div>{% endif %}
+        {% include 'partials/leave/review_details.html' %}
 
-        {% if leave.cancelled %}
-
-        {% elif leave.declined %}
-          <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-phoenix-success mb-0">Approve</button>
-        {% elif leave.authorised %}
-          <button type="submit" onclick="this.form.user_action.value=this.value" value="reject_action" class="btn btn-phoenix-danger mb-0">Reject</button>
-        {% else %}
-          <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-phoenix-success mb-0">Approve</button>
-          <button type="submit" onclick="this.form.user_action.value=this.value" value="reject_action" class="btn btn-phoenix-danger mb-0">Reject</button>
+        {% if not can_decide %}
+          <p class="fs-9 text-body-secondary mt-3 mb-0">You can see this request but it's not yours to decide.</p>
+        {% elif leave.status_key == 'awaiting' or leave.can_reapprove %}
+          {% if leave.status_key == 'awaiting' %}
+            <div class="mt-3">
+              <label class="form-label fs-9" for="leave-decline-reason">Reason, if declining (shown to {{ leave.user.first_name|default:"them" }})</label>
+              <textarea class="form-control" id="leave-decline-reason" name="reason" rows="2"></textarea>
+              <div class="fs-10 text-body-tertiary mt-1 d-none" id="leave-reason-hint">A reason is only for declining: clear it to approve.</div>
+            </div>
+            <script>
+              {% comment %}A typed reason would be silently dropped on Approve, so only allow Approve when it's empty.{% endcomment %}
+              $('#leave-decline-reason').on('input', function () {
+                var has = $.trim(this.value) !== '';
+                $('.js-leave-approve').prop('disabled', has);
+                $('#leave-reason-hint').toggleClass('d-none', !has);
+              });
+            </script>
+          {% else %}
+            <p class="fs-9 text-body-secondary mt-3 mb-0">This was declined. You can approve it instead; {{ leave.user.first_name|default:"they" }} will be told.</p>
+          {% endif %}
+        {% elif leave.status_key == 'approved' %}
+          <p class="fs-9 text-body-secondary mt-3 mb-0">Approved{% if leave.authorised_by %} by {{ leave.authorised_by }}{% endif %}{% if leave.authorised_on %} on {{ leave.authorised_on|date:"j M Y" }}{% endif %}.{% if not leave.is_past and not leave.rm_managed %} Only {{ leave.user.first_name|default:"the requester" }} can cancel it.{% endif %}</p>
+        {% elif leave.status_key == 'cancelled' %}
+          <p class="fs-9 text-body-secondary mt-3 mb-0">Cancelled{% if leave.cancelled_on %} on {{ leave.cancelled_on|date:"j M Y" }}{% endif %}.</p>
         {% endif %}
-
-        <button type="button" class="btn btn-light shadow-none mb-0" data-bs-dismiss="modal">Close</button>
+      </div>
+      <div class="modal-footer">
+        <input type="hidden" name="user_action" value="" />
+        <button type="button" class="btn btn-phoenix-secondary me-auto" data-bs-dismiss="modal">Close</button>
+        {% if not can_decide %}
+        {% elif leave.status_key == 'awaiting' %}
+          <button type="submit" onclick="this.form.user_action.value=this.value" value="reject_action" class="btn btn-phoenix-danger">Decline</button>
+          <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-success js-leave-approve">Approve</button>
+        {% elif leave.can_reapprove %}
+          <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-success">Approve instead</button>
+        {% endif %}
       </div>
     </form>
   </div>

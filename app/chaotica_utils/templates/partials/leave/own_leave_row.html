@@ -1,0 +1,26 @@
+{% comment %}One of the requester's own upcoming / awaiting requests. Context: leave.{% endcomment %}
+<li class="list-group-item d-flex flex-wrap align-items-center gap-3 px-3 py-3">
+  <div class="text-center rounded bg-body-secondary px-2 py-1" style="min-width:3.5rem">
+    <div class="fs-10 text-uppercase text-body-tertiary">{{ leave.local_start_day|date:"M" }}</div>
+    <div class="fs-6 fw-bold lh-1">{{ leave.local_start_day|date:"j" }}</div>
+  </div>
+  <div class="flex-1">
+    <div class="fw-semibold text-body-emphasis">{{ leave.display_range }}</div>
+    <div class="fs-9 text-body-secondary">
+      {{ leave.days|floatformat:"-2" }} day{{ leave.days|pluralize }} &middot; {{ leave.get_type_of_leave_display }}
+      {% if leave.in_progress %}&middot; <span class="text-success">on leave now</span>{% endif %}
+      {% if leave.status_key == 'awaiting' %}&middot; requested {{ leave.requested_on|date:"j M" }}{% endif %}
+      {% if leave.status_key == 'approved' and leave.authorised_by %}&middot; approved by {{ leave.authorised_by }}{% endif %}
+    </div>
+    {% if leave.notes %}<div class="fs-10 text-body-tertiary">{{ leave.notes }}</div>{% endif %}
+  </div>
+  <div>{% include 'partials/leave/status_badge.html' %}</div>
+  <div>
+    {% if leave.can_cancel %}
+      <button class="btn btn-sm btn-phoenix-secondary js-load-modal-form" type="button"
+              data-url="{% url 'cancel_own_leave' leave.pk %}">
+        {% if leave.status_key == 'awaiting' %}Withdraw{% else %}Cancel{% endif %}
+      </button>
+    {% endif %}
+  </div>
+</li>

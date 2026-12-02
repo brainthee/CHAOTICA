@@ -85,22 +85,24 @@ class InboundResult:
 
 # --------------------------------------------------------------------------- helpers
 def _business_tz(user):
-    org = user.unit_memberships.first()
-    if org and getattr(org.unit, "businessHours_timezone", None):
-        try:
-            return zoneinfo.ZoneInfo(org.unit.businessHours_timezone)
-        except Exception:
-            pass
-    if getattr(user, "pref_timezone", None):
-        try:
-            return zoneinfo.ZoneInfo(str(user.pref_timezone))
-        except Exception:
-            pass
-    return zoneinfo.ZoneInfo("UTC")
+    """The timezone RM dates are placed in: the same one leave is counted in
+    (chaotica_utils.utils.leave.user_tz: current unit, else the person's
+    preference, else TIME_ZONE), as a zoneinfo for datetime.combine()."""
+    from chaotica_utils.utils.leave import user_tz
+
+    try:
+        return zoneinfo.ZoneInfo(str(user_tz(user)))
+    except Exception:
+        return zoneinfo.ZoneInfo("UTC")
+
+
+def _current_membership(user):
+    """A unit the person is still in (lowest pk, as leave counting picks)."""
+    return user.unit_memberships.filter(left_date__isnull=True).order_by("pk").first()
 
 
 def _business_hours(user):
-    org = user.unit_memberships.first()
+    org = _current_membership(user)
     if org:
         return (
             org.unit.businessHours_startTime or DEFAULT_BUSINESS_START,
@@ -111,7 +113,7 @@ def _business_hours(user):
 
 def _working_days(user):
     """Set of ISO weekday numbers (Mon=1 .. Sun=7) that are working days for the user."""
-    org = user.unit_memberships.first()
+    org = _current_membership(user)
     if org and org.unit.businessHours_days:
         try:
             return {int(d) for d in org.unit.businessHours_days}
@@ -489,6 +491,19 @@ def _handle_leave(record, assignment, client, existing, seen, result, dry_run):
     start_dt = datetime.combine(start_date, time.min, tzinfo=tz)
     end_dt = datetime.combine(end_date, time.max, tzinfo=tz)
     name, type_of_leave = _leave_type_for(client, assignment)
+    # Half-day types ("… (AM)" / "… (PM)") end or start at midday of the
+    # working day, as half days requested in CHAOTICA do, so they count 0.5.
+    half = (name or "").strip().upper()
+    if half.endswith("(AM)") or half.endswith("(PM)"):
+        from chaotica_utils.utils.leave import working_hours
+
+        wh = working_hours(user)
+        mid = (wh["start"].hour * 60 + wh["start"].minute + wh["end"].hour * 60 + wh["end"].minute) // 2
+        midday = time(mid // 60, mid % 60)
+        if half.endswith("(AM)"):
+            end_dt = datetime.combine(end_date, midday, tzinfo=tz)
+        else:
+            start_dt = datetime.combine(start_date, midday, tzinfo=tz)
 
     inbound = existing.get(key)
     if inbound:

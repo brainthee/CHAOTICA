@@ -294,6 +294,18 @@ CONSTANCE_CONFIG = {
         "How many months of past leave to show on the manage leave page",
     ),
     "LEAVE_ENFORCE_LIMIT": (False, "Should leave be prevented if over balance?"),
+    "LEAVE_AUTO_ROLLOVER": (
+        True,
+        "Carry unused annual leave into each new leave year (worked out live from the previous year's leave). Off: the hand-entered carry-over applies every year",
+    ),
+    "LEAVE_CARRY_OVER_MAX": (
+        5,
+        "Most days of unused leave carried into a new leave year. 0 = no carry-over, -1 = no cap",
+    ),
+    "LEAVE_FALLBACK_APPROVER": (
+        "",
+        "Email of the person who gets leave requests when the requester has no manager, unit lead or unit Manager",
+    ),
     # Theme/Look settings
     "SNOW_ENABLED": (False, "Should it snow?"),
     "CHRISTMAS_LIGHTS_ENABLED": (False, "Show Christmas Lights at the top?"),
@@ -671,6 +683,7 @@ CRON_CLASSES = [
     "chaotica_utils.tasks.task_backup_site",
     "chaotica_utils.tasks.ProcessManualBackupJobs",
     "chaotica_utils.tasks.CleanupOldBackups",
+    "chaotica_utils.tasks.task_leave_rollover",
     "jobtracker.tasks.task_progress_workflows",
     "jobtracker.tasks.task_fire_job_notifications",
     "jobtracker.tasks.task_fire_onboarding_reminders",

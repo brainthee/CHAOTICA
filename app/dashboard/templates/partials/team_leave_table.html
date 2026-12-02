@@ -1,66 +1,40 @@
-{% load leave_tags %}
+<div class="d-flex justify-content-end mb-2">
+  <a href="{% url 'manage_leave' %}" class="btn btn-sm btn-phoenix-primary"><i class="fas fa-umbrella-beach me-1"></i>Manage leave</a>
+</div>
 <div class="table-responsive scrollbar mx-n1 px-1">
-  <table class="table table-sm fs-9 datatable mb-0">
+  <table class="table table-sm align-middle fs-9 datatable mb-0">
     <caption>Leave List</caption>
     <thead>
-      <tr>
-        <th class="sort align-middle ps-3" scope="col" style="width:10%;">Person</th>
-        <th class="sort align-middle ps-3" scope="col" style="width:10%;">Start</th>
-        <th class="sort align-middle ps-3" scope="col" style="width:10%;">End</th>
-        <th class="sort align-middle ps-3" scope="col" style="width:10%;">Type</th>
-        <th class="sort align-middle ps-3" scope="col" style="width:15%;">Notes</th>
-        <th class="sort align-middle ps-3" scope="col" style="width:12%;">Status</th>
-        <th class="sort align-middle text-end" scope="col" style="width:10%;"></th>
+      <tr class="text-body-secondary">
+        <th>Person</th>
+        <th>Dates</th>
+        <th class="text-end">Days</th>
+        <th>Type</th>
+        <th>Notes</th>
+        <th>Status</th>
+        <th class="text-end"></th>
       </tr>
     </thead>
     <tbody>
       {% for leave in team_leave %}
         <tr>
-          <td class="align-middle ps-0 py-4">
-            {% include 'partials/users/user_table_display.html' with u=leave.user %}
-          </td>
-
-          <td class="align-middle ps-0 py-4" data-sort="{{ leave.start_date|date:'Y-m-d' }}">{{ leave.start_date }}</td>
-
-          <td class="align-middle ps-3 py-4" data-sort="{{ leave.end_date|date:'Y-m-d' }}">{{ leave.end_date }}</td>
-
-          <td class="align-middle ps-3 py-4">{{ leave.get_type_of_leave_display }}</td>
-
-          <td class="align-middle ps-3 py-4">
-            <p class="mb-0 fs-9 text-900">{{ leave.notes }}</p>
-          </td>
-
-          <td class="align-middle ps-3 py-4">
-            {% if leave.cancelled %}
-              <span class="badge badge-phoenix badge-phoenix-secondary">Cancelled</span>
-            {% elif leave.declined %}
-              <span class="badge badge-phoenix badge-phoenix-danger">Declined</span>
-            {% elif leave.authorised %}
-              <span class="badge badge-phoenix badge-phoenix-success">Authorised</span>
-            {% else %}
-              <span class="badge badge-phoenix badge-phoenix-info">Pending</span>
-            {% endif %}
-
-            {% if leave.requested_late %}
-              <span class="badge badge-phoenix badge-phoenix-warning">Late</span>
-            {% endif %}
-            {% if leave.overlaps_work_ann %}
-              <span class="badge badge-phoenix badge-phoenix-warning">Overlaps Scheduled Work</span>
+          <td>{% include 'partials/users/user_table_display.html' with u=leave.user %}</td>
+          <td data-sort="{{ leave.start_date|date:'U' }}">{{ leave.display_range }}</td>
+          <td class="text-end">{{ leave.days|floatformat:"-2" }}</td>
+          <td>{{ leave.get_type_of_leave_display }}</td>
+          <td>{{ leave.notes }}</td>
+          <td data-sort="{{ leave.status_label }}">
+            {% include 'partials/leave/status_badge.html' %}
+            {% if leave.overlaps_work_ann and leave.status_key != 'cancelled' %}
+              <span class="badge badge-phoenix badge-phoenix-warning" title="Overlaps scheduled work">Work clash</span>
             {% endif %}
           </td>
-
-          <td class="align-middle text-end pe-0">
-            <div class="font-sans-serif btn-reveal-trigger position-static">
-              {% comment %}The endpoint refuses (403) leave the user can't authorise — e.g.
-              cancelled requests — so only offer Manage where it will work.{% endcomment %}
-              {% can_auth leave request.user as can_auth_leave %}
-              {% if can_auth_leave %}
-              <button class="btn btn-sm btn-phoenix-primary js-load-modal-form"
-                data-url="{% url 'manage_leave_auth_request' leave.pk %}" type="button">
-                Manage
-              </button>
-              {% endif %}
-            </div>
+          <td class="text-end">
+            {% comment %}These are the viewer's own reports: they can always open them, and decide the awaiting ones.{% endcomment %}
+            <button class="btn btn-sm {% if leave.status_key == 'awaiting' %}btn-primary{% else %}btn-phoenix-secondary{% endif %} js-load-modal-form"
+              data-url="{% url 'manage_leave_auth_request' leave.pk %}" type="button">
+              {% if leave.status_key == 'awaiting' %}Review{% else %}View{% endif %}
+            </button>
           </td>
         </tr>
       {% endfor %}

@@ -1,91 +1,267 @@
 {% extends "base.html" %}
-{% load menu %}{% load static %}
-{% load widget_tweaks %}
+{% load static %}
 {% load crispy_forms_tags %}
 
 {% block pageTitle %}Request Leave{% endblock pageTitle %}
 {% block head_title %}Request Leave{% endblock head_title %}
 
-
 {% block breadcrumbItem %}
-<li class="breadcrumb-item"><a class="opacity-50 text-body-emphasis" href="{% url 'view_own_leave' %}">Leave</a></li>
-<li class="breadcrumb-item text-body-emphasis active" aria-current="page">Request Leave</li>
+<li class="breadcrumb-item"><a href="{% url 'view_own_leave' %}">My leave</a></li>
+<li class="breadcrumb-item active" aria-current="page">Request leave</li>
 {% endblock breadcrumbItem %}
 
 {% block content %}
-<div class="mt-3">
-  <form method="post">
-    {% csrf_token %}
-    {{ form.media }}
+<form method="post" id="leave-request-form" class="mt-3"
+      data-preview-url="{% url 'request_own_leave_preview' %}">
+  {% csrf_token %}
 
-      <div class="row g-3 flex-between-end mb-5">
-        <div class="col-auto">
-          <h2 class="mb-2">Request Leave</h2>
-        </div>
-        <div class="col-auto">
-          <button onclick="history.back()" class="btn btn-phoenix-secondary me-2 mb-2 mb-sm-0" type="button">Discard</button>
-          <button class="btn btn-outline-success mb-2 mb-sm-0" type="submit">Save</button>
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
+    <div>
+      <h2 class="mb-1">Request leave</h2>
+      <p class="text-body-tertiary fs-9 mb-0">Choose the days you'll be off. Use the half-day options if you're only off for a morning or afternoon.</p>
+    </div>
+  </div>
+
+  {% if form.non_field_errors %}
+    {% for err in form.non_field_errors %}
+      <div class="alert alert-phoenix-danger fs-9 py-2">{{ err }}</div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="row g-4">
+    <div class="col-12 col-xl-7">
+      <div class="card mb-4">
+        <div class="card-header"><h5 class="mb-0">Dates</h5></div>
+        <div class="card-body">
+          {{ form.start_day }}{{ form.end_day }}
+          <label class="form-label fs-9" for="leave-range-display">Days off</label>
+          <input type="text" id="leave-range" class="form-control" placeholder="Pick a day, or a first and last day" autocomplete="off" readonly>
+          <div class="fs-10 text-body-tertiary mt-1" id="leave-range-help">Click your first and last day off. For a single day, click it twice.</div>
+          {% for err in form.start_day.errors|add:form.end_day.errors %}<div class="text-danger fs-9 mt-1">{{ err }}</div>{% endfor %}
+
+          <div class="row g-3 mt-1 fs-9" id="leave-parts" hidden>
+            <fieldset class="col-12 col-md-6" id="leave-start-part">
+              <legend class="fs-9 text-body-secondary mb-1 fw-normal"><span data-part-title>First day</span></legend>
+              <div class="d-flex flex-wrap gap-3">
+                {% for radio in form.start_part %}
+                  <div class="form-check mb-0" data-part-option="{{ radio.data.value }}">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
+                {% endfor %}
+              </div>
+              {% if form.start_part.errors %}<div class="text-danger mt-1">{{ form.start_part.errors|join:" " }}</div>{% endif %}
+            </fieldset>
+            <fieldset class="col-12 col-md-6" id="leave-end-part">
+              <legend class="fs-9 text-body-secondary mb-1 fw-normal"><span data-part-title>Last day</span></legend>
+              <div class="d-flex flex-wrap gap-3">
+                {% for radio in form.end_part %}
+                  <div class="form-check mb-0">{{ radio.tag }}<label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
+                {% endfor %}
+              </div>
+              {% if form.end_part.errors %}<div class="text-danger mt-1">{{ form.end_part.errors|join:" " }}</div>{% endif %}
+            </fieldset>
+          </div>
         </div>
       </div>
 
-      {% if form.non_field_errors %}
-        <div class="non-field-errors">
-          {% for err in form.non_field_errors %}
-          <div class="alert alert-outline-danger d-flex align-items-center" role="alert">
-            <span class="fas fa-times-circle text-danger fs-3 me-3"></span>
-            <p class="mb-0 flex-1">{{ err }}</p>              
+      <div class="card mb-4">
+        <div class="card-header"><h5 class="mb-0">Details</h5></div>
+        <div class="card-body">
+          {{ form.type_of_leave|as_crispy_field }}
+          {{ form.notes|as_crispy_field }}
+        </div>
+      </div>
+
+      {% if form.acknowledge.errors %}
+        <div class="alert alert-phoenix-warning fs-9" id="leave-acknowledge">
+          <p class="mb-2 fw-semibold">Before sending, please note:</p>
+          <ul class="mb-2 ps-3">{% for w in assessment.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" name="acknowledge" id="id_acknowledge">
+            <label class="form-check-label fw-semibold" for="id_acknowledge">{{ form.acknowledge.label }}</label>
           </div>
-          {% endfor %}
+          <div class="text-danger mt-1">{{ form.acknowledge.errors|join:" " }}</div>
         </div>
       {% endif %}
 
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary" type="submit"><i class="fas fa-paper-plane me-1"></i>Send request</button>
+        <a href="{% url 'view_own_leave' %}" class="btn btn-phoenix-secondary">Cancel</a>
+      </div>
+    </div>
 
-      <div class="row g-5">
-        <div class="col-12 col-xl-8 gx-5">
-          <h4 class="mb-3">Type of Leave</h4>
-          {{ form.type_of_leave|as_crispy_field }}
-
-          <div class="mt-3">
-            <h4 class="mb-3">Notes</h4>
-              {{ form.notes|as_crispy_field }}
-          </div>
-          
-        </div>
-
-        <div class="col-12 col-xl-4">
-          <div class="row g-2 pt-5">
-
-            <div class="col-12 col-xl-12">
-              <div class="card mb-3">
-                <div class="card-body">
-                  <h4 class="card-title mb-4">Dates</h4>
-                  <div class="row gx-3">
-                    <div class="col-12 col-sm-6 col-xl-12">
-                      <div class="mb-4">
-                        <div class="d-flex flex-wrap mb-2">
-                          <h5 class="mb-0 text-1000 me-2">Start</h5>
-                        </div>
-                        {{ form.start_date|as_crispy_field }}
-                    
-                      </div>
-                    </div>
-                    <div class="col-12 col-sm-6 col-xl-12">
-                      <div class="mb-4">
-                        <div class="d-flex flex-wrap mb-2">
-                          <h5 class="mb-0 text-1000 me-2">End</h5>
-                        </div>
-                        {{ form.end_date|as_crispy_field }}   
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-          </div>
+    <div class="col-12 col-xl-5">
+      <div class="position-sticky" style="top: 5rem">
+        <div class="mb-3">{% include 'partials/leave/balance_strip.html' %}</div>
+        <div id="leave-request-summary" class="mb-4">
+          {% include 'partials/leave/request_summary.html' %}
         </div>
       </div>
-  </form>
-</div>
-
+    </div>
+  </div>
+</form>
 {% endblock content %}
+
+{% block extra_js %}
+{{ block.super }}
+{{ holiday_dates|json_script:"leave-holidays" }}
+{{ non_working_js_days|json_script:"leave-days-off" }}
+{{ existing_leave_days|json_script:"leave-existing" }}
+<style>
+  {% comment %}Picker themed to match the summary card. flatpickr.min.css loads after the theme (and Phoenix uses !important), so these are scoped to .leave-picker and assertive.{% endcomment %}
+  .leave-picker.flatpickr-calendar {
+    width: auto !important; padding: .75rem; border-radius: .5rem;
+    background: var(--phoenix-emphasis-bg) !important;
+    border: 1px solid var(--phoenix-border-color-translucent) !important;
+    box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .12) !important;
+  }
+  .leave-picker.flatpickr-calendar:before, .leave-picker.flatpickr-calendar:after { display: none; }
+  .leave-picker .flatpickr-months, .leave-picker .flatpickr-months .flatpickr-month,
+  .leave-picker .flatpickr-weekdays, .leave-picker .flatpickr-weekdaycontainer,
+  .leave-picker span.flatpickr-weekday { background: transparent !important; }
+  .leave-picker .flatpickr-months { padding-bottom: .5rem; }
+  .leave-picker .flatpickr-months .flatpickr-month { height: 2rem; }
+  .leave-picker .flatpickr-months .flatpickr-month .flatpickr-current-month { background: transparent !important; font-size: .9375rem !important; font-weight: 700; color: var(--phoenix-body-highlight-color); }
+  .leave-picker .flatpickr-current-month .cur-month { font-weight: 700; margin-left: 0; }
+  .leave-picker .flatpickr-current-month input.cur-year { font-weight: 600; color: var(--phoenix-tertiary-color); }
+  .leave-picker .flatpickr-months .flatpickr-prev-month, .leave-picker .flatpickr-months .flatpickr-next-month { top: .75rem; padding: .375rem .75rem; }
+  .leave-picker .flatpickr-months svg { fill: var(--phoenix-tertiary-color) !important; width: 12px; height: 12px; }
+  .leave-picker .flatpickr-months .flatpickr-prev-month:hover svg, .leave-picker .flatpickr-months .flatpickr-next-month:hover svg { fill: var(--phoenix-primary) !important; }
+  .leave-picker span.flatpickr-weekday { color: var(--phoenix-tertiary-color) !important; font-size: .75rem; font-weight: 600; }
+  .leave-picker .flatpickr-days, .leave-picker .dayContainer { width: 280px !important; min-width: 280px !important; max-width: 280px !important; }
+  .leave-picker .flatpickr-day {
+    width: 40px !important; max-width: 40px !important; height: 36px !important; line-height: 36px;
+    margin: 2px 0 !important; border: 0 !important; border-radius: .375rem;
+    font-size: .8125rem; font-weight: 600; color: var(--phoenix-body-color); box-shadow: none !important;
+  }
+  .leave-picker .flatpickr-day:hover { background: var(--phoenix-secondary-bg) !important; }
+  .leave-picker .flatpickr-day.prevMonthDay, .leave-picker .flatpickr-day.nextMonthDay { color: var(--phoenix-quaternary-color); }
+  .leave-picker .flatpickr-day.leave-weekend { color: var(--phoenix-quaternary-color); font-weight: 400; }
+  .leave-picker .flatpickr-day.today { background: transparent !important; color: var(--phoenix-primary); box-shadow: inset 0 0 0 1px var(--phoenix-primary) !important; }
+  .leave-picker .flatpickr-day.inRange { background: rgba(var(--phoenix-primary-rgb), .12) !important; border-radius: 0; color: var(--phoenix-body-highlight-color); }
+  .leave-picker .flatpickr-day.inRange.leave-weekend { color: var(--phoenix-tertiary-color); }
+  .leave-picker .flatpickr-day.selected, .leave-picker .flatpickr-day.startRange, .leave-picker .flatpickr-day.endRange {
+    background: var(--phoenix-primary) !important; color: var(--phoenix-emphasis-bg) !important; box-shadow: none !important;
+  }
+  .leave-picker .flatpickr-day.startRange:not(.endRange) { border-radius: .375rem 0 0 .375rem; }
+  .leave-picker .flatpickr-day.endRange:not(.startRange) { border-radius: 0 .375rem .375rem 0; }
+  .leave-picker .flatpickr-day.leave-existing:not(.selected):not(.startRange):not(.endRange) {
+    background-image: repeating-linear-gradient(45deg, rgba(var(--phoenix-info-rgb), .22) 0 3px, transparent 3px 7px) !important;
+  }
+  .leave-picker .flatpickr-day.leave-holiday::after {
+    content: ""; position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px; margin-left: -2px;
+    border-radius: 50%; background: var(--phoenix-warning);
+  }
+  .leave-picker .flatpickr-day.selected.leave-holiday::after, .leave-picker .flatpickr-day.startRange.leave-holiday::after,
+  .leave-picker .flatpickr-day.endRange.leave-holiday::after { background: var(--phoenix-emphasis-bg); }
+  .leave-picker .leave-picker-legend { display: flex; gap: 1rem; justify-content: center; padding-top: .5rem; margin-top: .5rem;
+    border-top: 1px solid var(--phoenix-border-color-translucent); font-size: .75rem; color: var(--phoenix-tertiary-color); }
+  .leave-picker .leave-picker-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .3rem; vertical-align: middle; }
+</style>
+<script>
+$(function () {
+  var form = $('#leave-request-form');
+  var timer = null;
+  var previewSeq = 0;
+  function refreshSummary() {
+    // Only what the summary depends on (notes could make the URL too long),
+    // and ignore any response that's been overtaken by a newer one.
+    var data = form.find(':input').not('[name=csrfmiddlewaretoken], [name=notes], [name=acknowledge]').serialize();
+    var seq = ++previewSeq;
+    $.ajax({ url: form.data('preview-url') + '?' + data, dataType: 'json',
+             headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .done(function (d) { if (seq === previewSeq) { $('#leave-request-summary').html(d.html); } })
+      .fail(function () {
+        if (seq !== previewSeq) { return; }
+        $('#leave-request-summary .card-body').first().html(
+          '<p class="fs-9 text-danger mb-0">Couldn\'t work out the summary for these dates. Try again, or reload the page.</p>');
+      });
+  }
+  var startIn = form.find('input[name=start_day]'), endIn = form.find('input[name=end_day]');
+  var holidays = JSON.parse(document.getElementById('leave-holidays').textContent || '{}');
+  var daysOff = JSON.parse(document.getElementById('leave-days-off').textContent || '[0,6]');
+  var existing = JSON.parse(document.getElementById('leave-existing').textContent || '{}');
+  var rangeBeforeOpen = [];
+  function iso(d) { return flatpickr.formatDate(d, 'Y-m-d'); }
+  function nice(v) { return v ? flatpickr.formatDate(flatpickr.parseDate(v, 'Y-m-d'), 'D j M') : ''; }
+
+  // One day: full / morning / afternoon, and no last-day choice. Several
+  // days: afternoon start and/or morning end only. Titles name the dates.
+  function syncParts() {
+    var s = startIn.val(), e = endIn.val();
+    $('#leave-parts').prop('hidden', !s);
+    var single = !!s && s === e;
+    var am = form.find('[data-part-option=am]');
+    am.prop('hidden', !single);
+    if (!single && am.find('input').is(':checked')) {
+      form.find('[data-part-option=full] input').prop('checked', true);
+    }
+    $('#leave-start-part [data-part-title]').text(single ? 'Which part of ' + nice(s) + '?' : 'First day · ' + nice(s));
+    $('#leave-end-part [data-part-title]').text('Last day · ' + nice(e));
+    $('#leave-end-part').prop('hidden', single);
+    if (single) { form.find('input[name=end_part][value=full]').prop('checked', true); }
+  }
+  // The "I understand" box confirms the warnings for the dates it was shown
+  // with; any change means fresh warnings (in the summary), so ask again.
+  function resetAcknowledge() {
+    $('#id_acknowledge').prop('checked', false);
+    $('#leave-acknowledge').addClass('d-none');
+  }
+  function queue() { syncParts(); clearTimeout(timer); timer = setTimeout(refreshSummary, 250); }
+  function changed() { resetAcknowledge(); queue(); }
+  form.on('change', 'input[name=start_part], input[name=end_part], select', changed);
+
+  function setRange(dates) {
+    if (!dates.length) { return; }
+    startIn.val(iso(dates[0]));
+    endIn.val(iso(dates[dates.length - 1]));
+    changed();
+  }
+  flatpickr('#leave-range', {
+    mode: 'range',
+    dateFormat: 'Y-m-d',
+    altInput: true,
+    altFormat: 'D j M Y',
+    locale: { firstDayOfWeek: 1, rangeSeparator: '  –  ' },
+    monthSelectorType: 'static',
+    disableMobile: true,
+    onReady: function (d, s, fp) {
+      fp.calendarContainer.classList.add('leave-picker');
+      // The visible field is flatpickr's alt input: give it the label.
+      fp.altInput.id = 'leave-range-display';
+      fp.altInput.setAttribute('aria-describedby', 'leave-range-help');
+      $(fp.calendarContainer).append(
+        '<div class="leave-picker-legend">' +
+        '<span><i style="box-shadow: inset 0 0 0 1px var(--phoenix-primary)"></i>Today</span>' +
+        '<span><i style="background: var(--phoenix-warning)"></i>Public holiday</span>' +
+        '<span><i style="background: repeating-linear-gradient(45deg, var(--phoenix-info) 0 2px, transparent 2px 4px)"></i>Already booked</span></div>');
+    },
+    defaultDate: [startIn.val(), endIn.val()].filter(Boolean),
+    onChange: function (dates) { if (dates.length === 2) { setRange(dates); } },
+    onOpen: function (dates) { rangeBeforeOpen = dates.slice(); },
+    // A single click then closing means a one-day request, unless a range
+    // was already set: then a stray click mustn't silently shrink it (click
+    // a day twice to choose just that day).
+    onClose: function (dates, str, fp) {
+      if (dates.length !== 1) { return; }
+      if (rangeBeforeOpen.length === 2 && iso(rangeBeforeOpen[0]) !== iso(rangeBeforeOpen[1])) {
+        fp.setDate(rangeBeforeOpen, false);
+      } else {
+        setRange(dates); fp.setDate([dates[0], dates[0]], false);
+      }
+    },
+    onDayCreate: function (dObj, dStr, fp, dayElem) {
+      var d = dayElem.dateObj, key = iso(d);
+      if (daysOff.indexOf(d.getDay()) !== -1) { dayElem.classList.add('leave-weekend'); }
+      var notes = [];
+      if (holidays[key]) { dayElem.classList.add('leave-holiday'); notes.push(holidays[key]); }
+      if (existing[key]) { dayElem.classList.add('leave-existing'); notes.push('Your leave: ' + existing[key]); }
+      if (notes.length) {
+        dayElem.title = notes.join(' · ');
+        dayElem.setAttribute('aria-label', (dayElem.getAttribute('aria-label') || key) + ', ' + notes.join(', '));
+      }
+    }
+  });
+  syncParts();
+  if (startIn.val()) { refreshSummary(); }  // re-shown after a validation error
+});
+</script>
+{% endblock extra_js %}

@@ -1,128 +1,96 @@
 {% extends 'base.html' %}
-{% load menu %}
 {% load static %}
 
-{% block pageTitle %}
-  Personal Leave
-{% endblock %}
-{% block head_title %}
-  Personal Leave
-{% endblock %}
-
-{% block headerBlock_css %}
-  mb-6
-{% endblock %}
+{% block pageTitle %}My Leave{% endblock %}
+{% block head_title %}My Leave{% endblock %}
 
 {% block breadcrumbItem %}
-  <li class="breadcrumb-item active" aria-current="page">Personal Leave</li>
+  <li class="breadcrumb-item active" aria-current="page">My leave</li>
 {% endblock %}
 
 {% block content %}
-  <div class="row mb-2 gx-6 gy-3 mt-0 align-items-center">
-    <div class="col">
-      <h2 class="mb-0">Leave Requests</h2>
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mt-3 mb-4">
+    <div>
+      <h2 class="mb-1">My leave</h2>
+      <p class="text-body-tertiary fs-9 mb-0">
+        {% if approvers %}
+          Your requests go to
+          {% for a in approvers %}<strong>{{ a.get_full_name|default:a.email }}</strong>{% if not forloop.last %} and {% endif %}{% endfor %}{% if approver_is_fallback %} (you have no manager set){% endif %}.
+        {% else %}
+          <span class="text-danger"><i class="fas fa-triangle-exclamation me-1"></i>You have no manager set and nobody is set to approve your unit's leave, so requests won't notify anyone. Ask whoever manages users to set your manager.</span>
+        {% endif %}
+      </p>
     </div>
-    <div class="col-6">
-      <div class="row w-100">
-        <div class="col-4">
-          <div class="d-flex flex-column flex-center align-items-sm-start flex-md-row justify-content-md-between flex-xxl-column p-3 ps-sm-3 ps-md-4 p-md-3 h-100 border-1 border-end">
-            <div class="d-flex align-items-center mb-1">
-              <span class="fa-solid fa-book-open fs-9 me-2 text-primary"></span>
-              <span class="mb-0 fs-9 text-900">Remaining Leave</span>
-            </div>
-            <h3 class="fw-semi-bold ms-xl-3 ms-xxl-0 pe-md-2 pe-xxl-0 mb-0 mb-sm-3">{{ request.user.remaining_leave }}</h3>
-          </div>
+    <a class="btn btn-primary" href="{% url 'request_own_leave' %}"><i class="fas fa-plus me-1"></i>Request leave</a>
+  </div>
+
+  <div class="row g-4 mb-4">
+    <div class="col-12 col-lg-5 col-xxl-4">
+      {% include 'partials/leave/balance_card.html' %}
+    </div>
+    <div class="col-12 col-lg-7 col-xxl-8">
+      <div class="card h-100">
+        <div class="card-header d-flex align-items-center justify-content-between">
+          <h5 class="mb-0">Coming up</h5>
+          <span class="fs-9 text-body-tertiary">{{ awaiting|length }} awaiting &middot; {{ upcoming|length }} approved</span>
         </div>
-        <div class="col-4">
-          <div class="d-flex flex-column flex-center align-items-sm-start flex-md-row justify-content-md-between flex-xxl-column p-3 ps-sm-3 ps-md-4 p-md-3 h-100 border-1 border-end-md-0 border-end-xl">
-            <div class="d-flex align-items-center mb-1">
-              <span class="fa-solid fa-briefcase fs-9 me-2 text-success" data-fa-transform="up-2"></span>
-              <span class="mb-0 fs-9 text-900">Pending Leave</span>
+        <div class="card-body p-0">
+          {% if not awaiting and not upcoming %}
+            <div class="p-4 text-center text-body-tertiary">
+              <i class="fas fa-umbrella-beach fs-4 mb-2 d-block"></i>
+              No leave coming up. <a href="{% url 'request_own_leave' %}">Request some</a>.
             </div>
-            <h3 class="fw-semi-bold ms-xl-3 ms-xxl-0 pe-md-2 pe-xxl-0 mb-0 mb-sm-3">{{ request.user.pending_leave }}</h3>
-          </div>
-        </div>
-        <div class="col-4">
-          <div class="d-flex flex-column flex-center align-items-sm-start flex-md-row justify-content-md-between flex-xxl-column p-3 ps-sm-3 ps-md-4 p-md-3 h-100 border-1 border-end border-end-md border-end-xl-0">
-            <div class="d-flex align-items-center mb-1">
-              <span class="fa-solid fa-pen-nib fs-9 me-2 text-info" data-fa-transform="up-2"></span>
-              <span class="mb-0 fs-9 text-900">Total Leave</span>
-            </div>
-            <h3 class="fw-semi-bold ms-xl-3 ms-xxl-0 pe-md-2 pe-xxl-0 mb-0 mb-sm-3">{{ request.user.contracted_leave }}</h3>
-          </div>
+          {% else %}
+            <ul class="list-group list-group-flush">
+              {% for leave in awaiting %}{% include 'partials/leave/own_leave_row.html' %}{% endfor %}
+              {% for leave in upcoming %}{% include 'partials/leave/own_leave_row.html' %}{% endfor %}
+            </ul>
+          {% endif %}
         </div>
       </div>
     </div>
-    <div class="col-3 d-flex justify-content-end">
-      <a class="btn btn-phoenix-primary px-5" href="{% url 'request_own_leave' %}">
-        <i class="fa-solid fa-plus me-2"></i>
-        Request Leave
-      </a>
-    </div>
   </div>
 
-  <div class="mx-n4 px-3 py-3 mx-lg-n6 px-lg-6 bg-body-emphasis border-top border-bottom border-200 position-relative top-1">
-    <div class="table-responsive scrollbar mx-n1 px-1">
-      <table class="table table-sm fs-9 datatable mb-0">
-        <caption>Leave List</caption>
-        <thead>
-          <tr>
-            <th class="sort align-middle ps-3" scope="col" data-sort="client" style="width:10%;">Start</th>
-            <th class="sort align-middle ps-3" scope="col" data-sort="start" style="width:10%;">End</th>
-            <th class="sort align-middle ps-3" scope="col" data-sort="start" style="width:10%;">Days</th>
-            <th class="sort align-middle ps-3" scope="col" data-sort="unit" style="width:10%;">Type</th>
-            <th class="sort align-middle ps-3" scope="col" data-sort="deadline" style="width:15%;">Notes</th>
-            <th class="sort align-middle ps-3" scope="col" data-sort="task" style="width:12%;">Status</th>
-            <th class="sort align-middle text-end" scope="col" style="width:10%;"></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for leave in leave_list %}
-            <tr>
-              <td class="align-middle time white-space-nowrap ps-0 projectName py-4">{{ leave.start_date }}</td>
-
-              <td class="align-middle white-space-nowrap unit ps-3 py-4">{{ leave.end_date }}</td>
-
-              <td class="align-middle white-space-nowrap unit ps-3 py-4">{{ leave.affected_days }}</td>
-
-              <td class="align-middle white-space-nowrap client ps-3 py-4">{{ leave.get_type_of_leave_display }}</td>
-
-              <td class="align-middle white-space-nowrap start ps-3 py-4">
-                <p class="mb-0 fs-9 text-900">{{ leave.notes }}</p>
-              </td>
-
-              <td class="align-middle white-space-nowrap end ps-3 py-4">
-                {% if leave.cancelled %}
-                  <span class="badge badge-phoenix badge-phoenix-secondary">Cancelled</span>
-                {% elif leave.declined %}
-                  <span class="badge badge-phoenix badge-phoenix-danger">Declined</span>
-                {% elif leave.authorised %}
-                  <span class="badge badge-phoenix badge-phoenix-success">Authorised</span>
-                {% else %}
-                  <span class="badge badge-phoenix badge-phoenix-info">Pending</span>
-                {% endif %}
-                {% if leave.rm_managed %}
-                  <span class="badge badge-phoenix badge-phoenix-info" title="Comes from Resource Manager - change it there">Managed in RM</span>
-                {% endif %}
-                {% if leave.requested_late %}
-                  <span class="badge badge-phoenix badge-phoenix-warning">Late</span>
-                {% endif %}
-                {% if leave.overlaps_work %}
-                  <span class="badge badge-phoenix badge-phoenix-warning">Overlaps Scheduled Work</span>
-                {% endif %}
-              </td>
-
-              <td class="align-middle text-end white-space-nowrap pe-0 action">
-                <button class="btn btn-sm btn-phoenix-primary js-load-modal-form" data-url="{% url 'manage_leave_auth_request' leave.pk %}" type="button">Manage</button>
-
-                {% if leave.can_cancel %}
-                  <button class="btn btn-sm btn-phoenix-warning js-load-modal-form" data-url="{% url 'cancel_own_leave' leave.pk %}" type="button">Cancel</button>
-                {% endif %}
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+  <div class="card">
+    <div class="card-header"><h5 class="mb-0">History</h5></div>
+    <div class="card-body">
+      {% if history %}
+        <div class="table-responsive">
+          <table class="table table-sm align-middle fs-9 mb-0 datatable">
+            <thead>
+              <tr class="text-body-secondary">
+                <th>Dates</th>
+                <th class="text-end">Days</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Decided by</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for leave in history %}
+                <tr>
+                  <td data-sort="{{ leave.start_date|date:'U' }}">{{ leave.display_range }}</td>
+                  <td class="text-end">{{ leave.days|floatformat:"-2" }}</td>
+                  <td>{{ leave.get_type_of_leave_display }}</td>
+                  <td>{% include 'partials/leave/status_badge.html' %}</td>
+                  <td>
+                    {% if leave.status_key == 'approved' %}{{ leave.authorised_by|default:"" }}
+                    {% elif leave.status_key == 'declined' %}{{ leave.declined_by|default:"" }}
+                    {% endif %}
+                  </td>
+                  <td>
+                    {{ leave.notes }}
+                    {% if leave.decline_reason %}<div class="text-danger fs-10">Declined: {{ leave.decline_reason }}</div>{% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-body-tertiary fs-9 mb-0">No past leave yet.</p>
+      {% endif %}
     </div>
   </div>
 {% endblock %}

@@ -166,6 +166,20 @@ class task_clean_historical_records(CronJobBase):
         management.call_command("clean_old_history", "--auto")
 
 
+class task_leave_rollover(CronJobBase):
+    """Pin hand-entered leave carry-over to a leave year (carry-over itself
+    is worked out live; see utils.leave.carry_over_for_year)."""
+
+    RUN_AT_TIMES = [
+        "2:15",
+    ]
+    schedule = Schedule(run_at_times=RUN_AT_TIMES)
+    code = "chaotica_utils.task_leave_rollover"
+
+    def do(self):
+        management.call_command("leave_rollover")
+
+
 class task_update_phase_dates(CronJobBase):
     RUN_AT_TIMES = [
         "3:30",

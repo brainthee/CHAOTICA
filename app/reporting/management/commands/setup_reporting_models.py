@@ -136,6 +136,7 @@ class Command(BaseCommand):
         email_type = self.field_types['Email']
         foreign_key_type = self.field_types['Foreign Key']
         integer_type = self.field_types['Integer']
+        decimal_type = self.field_types['Decimal']
 
         fields = [
             {'name': 'id', 'display_name': 'ID', 'field_path': 'id', 'field_type': integer_type, 'group': 'Basic'},
@@ -156,7 +157,7 @@ class Command(BaseCommand):
             {'name': 'external_id', 'display_name': 'External ID', 'field_path': 'external_id', 'field_type': text_type, 'group': 'Work'},
             {'name': 'profile_last_updated', 'display_name': 'Profile Last Updated', 'field_path': 'profile_last_updated', 'field_type': datetime_type, 'group': 'Dates'},
             {'name': 'contracted_leave', 'display_name': 'Contracted Annual Leave', 'field_path': 'contracted_leave', 'field_type': integer_type, 'group': 'Leave'},
-            {'name': 'carry_over_leave', 'display_name': 'Carry-over Leave', 'field_path': 'carry_over_leave', 'field_type': integer_type, 'group': 'Leave'},
+            {'name': 'carry_over_leave', 'display_name': 'Carry-over Leave', 'field_path': 'carry_over_leave', 'field_type': decimal_type, 'group': 'Leave'},
             {'name': 'contracted_leave_renewal', 'display_name': 'Leave Renewal Date', 'field_path': 'contracted_leave_renewal', 'field_type': date_type, 'group': 'Leave'},
             {'name': 'notification_email', 'display_name': 'Notification Email', 'field_path': 'notification_email', 'field_type': email_type, 'group': 'Contact'},
             {'name': 'phone_number', 'display_name': 'Phone Number', 'field_path': 'phone_number', 'field_type': text_type, 'group': 'Contact', 'is_sensitive': True, 'requires_permission': 'chaotica_utils.manage_user'},

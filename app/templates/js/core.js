@@ -258,22 +258,27 @@ $(function() {
             return false;
         }
         form.data("submitting", true);
-        var btn = form.find('button[type="submit"]');
-        if (btn.length) {
+        // Each button keeps its own label: jQuery's .html() getter only reads
+        // the first, so a multi-button form (Decline / Approve) came back with
+        // every button showing the first one's label after a failed submit.
+        form.find('button[type="submit"]').each(function () {
+            var btn = $(this);
             btn.data("orig-html", btn.html());
             btn.prop("disabled", true).html(
                 '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Working&hellip;'
             );
-        }
+        });
         return true;
     };
 
     var unlockSubmit = function(form) {
         form.data("submitting", false);
-        var btn = form.find('button[type="submit"]');
-        if (btn.length && btn.data("orig-html") !== undefined) {
-            btn.prop("disabled", false).html(btn.data("orig-html"));
-        }
+        form.find('button[type="submit"]').each(function () {
+            var btn = $(this);
+            if (btn.data("orig-html") !== undefined) {
+                btn.prop("disabled", false).html(btn.data("orig-html"));
+            }
+        });
     };
 
     var saveForm = function() {

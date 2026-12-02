@@ -1,0 +1,34 @@
+{% comment %}A person's annual leave balance for one leave year. Context: balance (LeaveBalance), optional heading.{% endcomment %}
+<div class="card h-100">
+  <div class="card-header d-flex align-items-center justify-content-between">
+    <h5 class="mb-0">{{ heading|default:"Annual leave" }}</h5>
+    <span class="fs-9 text-body-tertiary">{{ balance.year_start|date:"j M Y" }} &ndash; {{ balance.year_end|date:"j M Y" }}</span>
+  </div>
+  <div class="card-body">
+    <div class="d-flex align-items-baseline gap-2 mb-1">
+      <span class="fs-4 fw-bold {% if balance.remaining < 0 %}text-danger{% else %}text-body-emphasis{% endif %}">{{ balance.remaining|floatformat:"-2" }}</span>
+      <span class="text-body-secondary">day{{ balance.remaining|pluralize }} left of {{ balance.total|floatformat:"-2" }}</span>
+    </div>
+    {% if balance.awaiting %}
+      <p class="fs-9 text-body-tertiary mb-2">{{ balance.available|floatformat:"-2" }} if everything awaiting approval is approved.</p>
+    {% else %}
+      <p class="fs-9 text-body-tertiary mb-2">&nbsp;</p>
+    {% endif %}
+
+    <div class="progress mb-3" style="height:.6rem" role="img"
+         aria-label="{{ balance.used_pct }}% used, {{ balance.awaiting_pct }}% awaiting approval">
+      <div class="progress-bar bg-primary" style="width: {{ balance.used_pct }}%"></div>
+      <div class="progress-bar bg-warning" style="width: {{ balance.awaiting_pct }}%"></div>
+    </div>
+
+    <table class="table table-sm fs-9 mb-0">
+      <tbody>
+        <tr><td class="text-body-secondary ps-0">Entitlement</td><td class="text-end pe-0">{{ balance.entitlement|floatformat:"-2" }}</td></tr>
+        <tr><td class="text-body-secondary ps-0">Carried over</td><td class="text-end pe-0">{{ balance.carried_over|floatformat:"-2" }}</td></tr>
+        <tr><td class="ps-0"><span class="d-inline-block rounded-circle bg-primary me-1" style="width:.5rem;height:.5rem"></span><span class="text-body-secondary">Taken</span></td><td class="text-end pe-0">{{ balance.taken|floatformat:"-2" }}</td></tr>
+        <tr><td class="ps-0"><span class="d-inline-block rounded-circle bg-primary me-1" style="width:.5rem;height:.5rem"></span><span class="text-body-secondary">Booked (approved, to come)</span></td><td class="text-end pe-0">{{ balance.booked|floatformat:"-2" }}</td></tr>
+        <tr><td class="ps-0 border-0"><span class="d-inline-block rounded-circle bg-warning me-1" style="width:.5rem;height:.5rem"></span><span class="text-body-secondary">Awaiting approval</span></td><td class="text-end pe-0 border-0">{{ balance.awaiting|floatformat:"-2" }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>

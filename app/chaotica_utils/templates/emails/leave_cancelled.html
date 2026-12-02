@@ -6,9 +6,9 @@
 
 {% block content %}
   {% if obj.user.pk == user.pk %}
-    Your request for leave between {{ obj.start_date }} to {{ obj.end_date }} has been cancelled!
+    Your leave for {{ obj.display_range }} has been cancelled.
   {% else %}
-    {{ obj.user }}'s request for leave between {{ obj.start_date }} to {{ obj.end_date }} has been cancelled. This is for information only.
+    {{ obj.user }}'s leave for {{ obj.display_range }} has been cancelled. This is for information only.
   {% endif %}
 {% endblock content %}
 

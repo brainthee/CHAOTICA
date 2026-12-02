@@ -511,6 +511,9 @@ class CustomConfigForm(ConstanceForm):
                             "LEAVE_DAYS_NOTICE",
                             "LEAVE_HISTORY_MONTHS",
                             "LEAVE_ENFORCE_LIMIT",
+                            "LEAVE_AUTO_ROLLOVER",
+                            "LEAVE_CARRY_OVER_MAX",
+                            "LEAVE_FALLBACK_APPROVER",
                         ),
                     ),
                 ),
@@ -632,99 +635,100 @@ class CustomConfigForm(ConstanceForm):
 
 
 class LeaveRequestForm(forms.ModelForm):
+    """Request leave in whole days, with an optional afternoon start / morning
+    end for half days. Checks come from ``utils.leave.assess_request`` (shared
+    with the live summary): hard problems block saving; soft ones (short
+    notice, over balance, clashing work) need ticking "I understand"."""
+
+    # On a one-day request start_part picks full / morning / afternoon; over
+    # several days only an afternoon start (and a morning end) make sense.
+    START_PARTS = (("full", "Full day"), ("am", "Morning only"), ("pm", "Afternoon only"))
+    MAX_SPAN_DAYS = 366
+    END_PARTS = (("full", "Full day"), ("am", "Morning only"))
+
+    # Set by the single date-range picker on the page (hidden inputs).
+    start_day = forms.DateField(label="First day", widget=forms.HiddenInput())
+    start_part = forms.ChoiceField(
+        choices=START_PARTS, initial="full", widget=forms.RadioSelect, label=""
+    )
+    end_day = forms.DateField(label="Last day", widget=forms.HiddenInput())
+    end_part = forms.ChoiceField(
+        choices=END_PARTS, initial="full", widget=forms.RadioSelect, label=""
+    )
+    acknowledge = forms.BooleanField(
+        required=False, label="I understand — send the request anyway"
+    )
+
     def __init__(self, *args, **kwargs):
         self.request = kwargs.pop("request", None)
-        super(LeaveRequestForm, self).__init__(*args, **kwargs)
-        self.helper = FormHelper(self)
-        self.fields["start_date"].label = False
-        self.fields["end_date"].label = False
-
-        working_hours = self.request.user.get_working_hours()
-
-        self.initial["start_date"] = timezone.make_aware(
-            datetime.combine(
-                (timezone.now().date() + timedelta(days=1)), working_hours["start"]
-            )
-        )
-        self.initial["end_date"] = timezone.make_aware(
-            datetime.combine(
-                (timezone.now().date() + timedelta(weeks=4)), working_hours["end"]
-            )
-        )
-
-        self.fields["type_of_leave"].label = False
+        super().__init__(*args, **kwargs)
+        self.assessment = None
         self.fields["type_of_leave"].choices = LeaveRequestTypes.FORM_CHOICES
-        self.fields["notes"].label = False
+        self.fields["type_of_leave"].label = "Type"
+        self.fields["notes"].label = "Note for your approver (optional)"
+        self.fields["notes"].widget = forms.Textarea(attrs={"rows": 3})
+        # No default dates: the page opens on "pick your dates" rather than
+        # warnings about a day the person never chose.
 
     def clean(self):
-        cleaned_data = super().clean()
-        start = cleaned_data.get("start_date")
-        end = cleaned_data.get("end_date")
-        today = timezone.now()
+        from ..utils.leave import assess_request, request_datetimes
 
-        if LeaveRequest.objects.filter(
-            user=self.request.user,
-            cancelled=False,
-            start_date__lte=end,
-            end_date__gte=start,
-        ).exists():
+        cleaned = super().clean()
+        start_day, end_day = cleaned.get("start_day"), cleaned.get("end_day")
+        if not (start_day and end_day):
+            return cleaned
+        if end_day < start_day:
+            self.add_error("end_day", "The last day is before the first day.")
+            return cleaned
+        # Keep requests (and the live preview, which shares this form) to
+        # sensible dates: counting walks every day, so unbounded ranges are slow.
+        from ..utils.leave import user_today
+
+        today = user_today(self.request.user)
+        if (end_day - start_day).days + 1 > self.MAX_SPAN_DAYS:
+            self.add_error("end_day", "A request can cover at most a year. Split longer leave into separate requests.")
+            return cleaned
+        if start_day < today - timedelta(days=366) or end_day > today + timedelta(days=731):
+            self.add_error("start_day", "Choose dates within the last year and the next two years.")
+            return cleaned
+        start_part = cleaned.get("start_part") or "full"
+        end_part = cleaned.get("end_part") or "full"
+        if start_day == end_day and start_part == "pm" and end_part == "am":
+            self.add_error("start_part", "For a single half day, choose morning or afternoon, not both.")
+            return cleaned
+        if start_day != end_day and start_part == "am":
             self.add_error(
-                None, "Unable to save. The dates overlap an existing leave request."
+                "start_part",
+                "Over several days, the first day can only be a full day or start in the afternoon.",
             )
-
-        if start < today:
-            if not self.instance.id and "warn_override" not in self.data:
-                self.add_error(
-                    "start_date",
-                    format_html(
-                        "The start date is before today. Please save again to acknowledge."
-                        '<input type="hidden" id="warn_override"'  # inject hidden input with error msg itself
-                        'name="warn_override" value="0"/>'  # so it's returned in form `data` on second save
-                    ),
-                )
-
-        if start > end:
-            self.add_error("end_date", "The end date is before the start date.")
-
-        # Now lets check if this takes us over our available leave
-        unit = "day"
-        days = businessDuration(start, end, unit=unit)
-        requested_days = round(days, 2)
-        available_days = self.request.user.remaining_leave()
-        if requested_days > available_days:
-            if config.LEAVE_ENFORCE_LIMIT:
-                self.add_error(
-                    None,
-                    "You have requested more days than your allocation ({} required, {} available)".format(
-                        str(requested_days), str(available_days)
-                    ),
-                )
-            else:
-                if not self.instance.id and "warn_override" not in self.data:
-                    self.add_error(
-                        None,
-                        format_html(
-                            "You have requested more days than your allocation. Are you sure you wish to continue? Please save again to acknowledge."
-                            '<input type="hidden" id="warn_override"'  # inject hidden input with error msg itself
-                            'name="warn_override" value="0"/>'  # so it's returned in form `data` on second save
-                        ),
-                    )
+            return cleaned
+        start, end = request_datetimes(
+            self.request.user, start_day, start_part, end_day, end_part
+        )
+        cleaned["start_date"], cleaned["end_date"] = start, end
+        self.instance.start_date, self.instance.end_date = start, end
+        if not self.instance.user_id:
+            self.instance.user = self.request.user
+        self.assessment = assess_request(
+            self.request.user,
+            start,
+            end,
+            cleaned.get("type_of_leave", LeaveRequestTypes.ANNUAL_LEAVE),
+            exclude_pk=self.instance.pk,
+        )
+        for err in self.assessment.errors:
+            self.add_error(None, err)
+        if self.assessment.warnings and not cleaned.get("acknowledge") and not self.errors:
+            self.needs_acknowledge = True
+            self.add_error(
+                "acknowledge",
+                "Please check the warnings above and tick to confirm.",
+            )
+        return cleaned
 
     class Meta:
         model = LeaveRequest
-        fields = (
-            "start_date",
-            "end_date",
-            "type_of_leave",
-            "notes",
-        )
-        widgets = {
-            "start_date": DateTimePickerInput(options={"allowInputToggle": True}),
-            "end_date": DateTimePickerInput(
-                # range_from="start_date",
-                options={"allowInputToggle": True}
-            ),
-        }
+        fields = ("type_of_leave", "notes")
 
 
 class InviteUserForm(forms.ModelForm):

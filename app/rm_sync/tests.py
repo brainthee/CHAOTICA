@@ -314,6 +314,23 @@ class InboundPullTests(RMSyncTestBase):
         self.assertEqual(lr.type_of_leave, LeaveRequestTypes.SICK)
         self.assertTrue(lr.authorised)
 
+    def test_half_day_leave_types_count_half(self):
+        monday = self.today + timedelta(days=(7 - self.today.weekday()))
+        day = monday.strftime("%Y-%m-%d")
+        client = FakeClient(
+            assignments=[_assignment(1, 901, day, day), _assignment(2, 902, day, day)],
+            leave_types=[
+                {"id": 901, "name": "Regular Vacation (AM)"},
+                {"id": 902, "name": "Regular Vacation (PM)"},
+            ],
+        )
+        self.record.pull_records(client=client)
+        days = sorted(lr.days for lr in LeaveRequest.objects.filter(user=self.user))
+        self.assertEqual(days, [0.5, 0.5])
+        ranges = " ".join(lr.display_range() for lr in LeaveRequest.objects.filter(user=self.user))
+        self.assertIn("(morning)", ranges)
+        self.assertIn("(afternoon)", ranges)
+
     def test_proportional_partial_allocation_fans_out(self):
         # A 50% allocation across a Mon–Fri week → per-working-day shortened slots.
         monday = self.today + timedelta(days=(7 - self.today.weekday()))  # next Monday

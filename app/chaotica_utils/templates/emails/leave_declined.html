@@ -6,9 +6,10 @@
 
 {% block content %}
   {% if obj.user.pk == user.pk %}
-    Your request for leave between {{ obj.start_date }} to {{ obj.end_date }} has been declined!
+    Your leave request for {{ obj.display_range }} has been declined{% if obj.declined_by %} by {{ obj.declined_by }}{% endif %}.
+    {% if obj.decline_reason %}<br><br>Reason: {{ obj.decline_reason }}{% endif %}
   {% else %}
-    {{ obj.user }}'s request for leave between {{ obj.start_date }} to {{ obj.end_date }} has been declined. This is for information only.
+    {{ obj.user }}'s leave request for {{ obj.display_range }} has been declined. This is for information only.
   {% endif %}
 {% endblock content %}
 
