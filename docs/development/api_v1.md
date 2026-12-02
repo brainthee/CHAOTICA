@@ -104,8 +104,9 @@ curl -H "Authorization: Token <key>" https://your-instance/api/v1/me/
   `{ticket, expires_in, ws_url}`, then connect to `…/ws/me/?ticket=<ticket>`.
   A ticket is single-use and expires after 30 seconds.
 
-Sockets are closed with code `4401` when the user's tokens are revoked or their
-account is deactivated.
+Sockets are closed with code `4401` when the user's tokens are revoked, their
+account is deactivated, or the socket was opened without a signed-in session.
+Treat `4401` as "access ended": don't reconnect without signing in again.
 
 ### Maintenance and setup
 

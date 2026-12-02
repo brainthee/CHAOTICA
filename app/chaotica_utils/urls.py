@@ -10,6 +10,7 @@ urlpatterns = [
         views.LoginView.as_view(redirect_authenticated_user=True),
         name="login",
     ),
+    path("auth/session/", views.session_status, name="session_status"),
     path("auth/", include("django.contrib.auth.urls")),
     path("maintenance/", views.maintenance, name="maintenance"),
     re_path(r"^impersonate/", include("impersonate.urls")),

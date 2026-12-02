@@ -22,6 +22,7 @@ nav:
       - AWS Elastic Beanstalk: installation/deployment/aws_beanstalk.md
       - Daemon Split (planned): installation/deployment/daemon-split.md
   - User Guide:
+    - Signing In and Sessions: user_guide/signing_in.md
     - Global Search: user_guide/global_search.md
     - Dashboard Alarms: user_guide/dashboard_alarms.md
     - Jobs:

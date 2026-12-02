@@ -35,7 +35,7 @@
   </div>
 
   {% if config.ADFS_ENABLED %}  
-  <a class="btn btn-phoenix-secondary w-100 mb-3" href="{% url 'django_auth_adfs:login' %}">
+  <a class="btn btn-phoenix-secondary w-100 mb-3" href="{% url 'django_auth_adfs:login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">
     <span class="fab fa-microsoft text-primary me-2 fs-9"></span>Sign in with Microsoft
   </a>
   {% endif %}

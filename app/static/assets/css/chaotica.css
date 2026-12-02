@@ -1684,3 +1684,20 @@ svg.christmas {
   color: #fff;
   vertical-align: middle;
 }
+
+/* Session expired prompt (templates/js/session.js): above modals and alerts. */
+.session-expired {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(3px);
+}
+.session-expired-card {
+  width: 100%;
+  max-width: 24rem;
+}

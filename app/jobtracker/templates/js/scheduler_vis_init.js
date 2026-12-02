@@ -501,9 +501,10 @@
   function notifyAjaxError(jqXHR) {
     var status = jqXHR ? jqXHR.status : 0;
     // Expired session: the AjaxLoginRedirect401 middleware turns login_required's
-    // 302->login into a 401 for XHRs. Tell the user, then reload so the normal
-    // page-level redirect takes them to the sign-in page.
+    // 302->login into a 401 for XHRs. The site-wide sign-in prompt
+    // (templates/js/session.js) handles it; reload only if that isn't loaded.
     if (status === 401) {
+      if (window.Chaotica && Chaotica.checkSession) return;
       if (typeof Swal !== 'undefined') {
         Swal.fire(ajaxErrorTitle(jqXHR), ajaxErrorMessage(jqXHR), 'warning')
           .then(function () { window.location.reload(); });
@@ -1633,8 +1634,17 @@
   var lastPoll = new Date().toISOString();
   var wsRetry = null;
 
+  function signedOut() { return !!(window.Chaotica && Chaotica.sessionIsExpired); }
+
+  // Signed out (templates/js/session.js): stop polling and reconnecting.
+  document.addEventListener('chaotica:session-expired', function () {
+    stopPolling();
+    clearTimeout(wsRetry);
+    if (ws) { try { ws.close(); } catch (e) {} }
+  });
+
   function startPolling() {
-    if (pollTimer || !HIST.sinceUrl) return;
+    if (pollTimer || !HIST.sinceUrl || signedOut()) return;
     pollTimer = setInterval(function () {
       var q = scopeQuery();
       $.get(HIST.sinceUrl + '?since=' + encodeURIComponent(lastPoll) + (q ? '&' + q : ''),
@@ -1648,6 +1658,7 @@
   function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
 
   function connectWs() {
+    if (signedOut()) return;
     if (!CFG.wsUrl || !('WebSocket' in window)) { startPolling(); return; }
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     try { ws = new WebSocket(proto + location.host + CFG.wsUrl); }
@@ -1659,8 +1670,12 @@
         if (msg && msg.type === 'delta') applyDelta(msg.delta);
       } catch (e) { /* ignore malformed frames */ }
     };
-    ws.onclose = function () {
+    ws.onclose = function (ev) {
       liveConnected = false;
+      if (signedOut()) return;
+      if (ev && ev.code === 4401 && window.Chaotica && Chaotica.checkSession) {
+        Chaotica.checkSession();
+      }
       startPolling();                       // degrade to polling while disconnected
       clearTimeout(wsRetry);
       wsRetry = setTimeout(connectWs, 8000); // and keep trying to restore the socket

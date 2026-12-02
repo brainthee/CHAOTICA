@@ -194,6 +194,8 @@ $(function() {
                 $("#mainModal").modal("show");
             },
             error: function(xhr) {
+                // Signed out: the sign-in prompt (js/session.js) takes over.
+                if (xhr.status === 401) { return; }
                 Swal.fire({
                     title: xhr.status === 403 ? "Not allowed" : "Something went wrong",
                     text: xhr.status === 403
