@@ -29,7 +29,7 @@
   // Global view: does the current filter highlight any work?
   function focusFilterActive() {
     var p = new URLSearchParams(filterParams);
-    return ['jobs', 'phases', 'clients', 'projects'].some(function (k) {
+    return ['jobs', 'phases', 'clients', 'projects', 'service_categories'].some(function (k) {
       return p.getAll(k).some(function (v) { return !!v; });
     });
   }
