@@ -493,6 +493,14 @@ class CustomConfigForm(ConstanceForm):
                             "PROJECT_ID_START",
                         ),
                         sect(
+                            "Service Categories",
+                            "SERVICE_CATEGORY_RESTRICT_TO_UNITS",
+                            help="Org units can offer service categories (on the "
+                            "unit's edit page). Their categories are always listed "
+                            "first in that unit's pickers; turn this on to also "
+                            "hide other units' categories from them.",
+                        ),
+                        sect(
                             "Deliverable Labels",
                             "PHASE_LABEL_DELIVERABLE",
                             "PHASE_LABEL_REPORT_DATA",

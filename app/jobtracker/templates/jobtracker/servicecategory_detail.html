@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+
+{% block pageTitle %}{{ servicecategory }}{% endblock %}
+{% block head_title %}{{ servicecategory }}{% endblock %}
+
+{% block breadcrumbItem %}
+  <li class="breadcrumb-item">
+    <a class="opacity-50 text-body-emphasis" href="{% url 'service_list' %}">Services</a>
+  </li>
+  <li class="breadcrumb-item text-body-emphasis active" aria-current="page">{{ servicecategory }}</li>
+{% endblock %}
+
+{% block content %}
+  <div class="row mb-4 gx-6 gy-3 mt-2 align-items-center">
+    <div class="col">
+      <h2 class="mb-0">
+        {% if servicecategory.icon %}<i class="{{ servicecategory.icon }} me-2"{% if servicecategory.colour %} style="color: {{ servicecategory.colour }};"{% endif %}></i>{% endif %}{{ servicecategory.name }}
+      </h2>
+      {% if servicecategory.description %}<p class="text-body-tertiary mb-0">{{ servicecategory.description }}</p>{% endif %}
+    </div>
+    <div class="col-auto ms-auto d-flex gap-2">
+      {% if perms.jobtracker.change_servicecategory %}
+        <a class="btn btn-phoenix-secondary" href="{% url 'servicecategory_update' servicecategory.slug %}"><i class="fas fa-edit me-2"></i>Edit</a>
+      {% endif %}
+      {% if perms.jobtracker.delete_servicecategory %}
+        <a class="btn btn-phoenix-danger" href="{% url 'servicecategory_delete' servicecategory.slug %}"><i class="fas fa-trash me-2"></i>Delete</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-12 col-md-6">
+      <div class="card h-100">
+        <div class="card-header"><h5 class="mb-0">Owners</h5></div>
+        <div class="card-body fs-9">
+          {% for u in owners %}
+            <a href="{{ u.get_absolute_url }}">{{ u.get_full_name }}</a>{% if not forloop.last %}, {% endif %}
+          {% empty %}
+            <span class="text-body-tertiary">No owners set.</span>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="col-12 col-md-6">
+      <div class="card h-100">
+        <div class="card-header"><h5 class="mb-0">Offered by</h5></div>
+        <div class="card-body fs-9">
+          {% for unit in units %}
+            <a href="{{ unit.get_absolute_url }}">{{ unit }}</a>{% if not forloop.last %}, {% endif %}
+          {% empty %}
+            <span class="text-body-tertiary">No org unit has claimed this category{% if config.SERVICE_CATEGORY_RESTRICT_TO_UNITS %}, so every unit can use its services{% endif %}.</span>
+          {% endfor %}
+          {% if units and config.SERVICE_CATEGORY_RESTRICT_TO_UNITS %}
+            <div class="text-body-tertiary mt-2"><i class="fas fa-lock me-1"></i>Only these units' jobs can use its services.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mb-4">
+    <div class="d-flex align-items-center mb-3">
+      <h5 class="mb-0">Services</h5>
+      <span class="badge bg-secondary ms-2">{{ services|length }}</span>
+    </div>
+    <div class="mx-n4 px-3 py-3 mx-lg-n6 px-lg-6 bg-body-emphasis border-top border-bottom border-200 position-relative top-1">
+      {% if services %}
+        {% include 'partials/service/service_list_table.html' with services=services service_list=services %}
+      {% else %}
+        <p class="fs-9 text-body-tertiary mb-0">No services in this category yet. Edit the category to add some.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

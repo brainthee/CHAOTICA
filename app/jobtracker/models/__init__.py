@@ -8,7 +8,7 @@ from .scoping import (
     SizingCombine,
     CalcMode,
 )
-from .service import Service, ServiceSkillRequirementGroup
+from .service import Service, ServiceCategory, ServiceSkillRequirementGroup
 from .financial import BillingCode, BillingCodeAssignment
 from .client import Client, ClientOnboarding, Contact, Address, FrameworkAgreement
 

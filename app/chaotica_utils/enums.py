@@ -50,9 +50,13 @@ class GlobalRoles:
                 "jobtracker.delete_contact",
                 # Service
                 "jobtracker.view_service",
+                "jobtracker.view_servicecategory",
                 "jobtracker.add_service",
                 "jobtracker.change_service",
                 "jobtracker.delete_service",
+                "jobtracker.add_servicecategory",
+                "jobtracker.change_servicecategory",
+                "jobtracker.delete_servicecategory",
                 # Team
                 "jobtracker.view_team",
                 "jobtracker.add_team",
@@ -118,9 +122,13 @@ class GlobalRoles:
                 "jobtracker.view_contact",
                 # Service
                 "jobtracker.view_service",
+                "jobtracker.view_servicecategory",
                 "jobtracker.add_service",
                 "jobtracker.change_service",
                 "jobtracker.delete_service",
+                "jobtracker.add_servicecategory",
+                "jobtracker.change_servicecategory",
+                "jobtracker.delete_servicecategory",
                 # Team
                 "jobtracker.view_team",
                 "jobtracker.add_team",
@@ -185,6 +193,7 @@ class GlobalRoles:
                 "jobtracker.add_team",
                 # Service
                 "jobtracker.view_service",
+                "jobtracker.view_servicecategory",
                 # SkillCategory
                 "jobtracker.view_skillcategory",
                 # Skill
@@ -232,6 +241,7 @@ class GlobalRoles:
                 "jobtracker.add_team",
                 # Service
                 "jobtracker.view_service",
+                "jobtracker.view_servicecategory",
                 # SkillCategory
                 "jobtracker.view_skillcategory",
                 # Skill
@@ -273,6 +283,7 @@ class GlobalRoles:
                 "jobtracker.add_team",
                 # Service
                 "jobtracker.view_service",
+                "jobtracker.view_servicecategory",
                 # SkillCategory
                 "jobtracker.view_skillcategory",
                 # Skill
@@ -306,6 +317,7 @@ class GlobalRoles:
                 "jobtracker.add_team",
                 # Service
                 "jobtracker.view_service",
+                "jobtracker.view_servicecategory",
                 # SkillCategory
                 "jobtracker.view_skillcategory",
                 # Skill

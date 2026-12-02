@@ -14,6 +14,7 @@ from .models import (
     SkillCategory,
     SkillRatingSuggestion,
     Service,
+    ServiceCategory,
     ServiceSkillRequirementGroup,
     TimeSlot,
     WorkflowTask,
@@ -154,6 +155,7 @@ class ServiceResource(resources.ModelResource):
         fields = (
             "id",
             "name",
+            "category",
             "is_core",
             "skillsRequired",
             "skillsDesired",
@@ -169,6 +171,15 @@ class ServiceAdmin(ImportExportModelAdmin):
     inlines = [ServiceSkillRequirementGroupInline]
     search_fields = ("name",)
 admin.site.register(Service, ServiceAdmin)
+
+
+class ServiceCategoryAdmin(admin.ModelAdmin):
+    list_display = ("name", "order")
+    search_fields = ("name",)
+    filter_horizontal = ("owners",)
+
+
+admin.site.register(ServiceCategory, ServiceCategoryAdmin)
 
 
 class ServiceSkillRequirementGroupResource(resources.ModelResource):

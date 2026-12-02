@@ -8,6 +8,14 @@ Organisational units are the teams and departments that own jobs and manage memb
 its leads, member count and job count. Units you belong to carry a **Member**
 badge. **New unit** appears only for people with `add_organisationalunit`.
 
+### Service categories offered
+
+On the unit's edit page, **Service categories offered** optionally lists the
+kinds of work the unit delivers (e.g. an IR unit offers *Incident Response*).
+Those categories are listed first in the unit's jobs' service pickers, and —
+if the *restrict service categories* setting is on — reserved to the units
+that offer them. See [Service categories](../operations/services.md#categories-and-org-units).
+
 ## Detail Page
 
 The unit detail page is accessed from the unit list or by navigating to a specific unit. The header displays:
@@ -89,7 +97,7 @@ Laid out top to bottom:
 1. **Summary tiles** — active members, active jobs, phases delivered in the selected range, coming-4-week utilisation, and (only for users with `can_view_jobs`) total active-job revenue.
 2. **Upcoming availability** — consultant utilisation across four time periods (this week, 2 weeks, 4 weeks, 8 weeks) for confirmed, tentative, internal, and available time, with a stacked ECharts bar chart. Each bar is 100% of the effective working days (leave and public holidays are already removed), and every day falls in exactly one segment — confirmed, then tentative, then internal, then available — so the green segment always matches the utilisation figure.
 3. **Delivery throughput** — phases delivered per month over the last six months (bar chart).
-4. **Service breakdown** — all-time phases on the unit's jobs, grouped by service (bar chart).
+4. **Service breakdown** — all-time phases on the unit's jobs, grouped by service (bar chart), with a *By service category* roll-up underneath once services are categorised.
 5. **Job pipeline** — job counts by status.
 6. **Consultant utilisation table** — each consultant's confirmed utilisation over the selected date range (utilisation is tracked for consultants only).
 

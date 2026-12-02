@@ -380,6 +380,13 @@ class Team(models.Model):
                 }
             ]
         data["service_breakdown"] = breakdown
+        from ..selectors.catalogue import category_breakdown
+
+        data["category_breakdown"] = category_breakdown(
+            Phase.objects.filter(phase_in_range, service__isnull=False)
+            .exclude(status__in=PhaseStatuses.IGNORED_STATUSES)
+            .distinct()
+        )
         data["service_breakdown_max"] = max(
             (r["participation_count"] for r in breakdown), default=0
         )

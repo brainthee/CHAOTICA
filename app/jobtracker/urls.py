@@ -720,6 +720,26 @@ urlpatterns = [
     # Service CRUD
     path("ops/services/", views.ServiceListView.as_view(), name="service_list"),
     path(
+        "ops/service_category/create/",
+        views.ServiceCategoryCreateView.as_view(),
+        name="servicecategory_create",
+    ),
+    path(
+        "ops/service_category/<str:slug>/",
+        views.ServiceCategoryDetailView.as_view(),
+        name="servicecategory_detail",
+    ),
+    path(
+        "ops/service_category/<str:slug>/update/",
+        views.ServiceCategoryUpdateView.as_view(),
+        name="servicecategory_update",
+    ),
+    path(
+        "ops/service_category/<str:slug>/delete/",
+        views.ServiceCategoryDeleteView.as_view(),
+        name="servicecategory_delete",
+    ),
+    path(
         "ops/service/create/", views.ServiceCreateView.as_view(), name="service_create"
     ),
     path(

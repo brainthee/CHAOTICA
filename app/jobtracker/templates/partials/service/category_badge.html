@@ -1,0 +1,2 @@
+{% comment %}A service category pill. Pass ``category`` (may be None -> nothing rendered).{% endcomment %}
+{% if category %}<a class="text-decoration-none" href="{{ category.get_absolute_url }}"><span class="badge badge-phoenix badge-phoenix-secondary"{% if category.colour %} style="color: {{ category.colour }}; border-color: {{ category.colour }};"{% endif %}>{% if category.icon %}<i class="{{ category.icon }} me-1"></i>{% endif %}{{ category.name }}</span></a>{% endif %}

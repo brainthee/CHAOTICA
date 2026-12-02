@@ -9,6 +9,7 @@ from ....models import (
     AwardingBody,
     Qualification,
     Service,
+    ServiceCategory,
     Skill,
     SkillCategory,
 )
@@ -24,6 +25,14 @@ class SkillCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = SkillCategory
         fields = ["id", "name", "description", "slug", "web_url"]
+
+
+class ServiceCategorySerializer(serializers.ModelSerializer):
+    web_url = WebUrlField()
+
+    class Meta:
+        model = ServiceCategory
+        fields = ["id", "name", "slug", "description", "colour", "icon", "order", "web_url"]
 
 
 class SkillSerializer(serializers.ModelSerializer):
@@ -111,6 +120,7 @@ class ServiceSerializer(serializers.ModelSerializer):
     qualificationsRequired = RefListField()
     qualificationsDesired = RefListField()
     scoping_template = RefField()
+    category = RefField()
     web_url = WebUrlField()
 
     class Meta:
@@ -119,6 +129,7 @@ class ServiceSerializer(serializers.ModelSerializer):
             "id",
             "name",
             "slug",
+            "category",
             "description",
             "link",
             "is_core",

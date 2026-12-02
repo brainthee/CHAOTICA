@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block pageTitle %}Service Category{% endblock %}
+{% block head_title %}Service Category{% endblock %}
+
+{% block breadcrumbItem %}
+  <li class="breadcrumb-item">
+    <a class="opacity-50 text-body-emphasis" href="{% url 'service_list' %}">Services</a>
+  </li>
+  {% if form.instance.pk %}
+    <li class="breadcrumb-item">
+      <a class="opacity-50 text-body-emphasis" href="{{ form.instance.get_absolute_url }}">{{ form.instance }}</a>
+    </li>
+  {% endif %}
+  <li class="breadcrumb-item text-body-emphasis active" aria-current="page">{% if form.instance.pk %}Edit{% else %}New Category{% endif %}</li>
+{% endblock %}
+
+{% block content %}
+  <div class="mt-3">
+    <form method="post">
+      {% csrf_token %}
+      {{ form.media }}
+
+      <div class="row g-3 flex-between-end mb-5">
+        <div class="col-auto">
+          <h2 class="mb-2">{% if form.instance.pk %}Edit Service Category{% else %}Add New Service Category{% endif %}</h2>
+        </div>
+        <div class="col-auto">
+          <button onclick="history.back()" class="btn btn-phoenix-secondary me-2 mb-2 mb-sm-0" type="button">Discard</button>
+          <button class="btn btn-outline-success mb-2 mb-sm-0" type="submit">Save</button>
+        </div>
+      </div>
+
+      {% if form.non_field_errors %}<div class="alert alert-subtle-danger fs-9">{{ form.non_field_errors }}</div>{% endif %}
+
+      <div class="row g-5">
+        <div class="col-12 col-xl-8">
+          <h4 class="mb-3">Details</h4>
+          {{ form.name|as_crispy_field }}
+          {{ form.description|as_crispy_field }}
+          <h4 class="mt-4 mb-3">Services</h4>
+          {{ form.services|as_crispy_field }}
+        </div>
+        <div class="col-12 col-xl-4">
+          <div class="card mb-3">
+            <div class="card-body">
+              <h4 class="card-title mb-4">Appearance</h4>
+              {{ form.has_colour|as_crispy_field }}
+              <div class="row gx-3">
+                <div class="col-6">{{ form.colour|as_crispy_field }}</div>
+                <div class="col-6">{{ form.order|as_crispy_field }}</div>
+              </div>
+              {{ form.icon|as_crispy_field }}
+            </div>
+          </div>
+          <div class="card mb-3">
+            <div class="card-body">
+              <h4 class="card-title mb-4">Ownership</h4>
+              {{ form.owners|as_crispy_field }}
+              {{ form.units|as_crispy_field }}
+            </div>
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+{% endblock %}

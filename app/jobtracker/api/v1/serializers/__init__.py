@@ -98,6 +98,7 @@ from .schedule import (  # noqa: F401
     ScheduleDeltasSerializer,
 )
 from .catalogue import (  # noqa: F401
+    ServiceCategorySerializer,
     SkillCategorySerializer,
     SkillSerializer,
     QualificationSerializer,

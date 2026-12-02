@@ -322,44 +322,80 @@ class TeamAutocomplete(LoginRequiredMixin, AutoResponseView):
 
 
 class ServiceAutocomplete(LoginRequiredMixin, AutoResponseView):
-    """
-    Autocomplete view for Services with case-insensitive search.
+    """Autocomplete for Services (case-insensitive), grouped by category.
+
+    Optional ``unit`` (forwarded from the job form's unit field) lists that
+    unit's categories first and applies the category restriction setting;
+    optional ``category`` narrows to one category.
     """
 
     def get(self, request, *args, **kwargs):
+        from django.db.models import Case, IntegerField, Value, When
+        from ..selectors.catalogue import UNCATEGORISED_LABEL, services_for_unit
+
         if not request.user.is_authenticated:
-            return JsonResponse({'results': [], 'pagination': {'more': False}})
+            return JsonResponse({'results': [], 'more': False, 'pagination': {'more': False}})
 
         # Get parameters
         self.term = request.GET.get('term', '')
-        self.page_size = int(request.GET.get('page_size', 20))
-        self.page = int(request.GET.get('page', 1))
+        try:
+            self.page_size = max(1, min(int(request.GET.get('page_size', 20)), 100))
+            self.page = max(1, int(request.GET.get('page', 1)))
+        except ValueError:
+            self.page_size, self.page = 20, 1
 
         # Check user permissions for services
         qs = get_objects_for_user(request.user, "jobtracker.view_service", Service)
+
+        unit = None
+        unit_id = request.GET.get('unit')
+        if unit_id and unit_id.isdigit():
+            unit = OrganisationalUnit.objects.filter(pk=unit_id).first()
+        qs = services_for_unit(qs, unit)
+
+        category = request.GET.get('category')
+        if category and category.isdigit():
+            qs = qs.filter(category_id=category)
 
         # Apply case-insensitive search
         if self.term:
             qs = qs.filter(name__iregex=SEARCH_REGEX.format(re.escape(self.term)))
 
-        # Order by name
-        qs = qs.order_by('name')
+        # Same order as the grouped pickers: the unit's categories first, then
+        # by category order/name, Uncategorised last.
+        unit_cats = list(unit.service_categories.values_list('pk', flat=True)) if unit else []
+        qs = qs.select_related('category').annotate(
+            _grp=Case(
+                When(category__isnull=True, then=Value(2)),
+                When(category__in=unit_cats, then=Value(0)),
+                default=Value(1),
+                output_field=IntegerField(),
+            )
+        ).order_by('_grp', 'category__order', Lower('category__name'), Lower('name'))
 
         # Pagination
         start = (self.page - 1) * self.page_size
         end = start + self.page_size
-
-        results = []
-        for service in qs[start:end]:
-            results.append({
-                'id': service.pk,
-                'text': service.name,
-            })
-
+        page = list(qs[start:end])
         has_more = qs.count() > end
 
+        # select2 optgroups: {text, children}. A group split across pages is
+        # simply repeated on the next page. Flat when nothing is categorised.
+        if all(s.category_id is None for s in page) and not qs.filter(category__isnull=False).exists():
+            results = [{'id': s.pk, 'text': s.name} for s in page]
+        else:
+            results = []
+            for s in page:
+                label = s.category.name if s.category_id else UNCATEGORISED_LABEL
+                if not results or results[-1]['text'] != label:
+                    results.append({'text': label, 'children': []})
+                results[-1]['children'].append({'id': s.pk, 'text': s.name})
+
+        # ``more`` is what django-select2's JS reads; ``pagination.more`` is
+        # select2's own default shape. Send both.
         return JsonResponse({
             'results': results,
+            'more': has_more,
             'pagination': {'more': has_more}
         })
 

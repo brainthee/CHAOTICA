@@ -198,7 +198,7 @@ The full list, with parameters and fields, is in the schema. In outline:
 | Scheduler | `schedule/` (+ `resources/`, `actions/`, `deltas/`, `bounds/`), `me/schedule/`, `users/{id}/schedule/`, `timeslots/`, `timeslot-comments/`, `timeslot-types/`, `leave-requests/` |
 | Clients | `clients/`, `clients/{id}/` + `jobs/`, `contacts/`, `frameworks/`; `contacts/`, `frameworks/` |
 | People | `users/`, `users/{id}/` + `profile/`, `stats/`; `org-units/`, `org-units/{id}/` + `members/` |
-| Catalogue | `skills/` (+ `matrix/`, `{id}/users/`), `skill-categories/`, `user-skills/`, `services/{id}/` + `coverage/`, `metrics/`, `phases/`; `qualifications/` (+ `{id}/records/`), `qualification-records/`, `awarding-bodies/` |
+| Catalogue | `skills/` (+ `matrix/`, `{id}/users/`), `skill-categories/`, `user-skills/`, `service-categories/`, `services/` (`?category=`, `?uncategorised=`, `?core=`; each service carries a `category` ref), `services/{id}/` + `coverage/`, `metrics/`, `phases/` (`phases/?service_category=` too); `qualifications/` (+ `{id}/records/`), `qualification-records/`, `awarding-bodies/` |
 | Finance | `billing-codes/`, `billing-codes/{id}/` (read + create/update — see [below](#writes-billing-codes)) |
 
 ### Schedule windows

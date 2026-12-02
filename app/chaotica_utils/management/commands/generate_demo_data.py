@@ -14,6 +14,7 @@ from jobtracker.models import (
     Phase,
     Client,
     Service,
+    ServiceCategory,
     Skill,
     SkillCategory,
     TimeSlot,
@@ -228,6 +229,7 @@ class Command(BaseCommand):
             UserCost,
             LeaveRequest,
             Service,
+            ServiceCategory,
             Skill,
             OrganisationalUnitMember,
             OrganisationalUnit,
@@ -307,6 +309,7 @@ class Command(BaseCommand):
                     UserCost,
                     LeaveRequest,
                     Service,
+                    ServiceCategory,
                     Skill,
                     OrganisationalUnitMember,
                     OrganisationalUnit,
@@ -507,11 +510,50 @@ class Command(BaseCommand):
             ("Code Review", "Static application security testing", True),
             ("DevSecOps Consulting", "CI/CD pipeline security integration", False),
             ("Incident Response Readiness", "IR capability assessment", False),
+            ("Digital Forensics & IR", "Investigate and contain a live incident", True),
+            ("Compromise Assessment", "Hunt for signs of an existing breach", False),
+            ("Threat Hunting", "Proactive hunting across endpoint and network telemetry", False),
+            ("Tabletop Exercise", "Walk the client's team through an incident scenario", False),
         ]
+
+        # Group them (Service.category). Names not listed stay Uncategorised.
+        category_data = [
+            ("Infrastructure & Cloud", "fa-solid fa-server", "#1c7ed6", [
+                "Infrastructure Penetration Test", "Cloud Security Assessment",
+                "Wireless Security Assessment",
+            ]),
+            ("Application Security", "fa-solid fa-code", "#7048e8", [
+                "Web Application Security Assessment", "Mobile Application Security Review",
+                "Code Review",
+            ]),
+            ("Adversary Simulation", "fa-solid fa-user-secret", "#c92a2a", [
+                "Red Team Exercise", "Purple Team Exercise", "Social Engineering Assessment",
+            ]),
+            ("Consultancy", "fa-solid fa-briefcase", "#2b8a3e", [
+                "Security Architecture Review", "DevSecOps Consulting",
+            ]),
+            ("Incident Response", "fa-solid fa-fire-extinguisher", "#e8590c", [
+                "Incident Response Readiness", "Digital Forensics & IR",
+                "Compromise Assessment", "Threat Hunting", "Tabletop Exercise",
+            ]),
+        ]
+        category_for = {}
+        for order, (cat_name, icon, colour, names) in enumerate(category_data, start=1):
+            cat, _ = ServiceCategory.objects.get_or_create(
+                name=cat_name,
+                defaults={"icon": icon, "colour": colour, "order": order * 10},
+            )
+            for n in names:
+                category_for[n] = cat
 
         for name, desc, is_core in service_data:
             service, created = Service.objects.get_or_create(
-                name=name, defaults={"description": desc, "is_core": is_core}
+                name=name,
+                defaults={
+                    "description": desc,
+                    "is_core": is_core,
+                    "category": category_for.get(name),
+                },
             )
             num_skills = random.randint(3, 8)
             required_skills = random.sample(

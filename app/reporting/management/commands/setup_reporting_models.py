@@ -252,6 +252,8 @@ class Command(BaseCommand):
              'source_type': DataField.SOURCE_RESOLVER, 'resolver_key': 'job.charge_codes'},
             {'name': 'indicative_services', 'display_name': 'Indicative Services', 'field_path': 'resolver:indicative_services', 'field_type': text_type, 'group': 'Status',
              'source_type': DataField.SOURCE_RESOLVER, 'resolver_key': 'job.indicative_services'},
+            {'name': 'indicative_service_categories', 'display_name': 'Indicative Service Categories', 'field_path': 'resolver:indicative_service_categories', 'field_type': text_type, 'group': 'Status',
+             'source_type': DataField.SOURCE_RESOLVER, 'resolver_key': 'job.indicative_service_categories'},
             {'name': 'scoped_by', 'display_name': 'Scoped By', 'field_path': 'resolver:scoped_by', 'field_type': text_type, 'group': 'Management',
              'source_type': DataField.SOURCE_RESOLVER, 'resolver_key': 'job.scoped_by'},
         ]
@@ -314,6 +316,7 @@ class Command(BaseCommand):
             {'name': 'job_external_id', 'display_name': 'Job External ID', 'field_path': 'job__external_id', 'field_type': text_type, 'group': 'Job'},
             # Service
             {'name': 'service', 'display_name': 'Service', 'field_path': 'service__name', 'field_type': foreign_key_type, 'group': 'Service'},
+            {'name': 'service_category', 'display_name': 'Service Category', 'field_path': 'service__category__name', 'field_type': foreign_key_type, 'group': 'Service'},
             # Resources
             {'name': 'project_lead', 'display_name': 'Project Lead', 'field_path': 'project_lead__last_name', 'field_type': foreign_key_type, 'group': 'Resources'},
             {'name': 'report_author', 'display_name': 'Report Author', 'field_path': 'report_author__last_name', 'field_type': foreign_key_type, 'group': 'Resources'},

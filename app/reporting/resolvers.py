@@ -214,6 +214,13 @@ REPORTING_RESOLVERS = {
         lambda job, ctx: _join_names(job.indicative_services.all(), "name"),
         prefetch_related=("indicative_services",),
     ),
+    "job.indicative_service_categories": Resolver(
+        lambda job, ctx: _join_names(
+            {s.category_id: s.category for s in job.indicative_services.all() if s.category_id}.values(),
+            "name",
+        ),
+        prefetch_related=("indicative_services__category",),
+    ),
     "job.scoped_by": Resolver(
         lambda job, ctx: ", ".join(
             sorted(n for n in (_user_name(u) for u in job.scoped_by.all()) if n)

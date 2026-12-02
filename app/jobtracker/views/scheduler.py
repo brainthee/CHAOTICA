@@ -402,7 +402,7 @@ def export_scheduler_view(request):
         ("Other Slots", (
             "HIDDEN — only work matching the filters is shown; days booked on "
             "hidden work are marked Unavailable" if hide_unfocused
-            else "Shown greyed" if focus.active else "n/a (no job/phase/client/project filter)"
+            else "Shown greyed" if focus.active else "n/a (no job/phase/client/project/service category filter)"
         )),
         ("Generated", "{} by {}".format(
             timezone.localtime().strftime("%d %b %Y %H:%M"), request.user.get_full_name()

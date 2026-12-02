@@ -39,6 +39,9 @@ router.register(r"skills", views.SkillViewSet, basename="skill")
 router.register(
     r"skill-categories", views.SkillCategoryViewSet, basename="skill-category"
 )
+router.register(
+    r"service-categories", views.ServiceCategoryViewSet, basename="service-category"
+)
 router.register(r"user-skills", views.UserSkillViewSet, basename="user-skill")
 router.register(r"qualifications", views.QualificationViewSet, basename="qualification")
 router.register(

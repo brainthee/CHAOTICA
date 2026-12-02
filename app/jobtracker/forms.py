@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 from django import forms
 from django.utils import timezone
@@ -5,6 +6,7 @@ from django.urls import reverse
 from django.template.defaultfilters import floatformat
 from .models import (
     Contact,
+    ServiceCategory,
     FrameworkAgreement,
     Job,
     Link,
@@ -227,6 +229,17 @@ class SchedulerFilter(forms.Form):
                 "data-ajax--cache": "true",
                 "data-ajax--type": "GET",
             },
+        ),
+    )
+
+    service_categories = LenientModelMultipleChoiceField(
+        required=False,
+        label="Service categories",
+        help_text="People who can deliver a service in the category; work in "
+        "it is highlighted and other work faded.",
+        queryset=ServiceCategory.objects.all(),
+        widget=s2forms.Select2MultipleWidget(
+            attrs={"class": "select2-widget", "data-width": "100%"},
         ),
     )
 
@@ -499,6 +512,7 @@ class SchedulerFilter(forms.Form):
                 mark_safe(
                     '<span class="fas fa-list-check me-2 text-body-tertiary"></span>Service'
                 ),
+                Row(Field("service_categories", style="width: 100%;")),
                 Row(Field("services", style="width: 100%;")),
                 css_id="filterService",
             ),
@@ -525,6 +539,7 @@ class SchedulerFilter(forms.Form):
             "teams",
             "onboarded_users",
             "include_user",
+            "service_categories",
             "services",
             "clients",
             "jobs",
@@ -2073,6 +2088,9 @@ class JobForm(forms.ModelForm):
                 "class": "select2-widget",
                 "data-width": "100%",
                 "data-minimum-input-length": 2,
+                # Forward the chosen unit: its service categories list first
+                # (and the category restriction setting applies).
+                "data-select2-dependent-fields": "unit",
                 "data-ajax--url": "/autocomplete/services",
                 "data-ajax--cache": "true",
                 "data-ajax--type": "GET",
@@ -2119,6 +2137,33 @@ class JobForm(forms.ModelForm):
             .distinct()
         )
 
+    def clean(self):
+        cleaned = super().clean()
+        services = cleaned.get("indicative_services")
+        unit = cleaned.get("unit")
+        if services and unit is not None:
+            from .selectors.catalogue import services_for_unit
+
+            existing = set()
+            if self.instance.pk:
+                existing = set(self.instance.indicative_services.values_list("pk", flat=True))
+            allowed = set(
+                services_for_unit(Service.objects.all(), unit).values_list("pk", flat=True)
+            )
+            refused = [s for s in services if s.pk not in allowed and s.pk not in existing]
+            if refused:
+                self.add_error(
+                    "indicative_services",
+                    "{} can't be used by {}: {} reserved to the units that offer "
+                    "{} category.".format(
+                        ", ".join(str(s) for s in refused),
+                        unit,
+                        "it's" if len(refused) == 1 else "they're",
+                        "its" if len(refused) == 1 else "their",
+                    ),
+                )
+        return cleaned
+
     class Meta:
         model = Job
         widgets = {
@@ -2142,6 +2187,24 @@ def _service_select2():
     )
 
 
+def _setup_service_field(form, job=None):
+    """Group the phase's service picker by category, listing the job's unit's
+    categories first and (if the restrict setting is on) narrowing it to the
+    services that unit may use. The phase's current service always stays."""
+    from .selectors.catalogue import grouped_service_choices, services_for_unit
+
+    field = form.fields.get("service")
+    if field is None:
+        return
+    if job is None and form.instance.job_id:
+        job = form.instance.job
+    unit = getattr(job, "unit", None)
+    keep = form.instance.service_id if form.instance.pk else None
+    qs = services_for_unit(Service.objects.all(), unit, keep=keep)
+    field.queryset = qs
+    field.choices = grouped_service_choices(qs, unit=unit)
+
+
 class PhaseForm(forms.ModelForm):
 
     service = forms.ModelChoiceField(
@@ -2155,6 +2218,7 @@ class PhaseForm(forms.ModelForm):
         super(PhaseForm, self).__init__(*args, **kwargs)
         self.helper = FormHelper(self)
         self.fields["service"].required = True
+        _setup_service_field(self, job)
         # Hide labels for the *hours fields as we render them nicer in a table
         for field in self.fields:
             if field.endswith("hours"):
@@ -2721,11 +2785,12 @@ class PhaseDetailsSectionForm(forms.ModelForm):
     )
 
     def __init__(self, *args, **kwargs):
-        kwargs.pop("job", None)
+        job = kwargs.pop("job", None)
         super().__init__(*args, **kwargs)
         self.helper = FormHelper(self)
         self.helper.form_tag = False
         self.fields["service"].required = True
+        _setup_service_field(self, job)
         apply_status_lock(
             self, PhaseStatuses.CHANGEABLE_FIELDS[self.instance.status][1]
         )
@@ -3754,6 +3819,17 @@ class OrganisationalUnitForm(forms.ModelForm):
         label="Image",
         required=False,
     )
+    service_categories = forms.ModelMultipleChoiceField(
+        required=False,
+        queryset=ServiceCategory.objects.all(),
+        label="Service categories offered",
+        help_text="Optional. Listed first in this unit's service pickers (and, "
+        "with the 'restrict service categories' setting on, reserved to the "
+        "units that offer them).",
+        widget=s2forms.Select2MultipleWidget(
+            attrs={"class": "select2-widget", "data-width": "100%"}
+        ),
+    )
 
     def __init__(self, *args, **kwargs):
         super(OrganisationalUnitForm, self).__init__(*args, **kwargs)
@@ -3775,6 +3851,7 @@ class OrganisationalUnitForm(forms.ModelForm):
             "leads",
             "image",
             "special_requirements",
+            "service_categories",
             "targetProfit",
             "businessHours_startTime",
             "businessHours_endTime",
@@ -4462,6 +4539,9 @@ class ServiceForm(forms.ModelForm):
         self.fields["qualificationsDesired"].label = False
         self.fields["scoping_template"].label = False
         self.fields["scoping_template"].widget.attrs["class"] = "form-select"
+        self.fields["category"].label = False
+        self.fields["category"].empty_label = "Uncategorised"
+        self.fields["category"].widget.attrs["class"] = "form-select"
 
     def save(self, commit=True):
         instance = super().save(commit=commit)
@@ -4487,6 +4567,7 @@ class ServiceForm(forms.ModelForm):
         model = Service
         fields = [
             "name",
+            "category",
             "owners",
             "description",
             "link",
@@ -4629,6 +4710,124 @@ class SkillForm(forms.ModelForm):
             "prerequisites",
             "related_skills",
         ]
+
+
+class ServiceCategoryForm(forms.ModelForm):
+    owners = forms.ModelMultipleChoiceField(
+        required=False,
+        queryset=User.objects.filter(is_active=True),
+        widget=s2forms.ModelSelect2MultipleWidget(
+            attrs={
+                "class": "select2-widget",
+                "data-minimum-input-length": 3,
+                "data-ajax--url": "/autocomplete/users",
+                "data-ajax--cache": "true",
+                "data-ajax--type": "GET",
+            },
+            search_fields=[
+                "first_name__icontains",
+                "last_name__icontains",
+                "email__icontains",
+            ],
+        ),
+    )
+    services = forms.ModelMultipleChoiceField(
+        required=False,
+        queryset=Service.objects.all(),
+        help_text="Services listed under this category. A service is in one "
+        "category, so adding it here moves it out of its current one. Only "
+        "services you can edit are offered.",
+        widget=s2forms.Select2MultipleWidget(
+            attrs={"class": "select2-widget", "data-width": "100%"}
+        ),
+    )
+    has_colour = forms.BooleanField(
+        required=False,
+        label="Use a custom colour",
+        help_text="Untick for the default badge styling.",
+    )
+    units = forms.ModelMultipleChoiceField(
+        required=False,
+        label="Offered by",
+        queryset=OrganisationalUnit.objects.all(),
+        help_text="Optional. Org units that deliver this kind of work.",
+        widget=s2forms.Select2MultipleWidget(
+            attrs={"class": "select2-widget", "data-width": "100%"}
+        ),
+    )
+
+    def __init__(self, *args, **kwargs):
+        user = kwargs.pop("user", None)
+        super().__init__(*args, **kwargs)
+        self.helper = FormHelper(self)
+        self.helper.form_tag = False
+        # Moving a service in/out of a category is a change to that service:
+        # only offer the services this user may change.
+        if user is not None:
+            from guardian.shortcuts import get_objects_for_user
+
+            self.changeable = get_objects_for_user(
+                user, "jobtracker.change_service", Service, accept_global_perms=True
+            )
+        else:
+            self.changeable = Service.objects.none()
+        self.fields["services"].queryset = self.changeable
+        if self.instance.pk:
+            self.fields["services"].initial = self.instance.services.filter(
+                pk__in=self.changeable.values("pk")
+            )
+            self.fields["units"].initial = self.instance.units.all()
+        self.fields["colour"].widget = forms.TextInput(
+            attrs={"type": "color", "class": "form-control form-control-color"}
+        )
+        self.fields["colour"].required = False
+        self.fields["has_colour"].initial = bool(self.instance.colour)
+        if not self.instance.colour:
+            # A colour input always posts a value; start it on a useful one.
+            self.initial.setdefault("colour", "#d9480f")
+
+    def clean(self):
+        cleaned = super().clean()
+        colour = (cleaned.get("colour") or "").strip()
+        # A colour <input> always posts something, so "no colour" is the
+        # checkbox, not a magic value - any colour (black included) is valid.
+        if not cleaned.get("has_colour"):
+            cleaned["colour"] = ""
+        elif not re.fullmatch(r"#[0-9a-fA-F]{6}", colour):
+            self.add_error("colour", "Use a hex colour like #d9480f.")
+        else:
+            cleaned["colour"] = colour.lower()
+        return cleaned
+
+    def save(self, commit=True):
+        if not commit:
+            return super().save(commit=False)
+        from django.db import transaction
+
+        # All-or-nothing: the category, its services and its units.
+        with transaction.atomic():
+            instance = super().save(commit=True)
+            self._save_relations(instance)
+        return instance
+
+    def _save_relations(self, instance):
+        chosen = self.cleaned_data.get("services") or Service.objects.none()
+        # Per-object saves (not .update()) so service history records the move.
+        # Services the user can't change are never touched (they weren't offered).
+        removable = instance.services.filter(pk__in=self.changeable.values("pk"))
+        for svc in removable.exclude(pk__in=[s.pk for s in chosen]):
+            svc.category = None
+            svc.save()
+        for svc in chosen:
+            if svc.category_id != instance.pk:
+                svc.category = instance
+                svc.save()
+        instance.units.set(self.cleaned_data.get("units") or [])
+
+    class Meta:
+        model = ServiceCategory
+        fields = ["name", "description", "colour", "icon", "order", "owners"]
+        widgets = {"description": forms.Textarea(attrs={"rows": 3})}
 
 
 class SkillCatForm(forms.ModelForm):

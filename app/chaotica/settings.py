@@ -183,6 +183,14 @@ CONSTANCE_CONFIG = {
         182,
         "How many days we should prompt users to review their profile",
     ),
+    # Service categories
+    "SERVICE_CATEGORY_RESTRICT_TO_UNITS": (
+        False,
+        "Reserve a service category to the org units that offer it: a job can "
+        "only use services in categories its unit offers, uncategorised "
+        "services, or categories no unit has claimed. Off = categories only "
+        "group and order services.",
+    ),
     # Phase ID settings
     "JOB_ID_START": (2500, "Where to start Job IDs"),
     # 'PHASE_ID_START': (1, 'Where Phase IDs start'),
