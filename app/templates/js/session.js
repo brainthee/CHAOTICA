@@ -85,13 +85,18 @@
     function showPrompt() {
         var wrap = document.createElement('div');
         wrap.id = 'session-expired';
-        wrap.className = 'session-expired';
+        // Styled inline, not in chaotica.css: a browser holding a cached
+        // stylesheet would otherwise drop the prompt in at the page bottom.
+        wrap.style.cssText =
+            'position:fixed;inset:0;z-index:2100;display:flex;align-items:center;' +
+            'justify-content:center;padding:1rem;background:rgba(0,0,0,.55);' +
+            'backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);';
         wrap.setAttribute('role', 'alertdialog');
         wrap.setAttribute('aria-modal', 'true');
         wrap.setAttribute('aria-labelledby', 'session-expired-title');
         wrap.setAttribute('aria-describedby', 'session-expired-text');
         wrap.innerHTML =
-            '<div class="card shadow-lg session-expired-card">' +
+            '<div class="card shadow-lg" style="width:100%;max-width:24rem">' +
               '<div class="card-body p-4 text-center">' +
                 '<span class="fas fa-lock fs-5 text-warning mb-3 d-block" aria-hidden="true"></span>' +
                 '<h5 class="mb-2" id="session-expired-title">You’ve been signed out</h5>' +
@@ -112,7 +117,7 @@
         });
         if (window.Swal && Swal.isVisible && Swal.isVisible()) Swal.close();
         document.body.appendChild(wrap);
-        button.focus();
+        button.focus({ preventScroll: true });
     }
 
     function sessionExpired() {
