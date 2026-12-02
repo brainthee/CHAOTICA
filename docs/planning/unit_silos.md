@@ -35,6 +35,11 @@ without either side seeing what the other is *doing*.
 | D9 | A user **borrowed** onto another unit's job is a **guest**: sees that job / phase, nothing more. |
 | D10 | Add a **Visibility** page for jobs and phases: exactly who has access and why. |
 | D11 | Phases and order below approved. |
+| D12 | "Involved" with a restricted client = on the team of one of its jobs, or an account manager / tech account manager on the client (or the job's account / deputy account manager). Nothing else — not unit membership, not `view_all_silos`. |
+| D13 | Guests see the job and the phase(s) they're on. Other phases still appear in the job's phase table, **masked** (they exist; no details). |
+| D14 | Non-siloed units keep today's behaviour (a colleague's booking on another open unit's job shows its details, though the job page is 403). |
+| D15 | Writing a comment on someone's schedule requires scheduling rights over that person. The comment records its author and the **unit** whose scheduling rights it was written under; its visibility follows that unit's silo. Authoring never makes anyone a member of a silo or unit. |
+| D16 | Everything is configurable: capabilities via permissions; unit-level decisions (category, silo, schedule sharing) via a **Visibility** section on the category edit page and on the unit edit page (unit settings inherit from the category unless overridden). |
 
 ## Today's model (summary of the review)
 
@@ -85,10 +90,13 @@ without either side seeing what the other is *doing*.
 - `UnitCategory`: name, slug, description, order, `is_siloed` (bool, default
   False), `share_schedules` (bool: members with `view_users_schedule` on any
   unit in the category see all its units' schedules).
-- `OrganisationalUnit.category` (nullable FK, `SET_NULL`).
+- `OrganisationalUnit.category` (nullable FK, `SET_NULL`), plus unit-level
+  overrides `silo_mode` and `share_schedules_mode` (inherit / on / off;
+  default inherit). Both edited in a **Visibility** section of the unit and
+  category edit pages, which also explains the effective result.
 - `Client.is_restricted` (bool, default False).
-- `TimeSlotComment.created_by` (nullable FK) so a comment can be keyed to its
-  author's silo (legacy comments: see "Comments" below).
+- `TimeSlotComment.created_by` and `TimeSlotComment.unit` (nullable FKs):
+  the author, and the unit whose scheduling rights it was written under (D15).
 - Global permission `jobtracker.view_all_silos`, assigned per user from the
   in-app user management page (never via a global role by default).
 - Setting `UNIT_SILOS_ENABLED` (CONSTANCE, default False) gates the
@@ -111,20 +119,24 @@ without either side seeing what the other is *doing*.
   no title / slot type / phase / project / client / links, not editable.
 - **Restricted clients**: slot details on a restricted client's job require
   the job gate — silo membership alone isn't enough.
-- **Comments**: visible iff the viewer shares a key with the comment's author
-  (legacy, author-less comments: with the person's siloed keys if they have
-  any, else `OPEN`). Otherwise omitted (not Busy — they're notes, not time).
+- **Comments**: writing one requires scheduling rights over the person (D15).
+  A comment's key is its `unit`'s key; visible iff it's in the viewer's keys
+  (or the viewer has cross-silo access). Legacy comments without a unit take
+  the person's siloed key if they have one, else `OPEN`. Hidden comments are
+  omitted (not Busy — they're notes, not time).
 - **People presence** (who appears on a scheduler) is unchanged:
   `view_users_schedule`, plus category `share_schedules` (Phase 6).
 - **Booking**: you can only book / move / edit people you can see; booking
   someone onto another silo's job requires them to be a member of a unit in
   that silo (or the job's unit), so cross-silo borrowing is deliberate.
-- **Guests (D9)**: a borrowed user sees the job and the phase(s) they're on;
-  other phases of the job, and the team's other work, are not visible
-  (tightens `JobGuestPermissions`).
-- **Restricted client visibility**: direct object perm on the client, or may
-  view one of its jobs. Every client queryset goes through
-  `policy.scope("client.view")`, which applies it.
+- **Guests (D9, D13)**: a borrowed user sees the job and the phase(s) they're
+  on; the job's other phases are listed masked; the team's other work follows
+  the detail rule (tightens `JobGuestPermissions`).
+- **Restricted client visibility (D12)**: superuser, direct object perm on the
+  client, the client's account / tech account managers, or someone on the
+  team (incl. account / deputy account manager) of one of its jobs. Every
+  client queryset goes through `policy.scope("client.view")`, which applies
+  it.
 - **Explain** (`policy.explain(job_or_phase)`) returns, per user, the access
   they have and why (unit role X on unit Y, guest via booking, direct perm,
   superuser, cross-silo) — computed from the same rules, used by the
