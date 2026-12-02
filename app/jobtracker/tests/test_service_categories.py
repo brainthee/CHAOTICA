@@ -90,6 +90,16 @@ class RestrictionTests(ServiceCategoryBase):
         self.assertEqual(mine, {self.web, self.ext, self.misc, self.dfir})
 
     @override_config(SERVICE_CATEGORY_RESTRICT_TO_UNITS=True)
+    def test_category_claimed_only_by_deleted_unit_is_open(self):
+        self.ir_unit.soft_delete()
+        self.assertIn(self.dfir, services_for_unit(Service.objects.all(), self.unit))
+        # A second, live claimant reserves it again.
+        live = OrganisationalUnit.objects.create(name="Live IR")
+        live.service_categories.add(self.ir)
+        self.assertNotIn(self.dfir, services_for_unit(Service.objects.all(), self.unit))
+        self.assertIn(self.dfir, services_for_unit(Service.objects.all(), live))
+
+    @override_config(SERVICE_CATEGORY_RESTRICT_TO_UNITS=True)
     def test_keep_retains_existing_service(self):
         qs = services_for_unit(Service.objects.all(), self.unit, keep=self.dfir)
         self.assertIn(self.dfir, qs)

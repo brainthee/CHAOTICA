@@ -164,14 +164,18 @@ def services_for_unit(qs, unit, keep=None):
 
     if unit is None or not config.SERVICE_CATEGORY_RESTRICT_TO_UNITS:
         return qs
+    # Only live units claim a category: soft-deleting a unit keeps its links
+    # (so a restore brings them back) but must not leave its categories
+    # reserved to nobody.
+    claimed = ServiceCategory.objects.filter(units__is_deleted=False).values("pk")
     allowed = (
         Q(category__isnull=True)
-        | Q(category__units=unit)
-        | Q(category__units__isnull=True)
+        | Q(category__in=unit.service_categories.values("pk"))
+        | ~Q(category__in=claimed)
     )
     if keep is not None:
         allowed |= Q(pk=getattr(keep, "pk", keep))
-    return qs.filter(allowed).distinct()
+    return qs.filter(allowed)
 
 
 def _category_sort_key(cat, unit_cat_ids):
