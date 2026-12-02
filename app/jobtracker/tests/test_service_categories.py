@@ -207,11 +207,40 @@ class CategoryPageTests(ServiceCategoryBase):
         form = ServiceCategoryForm(
             data={"name": "Incident Response", "order": 50, "services": [], "units": []},
             instance=self.ir,
+            user=self.actor,
         )
         self.assertTrue(form.is_valid(), form.errors)
         form.save()
         self.dfir.refresh_from_db()
         self.assertIsNone(self.dfir.category)
+
+    def test_form_only_moves_services_the_user_can_change(self):
+        from chaotica_utils.models import User
+
+        User.objects.create_user(email="lead@test.com", password="pw12345")
+        lead = User.objects.get(email="lead@test.com")
+        self.assertFalse(lead.is_superuser)
+        from guardian.shortcuts import assign_perm
+
+        assign_perm("change_service", lead, self.web)
+        form = ServiceCategoryForm(
+            data={"name": "Incident Response", "order": 50,
+                  "services": [self.web.pk, self.ext.pk], "units": []},
+            instance=self.ir, user=lead,
+        )
+        self.assertFalse(form.is_valid())  # ext isn't offered to them
+        self.assertIn("services", form.errors)
+        form = ServiceCategoryForm(
+            data={"name": "Incident Response", "order": 50,
+                  "services": [self.web.pk], "units": []},
+            instance=self.ir, user=lead,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        self.web.refresh_from_db()
+        self.dfir.refresh_from_db()
+        self.assertEqual(self.web.category, self.ir)
+        self.assertEqual(self.dfir.category, self.ir)  # untouched: not theirs to move
 
     def test_bad_colour_rejected(self):
         form = ServiceCategoryForm(data={"name": "X", "order": 0, "colour": "red"})

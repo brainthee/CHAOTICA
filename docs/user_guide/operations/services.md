@@ -30,7 +30,7 @@ category form you can:
 | Field | What it does |
 | --- | --- |
 | **Name / Description** | Shown as the section heading and intro. |
-| **Services** | The services in this category. Adding one here moves it out of its old category; removing one makes it Uncategorised. You can also set a service's category on the service's own edit page. |
+| **Services** | The services in this category. Adding one here moves it out of its old category; removing one makes it Uncategorised. Only services you can edit are offered (others in the category are left alone). You can also set a service's category on the service's own edit page. |
 | **Colour / Icon** | Optional. Tints the category's badge and heading icon (icon is a Font Awesome class such as `fa-solid fa-fire-extinguisher`). |
 | **Order** | Lower numbers are listed first. |
 | **Owners** | People responsible for this group of services (informational). |

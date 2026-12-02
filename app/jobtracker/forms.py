@@ -4735,7 +4735,8 @@ class ServiceCategoryForm(forms.ModelForm):
         required=False,
         queryset=Service.objects.all(),
         help_text="Services listed under this category. A service is in one "
-        "category, so adding it here moves it out of its current one.",
+        "category, so adding it here moves it out of its current one. Only "
+        "services you can edit are offered.",
         widget=s2forms.Select2MultipleWidget(
             attrs={"class": "select2-widget", "data-width": "100%"}
         ),
@@ -4751,11 +4752,25 @@ class ServiceCategoryForm(forms.ModelForm):
     )
 
     def __init__(self, *args, **kwargs):
+        user = kwargs.pop("user", None)
         super().__init__(*args, **kwargs)
         self.helper = FormHelper(self)
         self.helper.form_tag = False
+        # Moving a service in/out of a category is a change to that service:
+        # only offer the services this user may change.
+        if user is not None:
+            from guardian.shortcuts import get_objects_for_user
+
+            self.changeable = get_objects_for_user(
+                user, "jobtracker.change_service", Service, accept_global_perms=True
+            )
+        else:
+            self.changeable = Service.objects.none()
+        self.fields["services"].queryset = self.changeable
         if self.instance.pk:
-            self.fields["services"].initial = self.instance.services.all()
+            self.fields["services"].initial = self.instance.services.filter(
+                pk__in=self.changeable.values("pk")
+            )
             self.fields["units"].initial = self.instance.units.all()
         self.fields["colour"].widget = forms.TextInput(
             attrs={"type": "color", "class": "form-control form-control-color"}
@@ -4785,7 +4800,9 @@ class ServiceCategoryForm(forms.ModelForm):
     def _save_relations(self, instance):
         chosen = self.cleaned_data.get("services") or Service.objects.none()
         # Per-object saves (not .update()) so service history records the move.
-        for svc in instance.services.exclude(pk__in=[s.pk for s in chosen]):
+        # Services the user can't change are never touched (they weren't offered).
+        removable = instance.services.filter(pk__in=self.changeable.values("pk"))
+        for svc in removable.exclude(pk__in=[s.pk for s in chosen]):
             svc.category = None
             svc.save()
         for svc in chosen:

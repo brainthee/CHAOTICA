@@ -233,13 +233,20 @@ class ServiceCategoryDetailView(ServiceCategoryBaseView, DetailView):
         return context
 
 
-class ServiceCategoryCreateView(ServiceCategoryBaseView, CreateView):
+class ServiceCategoryFormMixin:
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+
+class ServiceCategoryCreateView(ServiceCategoryFormMixin, ServiceCategoryBaseView, CreateView):
     form_class = ServiceCategoryForm
     permission_required = "jobtracker.add_servicecategory"
     permission_object = ServiceCategory
 
 
-class ServiceCategoryUpdateView(ServiceCategoryBaseView, UpdateView):
+class ServiceCategoryUpdateView(ServiceCategoryFormMixin, ServiceCategoryBaseView, UpdateView):
     form_class = ServiceCategoryForm
     permission_required = "jobtracker.change_servicecategory"
 
