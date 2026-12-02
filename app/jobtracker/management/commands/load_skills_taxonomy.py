@@ -9,6 +9,10 @@ What it loads:
   * Skill categories and skills (incl. the 3 per-level rating descriptors).
   * Services, with required/desired skills (M2M) and the "one-of" requirement
     groups (iOS-or-Android, ≥1 code-review language).
+  * Service categories and each service's category, from
+    ``service_categories_v4.json`` (kept separate because the taxonomy JSON is
+    regenerated from the HTML). A category already set on a service by hand is
+    only overwritten if the fixture names that service.
   * Awarding bodies and qualifications, with QualificationSkill links at the
     suggested rating.
   * DERIVED: each service's ``qualificationsDesired`` — every qualification
@@ -30,12 +34,16 @@ from jobtracker.models import (
     Qualification,
     QualificationSkill,
     Service,
+    ServiceCategory,
     Skill,
     SkillCategory,
 )
 
 DEFAULT_FIXTURE = (
     Path(__file__).resolve().parents[2] / "fixtures" / "skills_taxonomy_v4.json"
+)
+DEFAULT_CATEGORY_FIXTURE = (
+    Path(__file__).resolve().parents[2] / "fixtures" / "service_categories_v4.json"
 )
 
 
@@ -48,6 +56,12 @@ class Command(BaseCommand):
             default=str(DEFAULT_FIXTURE),
             help="Path to the taxonomy JSON (default: bundled v4 fixture).",
         )
+        parser.add_argument(
+            "--categories-file",
+            default=str(DEFAULT_CATEGORY_FIXTURE),
+            help="Path to the service-categories JSON (default: bundled v4 "
+            "fixture). Pass an empty string to skip categories.",
+        )
 
     @transaction.atomic
     def handle(self, *args, **opts):
@@ -58,6 +72,13 @@ class Command(BaseCommand):
 
         skills_by_name = self._load_skills(data["categories"])
         self._load_services(data["services"], skills_by_name)
+        n_categories = 0
+        if opts.get("categories_file"):
+            cat_path = Path(opts["categories_file"])
+            if not cat_path.exists():
+                raise CommandError(f"Category fixture not found: {cat_path}")
+            cat_data = json.loads(cat_path.read_text(encoding="utf-8"))
+            n_categories = self._load_service_categories(cat_data["service_categories"])
         quals_by_code = self._load_qualifications(
             data["awarding_bodies"], data["qualifications"], skills_by_name
         )
@@ -66,7 +87,8 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(
                 f"Loaded {len(skills_by_name)} skills, "
-                f"{Service.objects.count()} services, "
+                f"{Service.objects.count()} services "
+                f"({n_categories} categories), "
                 f"{len(quals_by_code)} qualifications."
             )
         )
@@ -113,6 +135,27 @@ class Command(BaseCommand):
             for grp in svc.get("one_of_groups", []):
                 group = service.skill_requirement_groups.create(name=grp["name"])
                 group.skills.set(self._skills(grp["skills"], skills_by_name))
+
+    # -- service categories ---------------------------------------------------
+    def _load_service_categories(self, categories):
+        for c in categories:
+            cat, _ = ServiceCategory.objects.update_or_create(
+                name=c["name"],
+                defaults={
+                    "description": c.get("description", ""),
+                    "icon": c.get("icon", ""),
+                    "colour": c.get("colour", ""),
+                    "order": c.get("order", 0),
+                },
+            )
+            for name in c.get("services", []):
+                svc = Service.objects.filter(name=name).first()
+                if svc is None:
+                    self.stderr.write(f"  ! unknown service in categories: {name!r}")
+                elif svc.category_id != cat.pk:
+                    svc.category = cat
+                    svc.save()
+        return len(categories)
 
     # -- qualifications -------------------------------------------------------
     def _load_qualifications(self, bodies, qualifications, skills_by_name):

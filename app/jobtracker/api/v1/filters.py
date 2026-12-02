@@ -149,6 +149,7 @@ class PhaseFilter(django_filters.FilterSet):
     job = django_filters.NumberFilter(field_name="job_id")
     status__in = NumberInFilter(field_name="status", lookup_expr="in")
     service = django_filters.NumberFilter(field_name="service_id")
+    service_category = django_filters.NumberFilter(field_name="service__category_id")
     unit = django_filters.NumberFilter(field_name="job__unit_id")
     client = django_filters.NumberFilter(field_name="job__client_id")
     lead = MeOrIdFilter(field_name="project_lead")
@@ -248,6 +249,10 @@ class SkillFilter(django_filters.FilterSet):
 
 class ServiceFilter(django_filters.FilterSet):
     core = django_filters.BooleanFilter(field_name="is_core")
+    category = django_filters.NumberFilter(field_name="category_id")
+    uncategorised = django_filters.BooleanFilter(
+        field_name="category", lookup_expr="isnull"
+    )
 
     class Meta:
         model = Service

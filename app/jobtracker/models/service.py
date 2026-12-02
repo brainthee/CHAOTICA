@@ -15,9 +15,74 @@ from django.db.models.functions import Lower
 from chaotica_utils.models import User
 
 
+class ServiceCategory(models.Model):
+    """A group of services, e.g. "Application Security" or "Incident Response".
+
+    Each service sits in at most one category (``Service.category``). Pickers,
+    the services page, the scheduler filter, reporting and the API group by it.
+    Org units can optionally *offer* categories
+    (``OrganisationalUnit.service_categories``): their categories are listed
+    first in that unit's pickers and, with the ``SERVICE_CATEGORY_RESTRICT_TO_UNITS``
+    setting on, are reserved to the units that offer them (see
+    :func:`jobtracker.selectors.catalogue.services_for_unit`).
+    """
+
+    name = models.CharField(max_length=100, unique=True)
+    slug = models.SlugField(null=False, default="", unique=True)
+    description = models.TextField(
+        blank=True, default="", help_text="A short description of the category"
+    )
+    colour = models.CharField(
+        max_length=7,
+        blank=True,
+        default="",
+        help_text="Optional hex colour (e.g. #d9480f) used for the category's badges.",
+    )
+    icon = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text="Optional Font Awesome class, e.g. 'fa-solid fa-fire-extinguisher'.",
+    )
+    order = models.PositiveIntegerField(
+        default=0, help_text="Lower numbers are listed first (ties sort by name)."
+    )
+    owners = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        related_name="owned_service_categories",
+        limit_choices_to={"is_active": True},
+        help_text="Users responsible for this group of services.",
+    )
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name_plural = "Service Categories"
+        ordering = ["order", Lower("name")]
+
+    def __str__(self):
+        return self.name
+
+    def get_absolute_url(self):
+        return reverse("servicecategory_detail", kwargs={"slug": self.slug})
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = unique_slug_generator(self, self.name)
+        return super().save(*args, **kwargs)
+
+
 class Service(models.Model):
     name = models.CharField(max_length=200, unique=True)
     slug = models.SlugField(null=False, default="", unique=True)
+    category = models.ForeignKey(
+        ServiceCategory,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="services",
+        help_text="The group this service is listed under.",
+    )
     owners = models.ManyToManyField(
         settings.AUTH_USER_MODEL, blank=True, limit_choices_to={"is_active": True},
         help_text="Users responsible for the management of the service."

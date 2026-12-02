@@ -22,6 +22,7 @@ from .models import (
     OrganisationalUnitMember,
     OrganisationalUnitRole,
     TimeSlotComment,
+    Service,
 )
 from .enums import UserSkillRatings, JobStatuses
 import logging
@@ -376,6 +377,16 @@ def _filter_users_on_query(request, cleaned_data=None):
     for service in services:
         query.add(Q(pk__in=service.can_conduct()), Q.AND)
 
+    # Service categories: people who can deliver ANY service in a chosen
+    # category (OR within and across categories). The work itself is
+    # highlighted by SchedulerFocus.
+    categories = cleaned_data.get("service_categories") or []
+    if categories:
+        able = set()
+        for svc in Service.objects.filter(category__in=categories):
+            able.update(svc.can_conduct().values_list("pk", flat=True))
+        query.add(Q(pk__in=able), Q.AND)
+
     # Filter by job levels
     job_levels = cleaned_data.get("job_levels")
     if job_levels:
@@ -549,6 +560,7 @@ def collect_schedule_slots(
         slot_qs = slot_qs.filter(phase_id__in=scope_phase_ids)
     slot_qs = slot_qs.prefetch_related(
         "phase",
+        "phase__service",
         "phase__job",
         "phase__job__client",
         "project",
@@ -845,7 +857,8 @@ def available_day_runs(
 
 
 class SchedulerFocus:
-    """The work a SchedulerFilter "highlights": its jobs, phases, clients and projects.
+    """The work a SchedulerFilter "highlights": its jobs, phases, clients, projects
+    and service categories.
 
     When any are selected, every slot that doesn't match — other clients' work,
     unselected projects, internal time, leave — is *unfocused*: faded on screen
@@ -864,10 +877,14 @@ class SchedulerFocus:
         self.phase_ids = pks("phases")
         self.client_ids = pks("clients")
         self.project_ids = pks("projects")
+        self.category_ids = pks("service_categories")
 
     @property
     def active(self):
-        return bool(self.job_ids or self.phase_ids or self.client_ids or self.project_ids)
+        return bool(
+            self.job_ids or self.phase_ids or self.client_ids or self.project_ids
+            or self.category_ids
+        )
 
     def is_unfocused(self, slot):
         if not self.active:
@@ -878,6 +895,11 @@ class SchedulerFocus:
                 phase.pk in self.phase_ids
                 or phase.job_id in self.job_ids
                 or phase.job.client_id in self.client_ids
+                or (
+                    self.category_ids
+                    and phase.service_id
+                    and phase.service.category_id in self.category_ids
+                )
             )
         if slot.is_project():
             return slot.project_id not in self.project_ids

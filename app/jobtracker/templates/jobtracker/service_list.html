@@ -32,6 +32,12 @@
       Scoping Templates
     </a>
     {% endif %}
+    {% if perms.jobtracker.add_servicecategory %}
+    <a class="btn btn-phoenix-secondary" href="{% url 'servicecategory_create' %}">
+      <i class="fa-solid fa-layer-group me-2"></i>
+      Add Category
+    </a>
+    {% endif %}
     <a class="btn btn-phoenix-primary px-5" href="{% url 'service_create' %}">
       <i class="fa-solid fa-plus me-2"></i>
       Add new Service
@@ -69,6 +75,35 @@
   </div>
 </div>
 
+{% if has_categories %}
+<!-- Services grouped by category -->
+{% for category, services in service_groups %}
+<div class="mb-4">
+  <div class="d-flex align-items-center mb-1 gap-2">
+    <h5 class="mb-0">
+      {% if category %}
+        {% if category.icon %}<i class="{{ category.icon }} me-1"{% if category.colour %} style="color: {{ category.colour }};"{% endif %}></i>{% endif %}
+        <a class="text-body-emphasis" href="{{ category.get_absolute_url }}">{{ category.name }}</a>
+      {% else %}
+        Uncategorised
+      {% endif %}
+    </h5>
+    <span class="badge bg-secondary">{{ services|length }} service{{ services|length|pluralize }}</span>
+    {% if category and perms.jobtracker.change_servicecategory %}
+      <a class="btn btn-link btn-sm p-0 ms-1" href="{% url 'servicecategory_update' category.slug %}" title="Edit category"><i class="fas fa-edit"></i></a>
+    {% endif %}
+  </div>
+  {% if category.description %}<p class="fs-9 text-body-tertiary mb-2">{{ category.description }}</p>{% endif %}
+  <div class="mx-n4 px-3 py-3 mx-lg-n6 px-lg-6 bg-body-emphasis border-top border-bottom border-200 position-relative top-1">
+    {% if services %}
+      {% include 'partials/service/service_list_table.html' with services=services %}
+    {% else %}
+      <p class="fs-9 text-body-tertiary mb-0">No services in this category yet.</p>
+    {% endif %}
+  </div>
+</div>
+{% endfor %}
+{% else %}
 <!-- Core Services Section -->
 {% if core_services %}
 <div class="mb-4">
@@ -93,6 +128,7 @@
     {% include 'partials/service/service_list_table.html' with services=other_services %}
   </div>
 </div>
+{% endif %}
 {% endif %}
 
 {% endblock content %}

@@ -19,7 +19,7 @@ from django.db.models.functions import Coalesce
 from chaotica_utils.models import User
 
 from ..enums import PhaseStatuses, QualificationStatus, UserSkillRatings
-from ..models import Service, Skill, SkillCategory, UserSkill
+from ..models import Service, ServiceCategory, Skill, SkillCategory, UserSkill
 
 
 def skill_matrix(users, unit=None, team=None, category=None, role=None):
@@ -123,7 +123,8 @@ def service_list_with_risk():
         skill__services_skill_required=OuterRef("pk")
     ).annotate(_g=Value(1, output_field=IntegerField()))
     return (
-        Service.objects.prefetch_related("skillsRequired", "skillsDesired", "owners")
+        Service.objects.select_related("category")
+        .prefetch_related("skillsRequired", "skillsDesired", "owners")
         .annotate(
             specialist_count=count(
                 required.filter(rating=UserSkillRatings.SPECIALIST)
@@ -144,6 +145,95 @@ def service_list_with_risk():
         )
         .order_by("-is_core", "risk_score", "name")
     )
+
+
+UNCATEGORISED_LABEL = "Uncategorised"
+
+
+def services_for_unit(qs, unit, keep=None):
+    """``qs`` narrowed to the services a job in ``unit`` may use.
+
+    Categories are only *reserved* when the ``SERVICE_CATEGORY_RESTRICT_TO_UNITS``
+    setting is on (default off: no narrowing). Then a unit may use services
+    that are uncategorised, in a category it offers, or in a category no unit
+    offers - so a unit that offers nothing still sees everything nobody has
+    claimed. ``keep`` (a service or pk) always stays, so an existing phase's
+    service never vanishes from its own form.
+    """
+    from constance import config
+
+    if unit is None or not config.SERVICE_CATEGORY_RESTRICT_TO_UNITS:
+        return qs
+    allowed = (
+        Q(category__isnull=True)
+        | Q(category__units=unit)
+        | Q(category__units__isnull=True)
+    )
+    if keep is not None:
+        allowed |= Q(pk=getattr(keep, "pk", keep))
+    return qs.filter(allowed).distinct()
+
+
+def _category_sort_key(cat, unit_cat_ids):
+    """Unit's own categories first, then by order/name; Uncategorised last."""
+    if cat is None:
+        return (2, 0, "")
+    return (0 if cat.pk in unit_cat_ids else 1, cat.order, cat.name.lower())
+
+
+def group_services(services, unit=None):
+    """``[(category_or_None, [service, ...]), ...]`` for grouped pickers and
+    lists. ``unit``'s offered categories come first; Uncategorised is last."""
+    unit_cat_ids = (
+        set(unit.service_categories.values_list("pk", flat=True)) if unit else set()
+    )
+    groups = {}
+    for svc in services:
+        groups.setdefault(svc.category_id, (svc.category, []))[1].append(svc)
+    ordered = sorted(
+        groups.values(), key=lambda g: _category_sort_key(g[0], unit_cat_ids)
+    )
+    for _cat, items in ordered:
+        items.sort(key=lambda sv: sv.name.lower())
+    return ordered
+
+
+def grouped_service_choices(qs, unit=None, blank=True):
+    """Django ``choices`` for a service ``<select>`` with one ``<optgroup>``
+    per category (a flat list when nothing is categorised)."""
+    groups = group_services(qs.select_related("category"), unit=unit)
+    choices = [("", "---------")] if blank else []
+    if len(groups) == 1 and groups[0][0] is None:
+        return choices + [(s.pk, s.name) for s in groups[0][1]]
+    for cat, items in groups:
+        label = cat.name if cat else UNCATEGORISED_LABEL
+        choices.append((label, [(s.pk, s.name) for s in items]))
+    return choices
+
+
+def category_breakdown(phases):
+    """``[{name, count, pct}]`` of ``phases`` by their service's category
+    (busiest first, Uncategorised last), or ``[]`` when nothing is
+    categorised - the stats pages then just show the per-service chart."""
+    rows = list(
+        phases.order_by()
+        .values("service__category__name")
+        .annotate(n=Count("id", distinct=True))
+    )
+    if not any(r["service__category__name"] for r in rows):
+        return []
+    total = sum(r["n"] for r in rows) or 1
+    out = [
+        {
+            "name": r["service__category__name"] or UNCATEGORISED_LABEL,
+            "count": r["n"],
+            "pct": round(r["n"] * 100 / total),
+            "uncategorised": not r["service__category__name"],
+        }
+        for r in rows
+    ]
+    out.sort(key=lambda r: (r["uncategorised"], -r["count"], r["name"].lower()))
+    return out
 
 
 def skill_rating_counts(skill):

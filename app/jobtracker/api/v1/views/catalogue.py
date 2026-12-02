@@ -12,6 +12,7 @@ from ....models import (
     AwardingBody,
     Qualification,
     Service,
+    ServiceCategory,
     Skill,
     SkillCategory,
     UserSkill,
@@ -36,6 +37,7 @@ from ..serializers import (
     ServiceListSerializer,
     SkillMatrixSerializer,
     ServiceSerializer,
+    ServiceCategorySerializer,
     SkillCategorySerializer,
     SkillDetailSerializer,
     SkillSerializer,
@@ -59,6 +61,19 @@ class SkillCategoryViewSet(BaseReadOnlyAPIViewSet):
 
     def get_base_queryset(self):
         return SkillCategory.objects.all()
+
+
+class ServiceCategoryViewSet(BaseReadOnlyAPIViewSet):
+    """Reference data — visible to all authenticated users."""
+
+    serializer_class = ServiceCategorySerializer
+    policy_scope = None  # reference data
+    ordering = ("order", "name", "pk")  # display order, as the pickers list them
+    ordering_fields = ("order", "name")
+    search_fields = ("name",)
+
+    def get_base_queryset(self):
+        return ServiceCategory.objects.all()
 
 
 class SkillViewSet(BaseReadOnlyAPIViewSet):
@@ -237,7 +252,7 @@ class ServiceViewSet(BaseReadOnlyAPIViewSet):
             return service_list_with_risk().prefetch_related(
                 "qualificationsRequired", "qualificationsDesired"
             )
-        return Service.objects.prefetch_related(
+        return Service.objects.select_related("category").prefetch_related(
             "skillsRequired",
             "skillsDesired",
             "qualificationsRequired",

@@ -52,6 +52,7 @@ def _registry():
         Qualification,
         QualificationTag,
         Service,
+        ServiceCategory,
         Skill,
         SkillCategory,
         Team,
@@ -83,6 +84,9 @@ def _registry():
         ),
         Project: RefType("project", "project", str, lambda o: o.get_absolute_url()),
         Service: RefType("service", "service", str, _slug_url),
+        ServiceCategory: RefType(
+            "service_category", "service-category", str, lambda o: o.get_absolute_url()
+        ),
         Skill: RefType("skill", "skill", lambda s: s.name, _slug_url),
         SkillCategory: RefType(
             "skill_category", "skill-category", str, lambda o: o.get_absolute_url()

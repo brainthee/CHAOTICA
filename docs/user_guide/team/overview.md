@@ -50,7 +50,8 @@ It shows:
 - **Delivery throughput** — phases delivered per month in the range.
 - **Service breakdown** — phases worked on in the range by service, as a radar
   chart. The eight busiest services are shown individually and the rest are
-  grouped as "Other (N services)".
+  grouped as "Other (N services)". Once services are categorised, a *By service
+  category* roll-up appears underneath.
 - **Job pipeline** — jobs worked on in the range, grouped by current status.
 - **Member utilisation** — a per-member table of confirmed utilisation and
   available days over the range, for the days each person was a member.

@@ -43,7 +43,8 @@ Next time you open `/scheduler/` with no filters in the URL, it loads your saved
 | **Filter by city / distance** | With *Ordering = Distance*, orders people by straight‑line distance from the chosen city (needs user locations set). |
 | **Skills — Specialist / Independent / Requires support** | Show only people with the chosen skills at that competency. |
 | **Teams** | Restrict to members of the selected team(s). |
-| **Services** | Restrict to people associated with the selected service(s). |
+| **Service categories** | Restrict to people who can deliver **any** service in the selected categor(ies), and highlight work on those categories' services — everything else is faded, as with the Jobs/Clients filters. |
+| **Services** | Restrict to people associated with the selected service(s). The list is grouped by category. |
 | **Organisational units** | Restrict to the selected unit(s). |
 | **Org‑unit roles** | Restrict to people holding the selected unit role(s). |
 | **Job levels** | Restrict to the selected job level(s). |

@@ -99,6 +99,15 @@ class OrganisationalUnit(SoftDeleteModel):
         related_name="units_lead",
         blank=True,
     )
+    service_categories = models.ManyToManyField(
+        "jobtracker.ServiceCategory",
+        related_name="units",
+        blank=True,
+        verbose_name="Service categories offered",
+        help_text="Optional. The kinds of work this unit delivers: listed first "
+        "in its jobs' service pickers (and, if the 'restrict service categories' "
+        "setting is on, reserved to the units that offer them).",
+    )
 
     class Meta:
         ordering = [Lower("name")]
@@ -684,6 +693,12 @@ class OrganisationalUnit(SoftDeleteModel):
             }
             for row in service_rows
         ]
+        from ..selectors.catalogue import category_breakdown
+
+        data["category_breakdown"] = category_breakdown(
+            Phase.objects.filter(job__unit=self, service__isnull=False)
+            .exclude(status__in=PhaseStatuses.IGNORED_STATUSES)
+        )
 
         # --- Job pipeline counts by status ---
         status_labels = dict(JobStatuses.CHOICES)

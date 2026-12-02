@@ -61,6 +61,14 @@ Controls the throttling of repeat notifications when a phase is overdue for a wo
 
 ---
 
+## Service Categories
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| **SERVICE_CATEGORY_RESTRICT_TO_UNITS** | `False` | Reserve a service category to the org units that offer it. When on, a job can only use services that are uncategorised, in a category its unit offers, or in a category no unit offers. When off, categories only group and order services. See [Service categories](../user_guide/operations/services.md#service-categories). |
+
+---
+
 ## Job/Phase IDs
 
 | Setting | Default | Description |

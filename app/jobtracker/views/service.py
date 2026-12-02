@@ -9,11 +9,11 @@ from django.shortcuts import get_object_or_404
 from django.template import loader
 from chaotica_utils.decorators import permission_required_or_403
 from chaotica_utils.views import ChaoticaBaseView, ProtectedDeleteMixin
-from ..models import Service
+from ..models import Service, ServiceCategory
 from ..enums import PhaseStatuses
-from ..forms import ServiceForm, ServiceSkillRequirementGroupFormSet
+from ..forms import ServiceCategoryForm, ServiceForm, ServiceSkillRequirementGroupFormSet
 from ..mixins import PrefetchRelatedMixin
-from ..selectors.catalogue import service_list_with_risk
+from ..selectors.catalogue import group_services, service_list_with_risk
 from ..utils import phases_visible_to
 import logging
 
@@ -46,9 +46,19 @@ class ServiceListView(ServiceBaseView, ListView):
         context = super().get_context_data(**kwargs)
 
         # Separate core and non-core services for better presentation
-        services = context['service_list'].order_by("name")
+        services = list(context['service_list'].order_by("name"))
         context['core_services'] = [s for s in services if s.is_core]
         context['other_services'] = [s for s in services if not s.is_core]
+        # One card per category (Uncategorised last). Empty categories are
+        # listed too, so a new one is visible before services are moved in.
+        groups = group_services(services)
+        present = {cat.pk for cat, _ in groups if cat is not None}
+        for cat in ServiceCategory.objects.exclude(pk__in=present):
+            groups.append((cat, []))
+        groups.sort(key=lambda g: (g[0] is None, g[0].order if g[0] else 0,
+                                   g[0].name.lower() if g[0] else ""))
+        context['service_groups'] = groups
+        context['has_categories'] = any(cat is not None for cat, _ in groups)
 
         # Risk statistics
         core_at_risk = sum(1 for s in context['core_services'] if s.risk_score <= 1)
@@ -199,3 +209,46 @@ def service_phases_partial(request, slug, bucket):
         request=request,
     )
     return JsonResponse({"html": html})
+
+
+class ServiceCategoryBaseView(PermissionRequiredMixin, ChaoticaBaseView):
+    model = ServiceCategory
+    permission_required = "jobtracker.view_servicecategory"
+    accept_global_perms = True
+    return_403 = True
+
+    def get_success_url(self):
+        return reverse_lazy("servicecategory_detail", kwargs={"slug": self.object.slug})
+
+
+class ServiceCategoryDetailView(ServiceCategoryBaseView, DetailView):
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        cat = self.object
+        context["services"] = list(
+            service_list_with_risk().filter(category=cat).order_by("name")
+        )
+        context["units"] = list(cat.units.all())
+        context["owners"] = list(cat.owners.all())
+        return context
+
+
+class ServiceCategoryCreateView(ServiceCategoryBaseView, CreateView):
+    form_class = ServiceCategoryForm
+    permission_required = "jobtracker.add_servicecategory"
+    permission_object = ServiceCategory
+
+
+class ServiceCategoryUpdateView(ServiceCategoryBaseView, UpdateView):
+    form_class = ServiceCategoryForm
+    permission_required = "jobtracker.change_servicecategory"
+
+
+class ServiceCategoryDeleteView(ServiceCategoryBaseView, DeleteView):
+    """Delete a category; its services become Uncategorised (SET_NULL)."""
+
+    permission_required = "jobtracker.delete_servicecategory"
+    success_url = reverse_lazy("service_list")
+
+    def get_success_url(self):
+        return self.success_url

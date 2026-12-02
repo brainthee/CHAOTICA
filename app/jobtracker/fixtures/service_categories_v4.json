@@ -1,0 +1,82 @@
+{
+  "_meta": {
+    "note": "Service categories for the v4 taxonomy. Kept separate from skills_taxonomy_v4.json, which is regenerated from the v4 HTML. Loaded by load_skills_taxonomy."
+  },
+  "service_categories": [
+    {
+      "name": "Infrastructure & Cloud",
+      "description": "Network, host, directory and cloud platform testing.",
+      "icon": "fa-solid fa-server",
+      "colour": "#1c7ed6",
+      "order": 10,
+      "services": [
+        "External Infrastructure Assessment",
+        "Internal Infrastructure Assessment",
+        "Build Review",
+        "Active Directory Assessment",
+        "Network Device Review",
+        "Breakout Assessment",
+        "Wireless Security Assessment",
+        "Vulnerability Assessment",
+        "Cloud Assessment",
+        "Containerisation Assessment",
+        "SCADA/ICS Assessment"
+      ]
+    },
+    {
+      "name": "Application Security",
+      "description": "Web, API, mobile, desktop, code and product testing.",
+      "icon": "fa-solid fa-code",
+      "colour": "#7048e8",
+      "order": 20,
+      "services": [
+        "Web Application Assessment",
+        "Web API Assessment",
+        "Thick Client / Desktop App Assessment",
+        "Mobile Application Assessment",
+        "Mobile Device Assessment",
+        "Mobile MDM Assessment",
+        "Code Review",
+        "Open Banking Assessment",
+        "AI/LLM Assessment",
+        "Product Security"
+      ]
+    },
+    {
+      "name": "Adversary Simulation",
+      "description": "Goal-based attack simulation and people-focused testing.",
+      "icon": "fa-solid fa-user-secret",
+      "colour": "#c92a2a",
+      "order": 30,
+      "services": [
+        "Red Team",
+        "Purple Team",
+        "Social Engineering",
+        "Scenario Testing",
+        "OSINT Assessment"
+      ]
+    },
+    {
+      "name": "Consultancy & Management",
+      "description": "Advisory, programme and vulnerability-management work.",
+      "icon": "fa-solid fa-briefcase",
+      "colour": "#2b8a3e",
+      "order": 40,
+      "services": [
+        "SoC Consultancy",
+        "Threat Modelling",
+        "Vulnerability Management",
+        "Project Management",
+        "Bespoke Consultancy"
+      ]
+    },
+    {
+      "name": "Incident Response",
+      "description": "Reactive and readiness work for security incidents. Services are defined by the IR team.",
+      "icon": "fa-solid fa-fire-extinguisher",
+      "colour": "#e8590c",
+      "order": 50,
+      "services": []
+    }
+  ]
+}

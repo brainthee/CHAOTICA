@@ -32,6 +32,7 @@
           <h2 class="mb-0">
             {{ service.name }}
             {% if service.is_core %}<span class="badge badge-phoenix badge-phoenix-warning ms-2 align-middle"><i class="fa-solid fa-star me-1"></i>Core</span>{% endif %}
+            {% if service.category %}<span class="ms-1 align-middle fs-9">{% include 'partials/service/category_badge.html' with category=service.category %}</span>{% endif %}
           </h2>
         </div>
 
