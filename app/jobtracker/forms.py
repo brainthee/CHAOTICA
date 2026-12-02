@@ -4772,8 +4772,13 @@ class ServiceCategoryForm(forms.ModelForm):
         return colour
 
     def save(self, commit=True):
-        instance = super().save(commit=commit)
-        if commit:
+        if not commit:
+            return super().save(commit=False)
+        from django.db import transaction
+
+        # All-or-nothing: the category, its services and its units.
+        with transaction.atomic():
+            instance = super().save(commit=True)
             self._save_relations(instance)
         return instance
 
