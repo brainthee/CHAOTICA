@@ -244,6 +244,8 @@
             }
 
             async function checkStatus(type) {
+                // Signed out (templates/js/session.js): stop asking.
+                if (window.Chaotica && Chaotica.sessionIsExpired) { stopPolling(type); return; }
                 const url = type === 'db' ?
                     '{% url "download_db_backup" %}' :
                     '{% url "download_media_backup" %}';

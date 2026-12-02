@@ -505,6 +505,7 @@ function activePane() {
 }
 
 function refreshVisible() {
+  if (window.Chaotica && Chaotica.sessionIsExpired) return;
   var pane = activePane();
   if (!pane) return;
   if (pane.id === 'scheduleTabContent') {

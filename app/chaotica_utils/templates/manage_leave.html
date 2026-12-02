@@ -179,9 +179,10 @@ $(function () {
       })
       .fail(function (xhr) {
         card.find('.js-leave-decide').prop('disabled', false);
+        // Signed out: the site-wide sign-in prompt takes over.
+        if (xhr.status === 401) { return; }
         var text = 'Something went wrong. Please try again.';
-        if (xhr.status === 401) { text = 'Your session has expired. Reload the page and sign in again.'; }
-        else if (xhr.status === 403) { text = "You can't decide this request, or the page is out of date. Reload and try again."; }
+        if (xhr.status === 403) { text = "You can't decide this request, or the page is out of date. Reload and try again."; }
         Swal.fire({ icon: 'error', title: 'Not saved', text: text });
       });
   }

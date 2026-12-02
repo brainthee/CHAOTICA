@@ -44,7 +44,7 @@ Used by the public demo (see `deploy/demo/`). Demo mode only changes the login p
 | `CSRF_COOKIE_SECURE` | `True` (prod) | Secure CSRF cookies (HTTPS only) |
 | `SESSION_COOKIE_SECURE` | `True` (prod) | Secure session cookies (HTTPS only) |
 | `SESSION_EXPIRE_AT_BROWSER_CLOSE` | `True` | Sessions expire when browser closes |
-| `SESSION_COOKIE_AGE` | `43200` | Session timeout in seconds (12 hours) |
+| `SESSION_COOKIE_AGE` | `43200` | Session timeout in seconds (12 hours), counted from sign-in. Open pages show a sign-in prompt when it ends (see [Signing in and sessions](../user_guide/signing_in.md)) |
 
 ## Database Configuration
 

@@ -145,6 +145,11 @@
     <script>
       {% include 'js/core.js' %}
     </script>
+    {% if request.user.is_authenticated %}
+    <script>
+      {% include 'js/session.js' %}
+    </script>
+    {% endif %}
 
   </head>
 

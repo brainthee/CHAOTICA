@@ -27,7 +27,7 @@ class ScheduleConsumer(AsyncJsonWebsocketConsumer):
     async def connect(self):
         user = self.scope.get("user")
         if user is None or not user.is_authenticated:
-            await self.close()
+            await _close_signed_out(self)
             return
 
         group = await self._resolve_group(user)
@@ -98,7 +98,7 @@ class MeConsumer(AsyncJsonWebsocketConsumer):
     async def connect(self):
         user = self.scope.get("user")
         if user is None or not user.is_authenticated:
-            await self.close()
+            await _close_signed_out(self)
             return
         self.group_name = user_group(user.pk)
         await self.channel_layer.group_add(self.group_name, self.channel_name)
@@ -123,6 +123,16 @@ class MeConsumer(AsyncJsonWebsocketConsumer):
 
     async def force_disconnect(self, event):
         await _force_disconnect(self, event)
+
+
+async def _close_signed_out(consumer):
+    """Refuse a signed-out socket with 4401, not a bare handshake rejection.
+
+    A rejected handshake reaches the browser only as code 1006, the same as a
+    dropped connection, so it would keep retrying. Accepting and closing with
+    4401 tells it the session has ended (``templates/js/session.js``)."""
+    await consumer.accept()
+    await consumer.close(code=4401)
 
 
 async def _force_disconnect(consumer, event):

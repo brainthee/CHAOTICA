@@ -23,6 +23,7 @@ from constance import config
 from django.views.decorators.http import require_http_methods
 from django.contrib.auth import views as auth_views
 from django.urls import reverse
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +49,11 @@ def resilient_adfs_login(request, *args, **kwargs):
             "Single sign-on is temporarily unavailable. "
             "Please try again shortly, or use local login if enabled.",
         )
-        return redirect(reverse("login") + "?sso_error=1")
+        # Keep where they were going; LoginView re-validates it.
+        query = {"sso_error": 1}
+        if request.GET.get("next"):
+            query["next"] = request.GET["next"]
+        return redirect(reverse("login") + "?" + urlencode(query))
 
 
 class LoginView(auth_views.LoginView):
@@ -78,6 +83,33 @@ class LoginView(auth_views.LoginView):
         context = super().get_context_data(**kwargs)
         context = {**context, **page_defaults(self.request)}
         return context
+
+
+@require_http_methods(["GET"])
+def session_status(request):
+    """Is this browser still signed in, and for how long?
+
+    Polled by ``templates/js/session.js`` when a tab regains focus and when the
+    session is due to end. Deliberately not ``login_required``: a signed-out
+    caller gets a 401 rather than a redirect to the login page. A GET doesn't
+    modify the session, so checking never extends it.
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"authenticated": False}, status=401)
+    expires_in = None
+    key = request.session.session_key
+    if key:
+        expire_date = (
+            request.session.get_model_class()
+            .objects.filter(session_key=key)
+            .values_list("expire_date", flat=True)
+            .first()
+        )
+        if expire_date:
+            expires_in = max(0, int((expire_date - timezone.now()).total_seconds()))
+    response = JsonResponse({"authenticated": True, "expires_in": expires_in})
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @login_required

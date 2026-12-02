@@ -44,6 +44,8 @@
   const POLL_MS = 2000;
 
   function poll() {
+    // Signed out (templates/js/session.js): stop asking.
+    if (window.Chaotica && Chaotica.sessionIsExpired) { return; }
     fetch(statusUrl, {headers: {'X-Requested-With': 'XMLHttpRequest'}})
       .then(function (resp) { return resp.json(); })
       .then(function (data) {
