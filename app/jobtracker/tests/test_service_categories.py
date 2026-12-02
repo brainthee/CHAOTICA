@@ -242,6 +242,12 @@ class CategoryPageTests(ServiceCategoryBase):
         self.assertEqual(self.web.category, self.ir)
         self.assertEqual(self.dfir.category, self.ir)  # untouched: not theirs to move
 
+    def test_category_named_create_gets_a_reachable_slug(self):
+        cat = ServiceCategory.objects.create(name="Create")
+        self.assertNotEqual(cat.slug, "create")
+        resp = self.http.get(cat.get_absolute_url())
+        self.assertEqual(resp.context["object"], cat)
+
     def test_bad_colour_rejected(self):
         form = ServiceCategoryForm(data={"name": "X", "order": 0, "colour": "red", "has_colour": "on"})
         self.assertFalse(form.is_valid())

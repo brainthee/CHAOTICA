@@ -63,12 +63,17 @@ class ServiceCategory(models.Model):
     def __str__(self):
         return self.name
 
+    #: Slugs that would collide with the category routes (ops/service_category/<slug>/).
+    RESERVED_SLUGS = {"create"}
+
     def get_absolute_url(self):
         return reverse("servicecategory_detail", kwargs={"slug": self.slug})
 
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = unique_slug_generator(self, self.name)
+            if self.slug in self.RESERVED_SLUGS:
+                self.slug = unique_slug_generator(self, "{} category".format(self.name))
         return super().save(*args, **kwargs)
 
 
