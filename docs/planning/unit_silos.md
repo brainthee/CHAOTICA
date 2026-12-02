@@ -69,6 +69,15 @@ without either side seeing what the other is *doing*.
 | L8 | Scheduler filter's job / phase / project / org-unit querysets are unscoped: `?jobs=<pk>` echoes any job's label. | `SchedulerFilter` |
 | L9 | Projects are visible to everyone (global `view_project`); `ProjectAutocomplete` is login-only. | `views/project.py`, `autocomplete.py` |
 | L10 | Search returns all billing codes; `BillingCode.for_user` exposes every code of a shared client. | `selectors/search.py`, `models/financial.py` |
+| L11 | Job level list has no login check (anonymous visitors see level names and head counts). | `chaotica_utils/views/job_levels.py:job_level_list` |
+| B1 | Phase feedback edit / delete raise `TypeError` for an anonymous visitor (500 before the login check). | `phase_feedback_edit`, `phase_feedback_delete` |
+| B2 | Any signed-in user can create report categories (no permission check); GET renders a missing template. | `reporting/views/reports.py:create_category` |
+| R1 | Any signed-in user can invite people while `INVITE_ENABLED` (default on). Confirm intended. | `chaotica_utils/views/auth.py:user_invite` |
+
+Found by the Phase 0 URL inventory (`chaotica_utils/tests/test_url_access_inventory.py`),
+which requests all ~530 routes as an anonymous visitor and as a signed-in user
+with no permissions. Its allowlists name each known leak; removing the entry is
+part of the fix.
 
 ## Org-unit permission bugs (Phase 2)
 
