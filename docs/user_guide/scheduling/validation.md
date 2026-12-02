@@ -44,7 +44,9 @@ flowchart TD
 On the timeline, delivery bookings on a phase that can't be scheduled show a
 **lock icon** and diagonal stripes, can't be dragged or resized, and their
 tooltip says why (e.g. *Locked: It's Delivered. Reopen the phase to change its
-schedule.*).
+schedule.*). **Click** a locked booking to open a summary of what it is (job /
+phase, dates and why it's locked) with an **Open phase** button to go and
+unlock it.
 
 The job/phase schedule tools (**Shift**, **Swap**, **Onsite/remote** and
 **Move to another person**) show the same notice in their dialog. On a job

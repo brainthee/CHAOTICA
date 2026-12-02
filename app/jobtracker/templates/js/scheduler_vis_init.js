@@ -696,7 +696,18 @@
         isComment: !!e.is_comment,
         canEdit: canEdit,
         editUrl: canEdit ? e.edit_url : null,
-        userId: e.userId
+        userId: e.userId,
+        // Read-only items open an info popup instead (see showItemInfo).
+        info: {
+          title: e.title || '',
+          type: e.slot_type_name || '',
+          start: e.start,
+          end: e.end,
+          lockedReason: e.locked_reason || null,
+          rmManaged: !!e.rm_managed,
+          outOfScope: faded,
+          viewUrl: e.viewURL || null
+        }
       }
     };
   }
@@ -848,12 +859,53 @@
 
   // ---- Double-click an item to open the edit modal (reuses #mainModal) ----
   timeline.on('doubleClick', function (props) {
-    if (readonly || props.item == null) return;
+    if (props.item == null) return;
     var it = items.get(props.item);
     var meta = it && it._meta;
-    if (!meta || !meta.editUrl) return;
-    loadModalForm(meta.editUrl);
+    if (!meta) return;
+    if (!readonly && meta.editUrl) { loadModalForm(meta.editUrl); return; }
+    showItemInfo(meta);
   });
+
+  // ---- Single-click a read-only item (locked, RM-managed, leave, out of
+  // scope) to see what it is and why it can't be changed. Editable items keep
+  // single-click for selecting/dragging. ----
+  timeline.on('click', function (props) {
+    if (props.item == null || props.what !== 'item') return;
+    var it = items.get(props.item);
+    var meta = it && it._meta;
+    if (!meta || (!readonly && meta.editUrl)) return;
+    showItemInfo(meta);
+  });
+
+  function showItemInfo(meta) {
+    var info = meta.info;
+    if (!info || Swal.isVisible()) return;
+    var fmt = 'ddd D MMM YYYY';
+    var s = moment(info.start), e = moment(info.end);
+    var when = s.isSame(e, 'day') ? s.format(fmt) : s.format(fmt) + ' – ' + e.format(fmt);
+    var html = '<div class="text-start fs-9">';
+    if (info.type) html += '<div class="text-body-tertiary mb-1">' + escapeHtml(info.type) + '</div>';
+    html += '<div class="mb-2"><i class="fa-regular fa-calendar me-2"></i>' + escapeHtml(when) + '</div>';
+    var reason = info.lockedReason;
+    if (!reason && info.outOfScope) reason = 'This booking is outside the job/phase you are viewing, so it can only be changed from the main schedule.';
+    if (!reason && !meta.isComment && !info.viewUrl) reason = "You can't edit this booking here.";
+    if (reason) {
+      html += '<div class="alert alert-subtle-warning d-flex align-items-start py-2 mb-2" role="alert">' +
+        '<i class="fa-solid fa-lock me-2 mt-1"></i><div>' + escapeHtml(reason) + '</div></div>';
+    }
+    html += '</div>';
+    Swal.fire({
+      title: escapeHtml(info.title),
+      html: html,
+      customClass: { title: 'fs-6' },
+      showCancelButton: !!info.viewUrl,
+      confirmButtonText: info.viewUrl ? 'Open phase' : 'Close',
+      cancelButtonText: 'Close'
+    }).then(function (res) {
+      if (res.isConfirmed && info.viewUrl) window.location.href = info.viewUrl;
+    });
+  }
 
   // The reused create/edit modal partials carry their own inline submit handlers
   // which implement the logic-check + `force` bypass flow. They expect these globals

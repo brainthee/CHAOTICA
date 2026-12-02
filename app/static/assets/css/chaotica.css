@@ -1669,7 +1669,8 @@ svg.christmas {
     rgba(255, 255, 255, 0.18) 0 6px,
     transparent 6px 12px
   );
-  cursor: not-allowed;
+  /* Clickable: opens an info popup saying what it is and why it's locked. */
+  cursor: pointer;
 }
 
 /* Scheduler: slots owned by Resource Manager (PULL sync) - read-only here. */

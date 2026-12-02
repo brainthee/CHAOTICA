@@ -77,7 +77,7 @@ See [Booking & Validation](validation.md) for exactly which checks run and how t
 
 ## Editing and moving
 
-- **Double‑click** a block to open its edit modal.
+- **Double‑click** a block to open its edit modal. Blocks you can't edit here (locked, RM‑managed, leave, or faded out‑of‑scope context) open a read‑only summary on **click** instead — what it is, its dates, why it can't be changed, and a link to the phase.
 - **Drag** a block to move its dates and/or drop it on a different person's row — both happen in one action; the destination person's working hours are applied automatically.
 - **Resize** a block to lengthen/shorten it.
 
