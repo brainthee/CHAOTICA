@@ -1,0 +1,167 @@
+# Org-unit categories and silos — plan
+
+Status: **planned** (branch `feature/unit-categories`, Lambda #431). Written
+2026-12-02 from a full review of the org-unit RBAC model and every surface that
+exposes schedule, job or client data.
+
+## Goal
+
+Incident Response (IR) wants to use CHAOTICA alongside the pentest teams
+without either side seeing what the other is *doing*.
+
+- Everyone may know every org unit exists and who is in it.
+- What people are working on is only visible to those with permission to see
+  that work.
+- IR units can share schedules with each other (subject to permissions);
+  pentest units see IR people's IR work as **Busy**, and vice versa.
+- Some clients are so sensitive that their existence must be hidden from
+  everyone not involved with them.
+- The permission model is enforced — and verified by tests — everywhere.
+- Global ("site") roles are discouraged: nothing in this design depends on
+  them, and the new capability is granted per user.
+
+## Decisions (agreed 2026-12-02)
+
+| # | Decision |
+|---|---|
+| D1 | Units get an optional **category**. A category has an **Is siloed** option. Uncategorised / non-siloed units behave as today. |
+| D2 | Silos are **two-way**: IR sees pentest work as Busy too. |
+| D3 | Cross-silo visibility: **superusers**, plus a specific permission (`jobtracker.view_all_silos`), granted per user — not bundled into any global role. |
+| D4 | Redacted work shows as **Busy**. "Unavailable" keeps its meaning (not available for work: leave, non-working time) and is never used for redaction. |
+| D5 | Jobs / phases in another unit stay **403** as today — no role grants cross-unit job access. Guest access (below) is the only exception. |
+| D6 | Clients are **visible by default** (so nobody duplicates a client IR already holds), but their **jobs are not**. |
+| D7 | A client can be **Restricted**: its existence is known only to people with direct permission on it or who are involved with one of its jobs. Hidden everywhere else (lists, search, autocompletes, filters, billing codes, reports, API, notifications, exports, slot titles). |
+| D8 | Units and their membership are visible to all. |
+| D9 | A user **borrowed** onto another unit's job is a **guest**: sees that job / phase, nothing more. |
+| D10 | Add a **Visibility** page for jobs and phases: exactly who has access and why. |
+| D11 | Phases and order below approved. |
+
+## Today's model (summary of the review)
+
+- Unit roles grant guardian object perms on **their own unit** only
+  (`OrganisationalUnit.sync_permissions`). No unit or global role grants
+  `can_view_jobs` / `view_job` across units, so job pages are unit-scoped.
+- Schedule visibility = `view_users_schedule` on a unit the person belongs to
+  (`viewable_schedule_user_pks`). Global Admin / Manager / Service Delivery
+  roles hold it globally (see everyone).
+- Cross-unit exposure comes from: the job-team guest fallback
+  (`JobGuestPermissions`), global `view_client` / `view_project` /
+  `view_organisationalunit` on every global role, pages rendering related
+  objects unfiltered, and schedule slot titles (client / job / phase) shown to
+  anyone who can see the *person*.
+
+## Existing leaks to fix first (Phase 1)
+
+| ID | Leak | Where |
+|---|---|---|
+| L1 | Overlap/clash warnings list a target's other bookings (client, phase) — and the target user is never checked, so any scheduler can look up anyone. | `_selected_users`, `_check_overlaps`, `logicchecks/overlaps.html`, `move_overlaps.html`, `_move_overlap_check` |
+| L2 | Job/phase schedule API defaults to soft scope: anyone on a job's team gets every team member's other bookings, comments, leave type. Scheduler `jobs` / `phases` / `clients` filters widen the people set the same way. | `api/v1/views/jobs.py`, `phases.py`, `_filter_users_on_query` |
+| L3 | Schedule history shows every item of an action if any one person in it is visible. | `describe_action_details`, `selectors/schedule.py:schedule_history` |
+| L4 | Client detail Jobs tab renders `client.jobs.all` (all units). Client schedule / onboarding exports need only global `view_client`. | `client_detail.html:314`, `views/client.py` |
+| L5 | Profile page shows anyone's jobs, reports, utilisation to any global-role holder; `user_feedback_summary` is login-only. | `chaotica_utils/views/user_management.py` |
+| L6 | Team debrief shows members' bookings without a schedule check; WebSocket perms checked only at connect (job/phase groups get unfiltered upserts); edit modals pass when no unit governs a slot. | `views/team.py`, `consumers.py`, `broadcast.py`, `_verify_slot_unit_access` |
+| L7 | Comments are never scoped to the job/project in scoped schedules; project schedule needs only global `view_project`. | `collect_schedule_slots`, `api/v1/views/jobs.py` project schedule |
+| L8 | Scheduler filter's job / phase / project / org-unit querysets are unscoped: `?jobs=<pk>` echoes any job's label. | `SchedulerFilter` |
+| L9 | Projects are visible to everyone (global `view_project`); `ProjectAutocomplete` is login-only. | `views/project.py`, `autocomplete.py` |
+| L10 | Search returns all billing codes; `BillingCode.for_user` exposes every code of a shared client. | `selectors/search.py`, `models/financial.py` |
+
+## Org-unit permission bugs (Phase 2)
+
+| ID | Bug |
+|---|---|
+| P1 | Leavers can create jobs in / move jobs into a unit they've left (unit choices ignore `left_date`, `clean` doesn't re-check). |
+| P2 | Perms not revoked when a membership is hard-deleted (no `post_delete`; nightly sync only iterates current members), when `roles` change outside the views, or when a lead is removed (`post_remove` not handled; Manager role kept and returns on rejoin). |
+| P3 | Roles without `view_organisationalunit` (TQA / PQA / Scoper / Scheduler) can't load their own unit's stats / jobs / board partials. |
+| P4 | Unit stats show revenue on `can_view_jobs` instead of `can_view_loaded_costs`. |
+| P5 | Global `manage_members` mostly ignored; `assignable_roles` reads direct perms only; `can_manage_framework_job` held by no unit role (task #110). |
+| P6 | UI / API drift on job visibility: `can_view_job` vs `_scope_jobs` vs `phases_visible_to` (guest fallback, `view_job`, `created_by`, `scoped_signed_off_by`); `JobScheduleView` / `PhaseScheduleView` lack the guest fallback; autocompletes and search exclude guest jobs. One function must decide. |
+| P7 | Daily 07:30 cron resets custom role perms (task #99) — optional here. |
+| P8 | `user_has_unit_perms(obj=None)` falls back to a *global* `has_perm`, bypassing `accept_global_perms=False`. |
+
+## Design
+
+### Models
+
+- `UnitCategory`: name, slug, description, order, `is_siloed` (bool, default
+  False), `share_schedules` (bool: members with `view_users_schedule` on any
+  unit in the category see all its units' schedules).
+- `OrganisationalUnit.category` (nullable FK, `SET_NULL`).
+- `Client.is_restricted` (bool, default False).
+- `TimeSlotComment.created_by` (nullable FK) so a comment can be keyed to its
+  author's silo (legacy comments: see "Comments" below).
+- Global permission `jobtracker.view_all_silos`, assigned per user from the
+  in-app user management page (never via a global role by default).
+- Setting `UNIT_SILOS_ENABLED` (CONSTANCE, default False) gates the
+  redaction so it can ship dark, be configured, then switched on.
+
+### The policy (`jobtracker/silo.py` — the only place these rules live)
+
+- **Silo key** of a unit: its category's pk if the category is siloed, else
+  `OPEN`. A viewer's keys: the keys of their current units (a user with no
+  units holds `OPEN`).
+- **Owning key of a slot**: delivery → the job's unit; project → the
+  project's unit; anything else (internal, leave, unavailability) is
+  *person-level* and not redacted by silo (D4: leave stays "Unavailable"
+  wherever the person's schedule is visible today).
+- **Detail rule** — the viewer sees a work slot's details iff any of:
+  own slot · superuser / `view_all_silos` · may view the slot's job
+  (`can_view_job`, the single job gate from P6) · slot key ∈ viewer keys
+  (and the client isn't restricted).
+  Otherwise the slot is rendered as **Busy**: start/end only, neutral colour,
+  no title / slot type / phase / project / client / links, not editable.
+- **Restricted clients**: slot details on a restricted client's job require
+  the job gate — silo membership alone isn't enough.
+- **Comments**: visible iff the viewer shares a key with the comment's author
+  (legacy, author-less comments: with the person's siloed keys if they have
+  any, else `OPEN`). Otherwise omitted (not Busy — they're notes, not time).
+- **People presence** (who appears on a scheduler) is unchanged:
+  `view_users_schedule`, plus category `share_schedules` (Phase 6).
+- **Booking**: you can only book / move / edit people you can see; booking
+  someone onto another silo's job requires them to be a member of a unit in
+  that silo (or the job's unit), so cross-silo borrowing is deliberate.
+- **Guests (D9)**: a borrowed user sees the job and the phase(s) they're on;
+  other phases of the job, and the team's other work, are not visible
+  (tightens `JobGuestPermissions`).
+- **Restricted client visibility**: direct object perm on the client, or may
+  view one of its jobs. Every client queryset goes through
+  `policy.scope("client.view")`, which applies it.
+- **Explain** (`policy.explain(job_or_phase)`) returns, per user, the access
+  they have and why (unit role X on unit Y, guest via booking, direct perm,
+  superuser, cross-silo) — computed from the same rules, used by the
+  Visibility page and by tests.
+
+### Surfaces the redaction must cover (Phase 5)
+
+Schedule payload (`build_schedule_payload`, `ScheduleTimeSlotSerializer`
+display + refs) · `/api/v1/schedule/` (+ resources, bounds) · timeslots /
+timeslot-comments APIs · `users/{id}/schedule` · `me/schedule` (own — no
+change) · job / phase / project schedule APIs · deltas · WebSocket upserts
+(redacted **per recipient**, perms re-checked, not only at connect) ·
+global / profile scheduler XLSX (titles, comments, Bookings sheet) · profile
+schedule feeds · schedule history details · overlap / move warnings ·
+team debrief · scheduling assistant (pinned people) · calendar feeds (own
+data — no change) · rm_sync (external; out of scope, note only).
+
+## Phases
+
+| Phase | Content | Behaviour change |
+|---|---|---|
+| 0 | Characterisation tests: access matrix (viewer roles × target unit × surface) + a URL-inventory test that every view declares an authorization gate. | None |
+| 1 | Fix L1–L10, one commit each. | Closes existing leaks |
+| 2 | Fix P1–P6 (P7 optional, P8), one commit each; single job-visibility function. | Fixes unit RBAC |
+| 3 | `UnitCategory` model + management UI, unit list grouped, API, `view_all_silos` perm + per-user grant UI, `Client.is_restricted` field (no enforcement yet), `TimeSlotComment.created_by`. | None |
+| 4 | `jobtracker/silo.py` + `policy.explain`, exhaustive unit tests (multi-unit people, guests, restricted clients, flag off = today). | None (not wired) |
+| 5 | Wire redaction into every surface above, behind `UNIT_SILOS_ENABLED`. | Behind flag |
+| 6 | Category `share_schedules`. | Behind flag |
+| 7 | Restricted clients enforced everywhere; guests limited to their phase(s). | Restricted: per client |
+| 8 | Visibility page for jobs / phases. | New page |
+| 9 | Rollout: security review of the diff, full suite, staging copy of prod with the flag on, then prod. | — |
+
+## Verification
+
+- Every phase lands with tests; the Phase 0 matrix is extended as rules
+  change so the intended access is written down as assertions.
+- The URL-inventory test fails if a new view has no explicit gate.
+- The Visibility page doubles as a manual audit tool.
+- A final independent security review (fresh reviewer, code only) before the
+  flag is enabled in production.
