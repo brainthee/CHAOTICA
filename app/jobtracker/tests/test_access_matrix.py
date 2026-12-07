@@ -184,7 +184,6 @@ class ScheduleMatrix(AccessMatrixBase):
         owners = {r["user"]["id"] if isinstance(r["user"], dict) else r["user"] for r in data["results"]}
         self.assertNotIn(self.b_consultant.pk, owners)
 
-    @expectedFailure_L("L2")
     def test_guest_job_schedule_hides_team_members_other_work(self):
         # The borrowed guest may see job B's schedule, but not what Bravo's
         # people are doing on Bravo's other jobs.
@@ -196,6 +195,50 @@ class ScheduleMatrix(AccessMatrixBase):
         body = body.content.decode()
         self.assertIn(B_PHASE, body)
         self.assertNotIn(B_OTHER_PHASE, body)
+
+    def test_guest_job_schedule_shows_other_work_as_busy(self):
+        from jobtracker.models import TimeSlotComment
+
+        TimeSlotComment.objects.create(user=self.b_consultant, start=self.start, end=self.end,
+                                       comment="Bravo private note")
+        data = self.http(self.borrowed).get(
+            "/api/v1/jobs/{}/schedule/".format(self.job_b.pk), self.window()
+        ).json()
+        rows = {r["id"]: r for r in data["timeslots"]}
+        other = rows[self.b_other_slot.pk]  # still drawn, so the gap can be trusted
+        self.assertTrue(other["redacted"])
+        self.assertEqual(other["display"]["title"], "Busy")
+        self.assertIsNone(other["phase"])
+        self.assertFalse(rows[self.b_slot.pk]["redacted"])  # job B's own work
+        self.assertNotIn(str(self.phase_b2.pk), data["refs"]["phases"])
+        self.assertNotIn("Bravo private note", json.dumps(data["comments"]))
+
+    def test_guest_job_deltas_show_other_work_as_busy(self):
+        from jobtracker.models import ScheduleAction
+
+        since = timezone.now() - timedelta(minutes=1)
+        before = [schedule_history.snapshot(self.b_slot), schedule_history.snapshot(self.b_other_slot)]
+        for slot in (self.b_slot, self.b_other_slot):
+            slot.end = slot.end - timedelta(hours=1)
+            slot.save()
+        after = [schedule_history.snapshot(self.b_slot), schedule_history.snapshot(self.b_other_slot)]
+        action = schedule_history.record(self.root, ScheduleActionType.UPDATE, before, after)
+        ScheduleAction.objects.filter(pk=action.pk).update(job=self.job_b)  # a job-B action
+        data = self.http(self.borrowed).get(
+            "/api/v1/schedule/deltas/", {"since": since.isoformat(), "job": self.job_b.pk}
+        ).json()
+        rows = {r["id"]: r for d in data["deltas"] for r in d["timeslots"]}
+        self.assertFalse(rows[self.b_slot.pk]["redacted"])
+        self.assertTrue(rows[self.b_other_slot.pk]["redacted"])
+        self.assertNotIn(B_OTHER_PHASE, json.dumps(data))
+
+    def test_own_unit_job_schedule_shows_other_work(self):
+        data = self.http(self.b_consultant).get(
+            "/api/v1/jobs/{}/schedule/".format(self.job_b.pk), self.window()
+        ).json()
+        rows = {r["id"]: r for r in data["timeslots"]}
+        self.assertFalse(rows[self.b_other_slot.pk]["redacted"])
+        self.assertIn(B_OTHER_PHASE, json.dumps(data))
 
     def test_overlap_warning_doesnt_reveal_another_units_bookings(self):
         # A's scheduler batch-books Bravo's consultant (and an A person) on

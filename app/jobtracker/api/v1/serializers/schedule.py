@@ -91,6 +91,12 @@ class ScheduleTimeSlotSerializer(serializers.ModelSerializer):
     display = serializers.SerializerMethodField()
     # Set on /schedule/ windows (see build_schedule_payload).
     out_of_scope = serializers.BooleanField(read_only=True, required=False)
+    redacted = serializers.BooleanField(
+        read_only=True,
+        required=False,
+        help_text="Only that the person is busy (or unavailable) is shown: the viewer "
+        "can't see this person's schedule or the booking's job.",
+    )
 
     @extend_schema_field(SlotDisplaySerializer)
     def get_display(self, slot):
@@ -116,6 +122,7 @@ class ScheduleTimeSlotSerializer(serializers.ModelSerializer):
             "updated",
             "display",
             "out_of_scope",
+            "redacted",
         ]
 
 
@@ -131,7 +138,7 @@ class TimeSlotSerializer(ScheduleTimeSlotSerializer):
         fields = [
             f
             for f in ScheduleTimeSlotSerializer.Meta.fields
-            if f not in ("display", "out_of_scope")
+            if f not in ("display", "out_of_scope", "redacted")
         ]
 
 

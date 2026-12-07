@@ -36,6 +36,7 @@ Only **Schedulers** and **Managers** schedule. Everyone else — including **Ser
 - **Project** and **Internal** time have their own colours; **onsite** delivery is shaded differently to remote.
 - **Weekends and holidays** are lightly shaded; the current day is highlighted.
 - **Faded** blocks are out‑of‑scope context on a job/phase view (see the note above) and can't be edited from there.
+- **Busy** / **Unavailable** grey blocks are someone's time you aren't allowed to see the details of — for example, what a person borrowed from another unit is doing for that unit. You see *that* they're booked (so gaps can be trusted), not what on. The same applies in clash warnings, the change history and a team's debrief. You see the details when you can view that person's schedule or the job the booking is on.
 
 ## Getting around
 

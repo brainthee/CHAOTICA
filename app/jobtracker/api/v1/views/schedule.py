@@ -23,6 +23,7 @@ from ....schedule_history import build_label_maps, collect_payload_refs
 from ....selectors.schedule import schedule_history
 from ....utils import (
     SchedulerFocus,
+    SlotDetailVisibility,
     _filter_users_on_query,
     scheduler_member_rows,
     viewable_schedule_user_pks,
@@ -32,6 +33,7 @@ from ..base import ApiV1Mixin, BaseReadOnlyAPIViewSet
 from ..fields import make_ref
 from ..schedule import (
     SCHEDULE_QUERY_PARAMS,
+    redact_slot_row,
     build_schedule_payload,
     parse_int_param,
     parse_schedule_window,
@@ -419,9 +421,22 @@ class ScheduleViewSet(ApiV1Mixin, viewsets.ViewSet):
             if job is not None:
                 viewable |= set(job.team_scheduled().values_list("pk", flat=True))
         deltas = _api_deltas(list(reversed(history)), viewable)
-        return Response(
-            ScheduleDeltasSerializer({"deltas": deltas, "now": now}).data
-        )
+        # A scoped view draws the team's other work as Busy (same rule as the
+        # schedule window): never send its details or their comments.
+        vis = SlotDetailVisibility(request.user)
+        hidden = {}
+        for delta in deltas:
+            for slot in delta["timeslots"]:
+                if not vis.sees(slot):
+                    hidden[slot.pk] = SlotDetailVisibility.hidden_label(slot)
+            delta["comments"] = [c for c in delta["comments"] if vis.sees_person(c.user_id)]
+        data = ScheduleDeltasSerializer({"deltas": deltas, "now": now}).data
+        for delta in data["deltas"]:
+            for row in delta["timeslots"]:
+                row["redacted"] = row["id"] in hidden
+                if row["id"] in hidden:
+                    redact_slot_row(row, hidden[row["id"]])
+        return Response(data)
 
 
 def _api_deltas(actions, viewable):
