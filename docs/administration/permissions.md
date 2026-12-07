@@ -107,7 +107,8 @@ User management, site settings, and activity logs. (Impersonation is **superuser
 | Leave | Manage Leave |
 | Billing Codes | View, Add, Change, Delete |
 | Projects | View, Add, Change, Delete |
-| Users | Manage User, Impersonate Users (unused - see [Impersonation](#impersonation)), Manage Site Settings, View Activity Logs |
+| Users | Manage User (includes inviting people), Impersonate Users (unused - see [Impersonation](#impersonation)), Manage Site Settings, View Activity Logs |
+| Reports | Add report categories (`add_reportcategory`) |
 
 ### Global: Manager (Delivery Manager)
 
