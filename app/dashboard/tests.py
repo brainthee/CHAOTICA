@@ -152,6 +152,30 @@ class DashboardScopingTests(TestCase):
         # self.phase is only delivery-overdue; the TQA role must not surface it.
         self.assertNotIn(self.phase, ctx["alarms"]["delivery_overdue"])
 
+    def test_qa_queues_show_phases_without_reports(self):
+        # A phase that didn't need QA (no reports / report left on site) but is
+        # in a QA status still needs moving on, so the QA tabs must list it.
+        no_reports = Phase.objects.create(
+            job=self.job,
+            title="No reports",
+            status=PhaseStatuses.PENDING_TQA,
+            number_of_reports=0,
+        )
+        left_on_site = Phase.objects.create(
+            job=self.job,
+            title="Left on site",
+            status=PhaseStatuses.PENDING_PQA,
+            report_to_be_left_on_client_site=True,
+        )
+        assign_perm("jobtracker.can_tqa_jobs", self.consultant, self.unit)
+        assign_perm("jobtracker.can_pqa_jobs", self.consultant, self.unit)
+        client = Client(HTTP_HOST="localhost")
+        client.force_login(User.objects.get(pk=self.consultant.pk))
+        tqa = client.get(reverse("dashboard_tab", args=["tqa"])).context["items"]
+        pqa = client.get(reverse("dashboard_tab", args=["pqa"])).context["items"]
+        self.assertIn(no_reports, tqa)
+        self.assertIn(left_on_site, pqa)
+
 
 @override_settings(ALLOWED_HOSTS=["testserver", "localhost", "127.0.0.1"])
 class DashboardLazyTabTests(DashboardScopingTests):

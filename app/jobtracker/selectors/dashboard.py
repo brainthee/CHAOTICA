@@ -195,8 +195,11 @@ class DashboardScope:
 
     def _qa(self, statuses, reviewer):
         return (
+            # No report filter here: phases that don't need QA (no reports, or
+            # report left on site) normally skip these statuses, but once one
+            # is in a QA status it still needs a reviewer to move it on, so it
+            # must show — hiding it left it invisible to everyone.
             self.all_phases.filter(status__in=statuses)
-            .exclude(Q(report_to_be_left_on_client_site=True) | Q(number_of_reports=0))
             .annotate(
                 db_delivery_date=Coalesce("desired_delivery_date", "_delivery_date")
             )

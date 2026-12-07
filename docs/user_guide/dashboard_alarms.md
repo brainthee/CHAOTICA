@@ -22,6 +22,13 @@ have their own grey count.
     you come back after a longer absence. Table search, page and scroll position are
     kept across refreshes.
 
+!!! note "TQA / PQA tabs"
+    The **TQA** and **PQA** tabs list every phase in that QA stage for the units
+    you belong to. That includes phases with no reports or with the report left on
+    client site. Those can't be sent to QA, but one that was already in a QA stage
+    still shows here so it doesn't get lost: open it and **Set as Completed** (see
+    [Phases without QA](Jobs/phases/lifecycle.md#phases-without-qa)).
+
 ## Overdue
 
 Live work that's late or missing something:

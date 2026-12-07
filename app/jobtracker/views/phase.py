@@ -1454,13 +1454,21 @@ QA_ELIGIBLE_STATUSES = [
     PhaseStatuses.DELIVERED,
 ]
 
+# Phases with no reports, or whose report is left on client site, aren't QA'd
+# in Chaotica (see Phase.should_do_qa), so QA reviewers can't be logged on them.
+QA_NOT_TRACKED_Q = Q(number_of_reports=0) | Q(report_to_be_left_on_client_site=True)
+
+
+def _bulk_qa_phases(job):
+    return job.phases.filter(status__in=QA_ELIGIBLE_STATUSES).exclude(QA_NOT_TRACKED_Q)
+
 
 @job_permission_required_or_403("jobtracker.can_update_job", (Job, "slug", "job_slug"))
 def phases_bulk_qa_modal(request, job_slug):
     job = get_object_or_404(Job, slug=job_slug)
     data = dict()
 
-    phases = job.phases.filter(status__in=QA_ELIGIBLE_STATUSES)
+    phases = _bulk_qa_phases(job)
     techqa_users = job.unit.get_active_members_with_perm("can_tqa_jobs")
     presqa_users = job.unit.get_active_members_with_perm("can_pqa_jobs")
 
@@ -1521,7 +1529,7 @@ def phases_bulk_qa_execute(request, job_slug):
     updated = 0
     for phase_id in phase_ids:
         try:
-            phase = Phase.objects.get(id=phase_id, job=job, status__in=QA_ELIGIBLE_STATUSES)
+            phase = _bulk_qa_phases(job).get(id=phase_id)
             if techqa_user:
                 phase.techqa_by = techqa_user
             if presqa_user:

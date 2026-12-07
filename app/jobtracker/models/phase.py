@@ -37,6 +37,22 @@ def _job_is_open(phase):
     return phase.job.status not in JobStatuses.CLOSED_STATUSES
 
 
+def _needs_qa(phase):
+    """FSM condition for every QA transition: phases with no reports, or whose
+    report is left on client site, don't go through QA in Chaotica (any on-site
+    QA isn't logged here). They go straight from In Progress to Completed."""
+    return phase.should_do_qa()
+
+
+def _qa_done_or_not_needed(phase):
+    """FSM condition for completing: from In Progress / Pres QA as normal; from
+    any other QA status only when the phase doesn't need QA (e.g. its report
+    was marked as left on site after it was sent to QA)."""
+    if phase.status in (PhaseStatuses.IN_PROGRESS, PhaseStatuses.QA_PRES):
+        return True
+    return not phase.should_do_qa()
+
+
 # Statuses a phase can be cancelled/postponed from. Closed phases
 # (cancelled/postponed/deleted/archived) can't be revived this way.
 OPEN_PHASE_STATUSES = [
@@ -633,6 +649,20 @@ class Phase(models.Model):
             return False
         if self.number_of_reports == 0:
             return False
+        return True
+
+    def _qa_not_tracked(self, notify_request=None):
+        """True (with an explanation) when this phase doesn't go through QA, so
+        the QA guards can stop early with a clear reason."""
+        if self.should_do_qa():
+            return False
+        if notify_request:
+            messages.add_message(
+                notify_request,
+                messages.ERROR,
+                "QA isn't tracked for this phase (no reports, or the report is "
+                "left on client site). Set it as Completed instead.",
+            )
         return True
 
     @property
@@ -1853,7 +1883,7 @@ class Phase(models.Model):
         field=status,
         source=[PhaseStatuses.IN_PROGRESS, PhaseStatuses.QA_TECH_AUTHOR_UPDATES],
         target=PhaseStatuses.PENDING_TQA,
-        conditions=[_job_is_open],
+        conditions=[_job_is_open, _needs_qa],
     )
     def to_pending_tech_qa(self, user=None):
         log_system_activity(
@@ -1869,6 +1899,8 @@ class Phase(models.Model):
 
     def can_to_pending_tech_qa(self, notify_request=None):
         _can_proceed = True
+        if self._qa_not_tracked(notify_request):
+            return False
         # Do logic checks
         if self.feedback_scope_correct is None:
             if notify_request:
@@ -1950,7 +1982,7 @@ class Phase(models.Model):
             PhaseStatuses.PENDING_TQA,
         ],
         target=PhaseStatuses.QA_TECH,
-        conditions=[_job_is_open],
+        conditions=[_job_is_open, _needs_qa],
     )
     def to_tech_qa(self, user=None):
         log_system_activity(
@@ -1965,6 +1997,8 @@ class Phase(models.Model):
 
     def can_to_tech_qa(self, notify_request=None):
         _can_proceed = True
+        if self._qa_not_tracked(notify_request):
+            return False
         # Do logic checks
         if notify_request:
             if (
@@ -2002,7 +2036,7 @@ class Phase(models.Model):
             PhaseStatuses.QA_TECH,
         ],
         target=PhaseStatuses.QA_TECH_AUTHOR_UPDATES,
-        conditions=[_job_is_open],
+        conditions=[_job_is_open, _needs_qa],
     )
     def to_tech_qa_updates(self, user=None):
         log_system_activity(
@@ -2019,6 +2053,8 @@ class Phase(models.Model):
 
     def can_to_tech_qa_updates(self, notify_request=None, user=None):
         _can_proceed = True
+        if self._qa_not_tracked(notify_request):
+            return False
         user = _acting_user(notify_request, user)
         # Do logic checks
         if not self.techqa_by:
@@ -2052,7 +2088,7 @@ class Phase(models.Model):
         field=status,
         source=[PhaseStatuses.QA_TECH, PhaseStatuses.QA_PRES_AUTHOR_UPDATES],
         target=PhaseStatuses.PENDING_PQA,
-        conditions=[_job_is_open],
+        conditions=[_job_is_open, _needs_qa],
     )
     def to_pending_pres_qa(self, user=None):
         log_system_activity(
@@ -2068,6 +2104,8 @@ class Phase(models.Model):
 
     def can_to_pending_pres_qa(self, notify_request=None):
         _can_proceed = True
+        if self._qa_not_tracked(notify_request):
+            return False
         # Do logic checks
         # Lets check feedback/ratings have been left!
         if not self.feedback_techqa():
@@ -2102,7 +2140,7 @@ class Phase(models.Model):
             PhaseStatuses.PENDING_PQA,
         ],
         target=PhaseStatuses.QA_PRES,
-        conditions=[_job_is_open],
+        conditions=[_job_is_open, _needs_qa],
     )
     def to_pres_qa(self, user=None):
         log_system_activity(
@@ -2117,6 +2155,8 @@ class Phase(models.Model):
 
     def can_to_pres_qa(self, notify_request=None):
         _can_proceed = True
+        if self._qa_not_tracked(notify_request):
+            return False
         # Do logic checks
         if notify_request:
             if (
@@ -2156,7 +2196,7 @@ class Phase(models.Model):
             PhaseStatuses.QA_PRES,
         ],
         target=PhaseStatuses.QA_PRES_AUTHOR_UPDATES,
-        conditions=[_job_is_open],
+        conditions=[_job_is_open, _needs_qa],
     )
     def to_pres_qa_updates(self, user=None):
         log_system_activity(
@@ -2173,6 +2213,8 @@ class Phase(models.Model):
 
     def can_to_pres_qa_updates(self, notify_request=None, user=None):
         _can_proceed = True
+        if self._qa_not_tracked(notify_request):
+            return False
         user = _acting_user(notify_request, user)
         # Do logic checks
         if not self.presqa_by:
@@ -2204,9 +2246,11 @@ class Phase(models.Model):
     #####################
     @transition(
         field=status,
-        source=[PhaseStatuses.QA_PRES, PhaseStatuses.IN_PROGRESS],
+        # Any QA status too, for a phase that doesn't need QA but ended up in
+        # it (see _qa_done_or_not_needed) — completing is its way out.
+        source=[PhaseStatuses.IN_PROGRESS] + PhaseStatuses.QA_STATUSES,
         target=PhaseStatuses.COMPLETED,
-        conditions=[_job_is_open],
+        conditions=[_job_is_open, _qa_done_or_not_needed],
     )
     def to_completed(self, user=None):
         log_system_activity(
