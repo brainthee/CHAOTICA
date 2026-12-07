@@ -113,7 +113,9 @@ class AccessMatrixBase(TestCase):
         self.job_b, self.phase_b = job(self.bravo, B_JOB, B_PHASE)
         self.job_b2, self.phase_b2 = job(self.bravo, B_OTHER_JOB, B_OTHER_PHASE)
 
-        self.start = (timezone.now() + timedelta(days=7)).replace(
+        # Monday of next week, so every booking lands on a working day.
+        next_week = timezone.now() + timedelta(days=7)
+        self.start = (next_week - timedelta(days=next_week.weekday())).replace(
             hour=9, minute=0, second=0, microsecond=0
         )
         self.end = self.start + timedelta(hours=8)
@@ -195,7 +197,6 @@ class ScheduleMatrix(AccessMatrixBase):
         self.assertIn(B_PHASE, body)
         self.assertNotIn(B_OTHER_PHASE, body)
 
-    @expectedFailure_L("L1")
     def test_overlap_warning_doesnt_reveal_another_units_bookings(self):
         # A's scheduler batch-books Bravo's consultant (and an A person) on
         # Alpha's job over Bravo's booking: the clash message must not name it.
@@ -233,6 +234,42 @@ class ScheduleMatrix(AccessMatrixBase):
         body = json.dumps(rows)
         self.assertNotIn(B_OTHER_PHASE, body)  # ...but not Bravo's item
         self.assertNotIn(B_PHASE, body)
+
+
+    def test_overlap_warning_names_own_units_bookings(self):
+        resp = self.http(self.a_scheduler).post(
+            reverse("create_scheduler_phase_slot")
+            + "?job={}&phase={}&batch_users={},{}".format(
+                self.job_a.pk, self.phase_a.pk, self.a_consultant.pk, self.borrowed.pk
+            ),
+            {
+                "user": self.a_consultant.pk,
+                "phase": self.phase_a.pk,
+                "deliveryRole": TimeSlotDeliveryRole.DELIVERY,
+                "start": self.start.strftime("%Y-%m-%d %H:%M:%S"),
+                "end": self.end.strftime("%Y-%m-%d %H:%M:%S"),
+            },
+        )
+        body = resp.content.decode()
+        self.assertIn("Alpha Phase", body)  # A's own booking is named
+        self.assertIn(B_PHASE, body)  # so is A's member's (borrowed) booking
+
+    def test_slot_labels_for_a_viewer(self):
+        from jobtracker.utils import BUSY_LABEL, UNAVAILABLE_LABEL, label_slots_for
+
+        leave = TimeSlot.objects.create(
+            user=self.b_consultant,
+            slot_type=TimeSlotType.get_builtin_object(DefaultTimeSlotTypes.LEAVE),
+            start=self.start + timedelta(days=2), end=self.end + timedelta(days=2),
+        )
+        slots = [self.a_slot, self.borrowed_slot, self.b_slot, self.b_other_slot, leave]
+
+        labels = [s.viewer_label for s in label_slots_for(self.a_scheduler, slots)]
+        self.assertEqual(labels, [str(self.a_slot), str(self.borrowed_slot),
+                                  BUSY_LABEL, BUSY_LABEL, UNAVAILABLE_LABEL])
+        # The borrowed guest may see job B, so B's booking on it, not B's other job.
+        labels = [s.viewer_label for s in label_slots_for(self.borrowed, slots)]
+        self.assertEqual(labels[2:], [str(self.b_slot), BUSY_LABEL, UNAVAILABLE_LABEL])
 
 
 class ClientAndProfileMatrix(AccessMatrixBase):

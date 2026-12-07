@@ -113,6 +113,89 @@ def viewable_schedule_user_pks(user):
     return pks
 
 
+BUSY_LABEL = "Busy"
+REDACTED_COLOUR = "#8a94a6"
+UNAVAILABLE_LABEL = "Unavailable"
+
+
+class SlotDetailVisibility:
+    """Whether ``viewer`` may see what a booking is (its phase / project /
+    leave type), or only that the person is busy.
+
+    They may when they can see that person's schedule (the global scheduler's
+    people rule) or the booking's job. Everything else someone could learn
+    about another person's time - clash warnings, the "other commitments" on
+    a job / phase schedule - is reduced to Busy / Unavailable. One instance
+    per request: it caches per job."""
+
+    def __init__(self, viewer, jobs=None):
+        """``jobs``: job pks the caller has already cleared (e.g. the job
+        whose schedule is being viewed)."""
+        self.viewer = viewer
+        self.people = viewable_schedule_user_pks(viewer)
+        self._jobs = {pk: True for pk in (jobs or ())}
+        self._phase_jobs = {}
+
+    def sees_person(self, user_id):
+        return user_id in self.people
+
+    def _sees_job(self, job):
+        if job.pk not in self._jobs:
+            self._jobs[job.pk] = can_view_job(self.viewer, job)
+        return self._jobs[job.pk]
+
+    def sees(self, slot):
+        if slot.user_id in self.people:
+            return True
+        if slot.phase_id:
+            return self._sees_job(slot.phase.job)
+        return False
+
+    def sees_job_id(self, job_id):
+        if job_id not in self._jobs:
+            job = Job.objects.select_related("unit").filter(pk=job_id).first()
+            self._jobs[job_id] = job is not None and can_view_job(self.viewer, job)
+        return self._jobs[job_id]
+
+    def load_phases(self, phase_ids):
+        """Fetch the jobs of ``phase_ids`` in one query (for :meth:`sees_ids`)."""
+        from .models import Phase
+
+        todo = set(phase_ids) - set(self._phase_jobs)
+        for phase in Phase.objects.filter(pk__in=todo).select_related("job__unit"):
+            self._phase_jobs[phase.pk] = phase.job
+
+    def sees_ids(self, user_id, phase_id=None):
+        """:meth:`sees` for a stored snapshot (ids, not a slot)."""
+        if user_id in self.people:
+            return True
+        if phase_id:
+            if phase_id not in self._phase_jobs:
+                self.load_phases([phase_id])
+            job = self._phase_jobs.get(phase_id)
+            return job is not None and self._sees_job(job)
+        return False
+
+    @staticmethod
+    def hidden_label(slot):
+        return BUSY_LABEL if slot.slot_type.is_working else UNAVAILABLE_LABEL
+
+
+def label_slots_for(viewer, slots):
+    """``slots`` as a list, each with ``viewer_label``: the booking's name if
+    ``viewer`` may see it (:class:`SlotDetailVisibility`), else Busy /
+    Unavailable. Used by clash warnings, so a scheduler can book a borrowed
+    person without learning what they're doing for another unit."""
+    if hasattr(slots, "select_related"):
+        slots = slots.select_related("slot_type", "phase__job__unit", "phase__job__client", "project")
+    vis = SlotDetailVisibility(viewer)
+    out = []
+    for slot in slots:
+        slot.viewer_label = str(slot) if vis.sees(slot) else vis.hidden_label(slot)
+        out.append(slot)
+    return out
+
+
 def user_has_unit_perms(user, perms, obj=None, accept_global_perms=False, any_perm=False):
     """The permission test behind the unit/job ``*_or_403`` decorators.
 

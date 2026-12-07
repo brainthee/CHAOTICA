@@ -46,6 +46,7 @@ from ..utils import (
     job_assigned_role_map,
     phase_assigned_role_map,
     can_view_job_schedule,
+    label_slots_for,
     viewable_schedule_user_pks,
     user_has_unit_perms,
 )
@@ -1026,7 +1027,7 @@ def _check_overlaps(slot, slots, request, force=False, overrides=None):
             "logic_checks_can_bypass": False,
             "logic_checks_feedback": loader.render_to_string(
                 "partials/scheduler/logicchecks/unavailable.html",
-                {"slot": slot, "unavailable_slots": unavailable},
+                {"slot": slot, "unavailable_slots": label_slots_for(request.user, unavailable)},
                 request=request),
         }
     if force:
@@ -1038,7 +1039,8 @@ def _check_overlaps(slot, slots, request, force=False, overrides=None):
         "logic_checks_can_bypass": True,
         "logic_checks_feedback": loader.render_to_string(
             "partials/scheduler/logicchecks/overlaps.html",
-            {"slot": slot, "overlapping_slots": slots}, request=request),
+            {"slot": slot, "overlapping_slots": label_slots_for(request.user, slots)},
+            request=request),
     }
 
 
@@ -2240,7 +2242,7 @@ def _move_overlap_check(request, plan, force, overrides):
         overlaps = (
             TimeSlot.objects.filter(user_id=slot.user_id, end__gt=start, start__lt=end)
             .exclude(pk__in=moved_pks)
-            .select_related("slot_type", "user", "phase", "project")
+            .select_related("slot_type", "user", "phase__job", "project")
         )
         for other in overlaps:
             clashes.append(other)
@@ -2258,7 +2260,7 @@ def _move_overlap_check(request, plan, force, overrides):
         "logic_checks_can_bypass": not blocking,
         "logic_checks_feedback": loader.render_to_string(
             "partials/scheduler/logicchecks/move_overlaps.html",
-            {"clashes": unique, "blocking": blocking},
+            {"clashes": label_slots_for(request.user, unique), "blocking": blocking},
             request=request,
         ),
     }
