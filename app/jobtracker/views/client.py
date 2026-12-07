@@ -1,12 +1,12 @@
 from chaotica_utils.mixins import SecurePermissionRequiredMixin as PermissionRequiredMixin, ObjectActivityMixin
 import csv
 from ..selectors.clients import framework_usage
+from ..policy import PolicyContext
 from django.http import (
     JsonResponse,
     HttpResponse,
 )
 from django.shortcuts import get_object_or_404, redirect
-from guardian.shortcuts import get_objects_for_user
 from chaotica_utils.decorators import permission_required_or_403
 from django.views.decorators.http import (
     require_http_methods,
@@ -65,6 +65,11 @@ class ClientListView(ClientBaseView, ListView):
     to access all job objects"""
 
 
+def visible_client_jobs(user, client):
+    """``client``'s jobs that ``user`` may view (the job list / API rule)."""
+    return PolicyContext(user).scope("job.view", client.jobs.all())
+
+
 class ClientDetailView(ObjectActivityMixin, ClientBaseView, DetailView):
     """View to list the details from one job.
     Use the 'job' variable in the template to access
@@ -74,11 +79,9 @@ class ClientDetailView(ObjectActivityMixin, ClientBaseView, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super(ClientDetailView, self).get_context_data(**kwargs)
-        # get a list of jobs we're allowed to view...
-        my_jobs = get_objects_for_user(
-            self.request.user, "jobtracker.view_job", context["client"].jobs.all()
-        )
-        context["allowedJobs"] = my_jobs
+        # Only the jobs the viewer may open: a client shared between units
+        # mustn't list (or count) the other units' work.
+        context["client_jobs"] = visible_client_jobs(self.request.user, context["client"])
 
         # Bulk-compute framework allocation stats (1 query instead of 3N)
         frameworks = list(context["client"].framework_agreements.all())
@@ -268,8 +271,14 @@ def client_schedule_export(request, slug):
             messages.error(request, "Invalid date range.")
             return redirect("client_detail", slug=client.slug)
 
+        # Only jobs whose schedule the requester may view.
+        policy = PolicyContext(request.user)
+        jobs = [
+            j.pk for j in visible_client_jobs(request.user, client)
+            if policy.can("job.view_schedule", j)
+        ]
         qs = TimeSlot.objects.filter(
-            phase__job__client=client,
+            phase__job__in=jobs,
             start__date__gte=start_date,
             end__date__lte=end_date,
         )

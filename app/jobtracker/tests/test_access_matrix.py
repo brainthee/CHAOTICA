@@ -346,11 +346,28 @@ class ClientAndProfileMatrix(AccessMatrixBase):
         resp = self.http(self.a_consultant).get(reverse("client_detail", kwargs={"slug": self.client_obj.slug}))
         self.assertEqual(resp.status_code, 200)
 
-    @expectedFailure_L("L4")
     def test_shared_client_page_hides_other_units_jobs(self):
         resp = self.http(self.a_consultant).get(reverse("client_detail", kwargs={"slug": self.client_obj.slug}))
         self.assertContains(resp, "Alpha Job")
         self.assertNotContains(resp, B_JOB)
+
+    def test_client_schedule_export_only_has_viewable_jobs(self):
+        import io
+
+        from openpyxl import load_workbook
+
+        resp = self.http(self.a_consultant).post(
+            reverse("client_schedule_export", kwargs={"slug": self.client_obj.slug}),
+            {"start_date": (self.start - timedelta(days=1)).date().isoformat(),
+             "end_date": (self.end + timedelta(days=3)).date().isoformat()},
+        )
+        self.assertEqual(resp.status_code, 200)
+        content = b"".join(resp.streaming_content) if resp.streaming else resp.content
+        wb = load_workbook(io.BytesIO(content))
+        cells = " ".join(str(c.value) for ws in wb for row in ws.iter_rows() for c in row if c.value)
+        self.assertIn("Alpha Phase", cells)
+        self.assertNotIn(B_PHASE, cells)
+        self.assertNotIn(B_OTHER_PHASE, cells)
 
     @expectedFailure_L("L5")
     def test_profile_hides_jobs_the_viewer_cant_see(self):
