@@ -94,11 +94,14 @@ def _verify_slot_unit_access(request, slot):
     Covers TimeSlot (phase / project / internal) and TimeSlotComment (user-only).
     Raises PermissionDenied when the slot is governed by unit(s) the user cannot
     schedule. Mirrors the per-resource check in ``clear_scheduler_range``."""
-    units = _slot_units(slot)
-    if units and not any(
-        request.user.has_perm("jobtracker.can_schedule_job", u) for u in units
-    ):
+    if not _can_schedule_slot(request.user, slot):
         raise PermissionDenied
+
+
+def _can_schedule_slot(user, slot):
+    """Whether ``user`` may schedule the unit(s) governing ``slot``."""
+    units = _slot_units(slot)
+    return not units or any(user.has_perm("jobtracker.can_schedule_job", u) for u in units)
 
 
 def _verify_unit_schedulable(request, unit):
@@ -1297,6 +1300,19 @@ def _create_delivery_single(request, base, force):
                 start__lt=base.end, end__gt=base.start, slot_type_id__in=cleared_types
             ).exclude(TimeSlot.rm_managed_q())
         )
+        # Only bookings the scheduler may change can be cleared: clearing a
+        # borrowed person's work for another unit would delete that unit's
+        # schedule (and they can't see it to know what they removed).
+        blocked = [s for s in doomed if not _can_schedule_slot(request.user, s)]
+        if blocked:
+            return {
+                "form_is_valid": False,
+                "logic_checks_failed": True,
+                "logic_checks_can_bypass": False,
+                "logic_checks_feedback": loader.render_to_string(
+                    "partials/scheduler/logicchecks/clear_not_allowed.html",
+                    {"count": len(blocked)}, request=request),
+            }
         cleared = [schedule_history.snapshot(s) for s in doomed]
         if cleared:
             _note_override(overrides, "cleared {} booking{}".format(

@@ -88,7 +88,7 @@ When a delivery booking (for a single person) overlaps existing slots in the ran
 
 - **Book around** — skip the occupied days and book only the free working days, splitting the booking into multiple slots as needed. Weekends/holidays inside a run don't split it; a busy working day does.
 - **Schedule over** — book one slot across the whole range on top of what's there (deliberate double‑booking).
-- **Clear & book (destructive)** — delete the overlapping **delivery and project** work in the range, then book the whole range. **Leave, sick, bank holidays and other internal time are always kept** — the new booking sits on top of those. The cleared (and split) slots are recorded in the same change, so a single **Undo** brings them back.
+- **Clear & book (destructive)** — delete the overlapping **delivery and project** work in the range, then book the whole range. **Leave, sick, bank holidays and other internal time are always kept** — the new booking sits on top of those. The cleared (and split) slots are recorded in the same change, so a single **Undo** brings them back. If any of that work is on a job you can't schedule (for example, the person is borrowed from another unit), *Clear & book* is refused — book around or over it instead.
 
 *Schedule over* and *Clear & book* count as overriding the overlap warning: the optional reason box in the chooser is recorded with the change.
 

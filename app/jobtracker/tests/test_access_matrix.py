@@ -254,6 +254,33 @@ class ScheduleMatrix(AccessMatrixBase):
         self.assertIn("Alpha Phase", body)  # A's own booking is named
         self.assertIn(B_PHASE, body)  # so is A's member's (borrowed) booking
 
+    def _book_destructively(self, person):
+        return self.http(self.a_scheduler).post(
+            reverse("create_scheduler_phase_slot")
+            + "?job={}&phase={}&resource_id={}".format(self.job_a.pk, self.phase_a.pk, person.pk),
+            {
+                "user": person.pk,
+                "phase": self.phase_a.pk,
+                "deliveryRole": TimeSlotDeliveryRole.DELIVERY,
+                "start": self.start.strftime("%Y-%m-%d %H:%M:%S"),
+                "end": self.end.strftime("%Y-%m-%d %H:%M:%S"),
+                "overlap_mode": "destructive",
+            },
+        )
+
+    def test_clear_and_book_cant_delete_another_units_bookings(self):
+        # Booking the borrowed person "clearing" their day would delete
+        # Bravo's booking, which A's scheduler can't schedule (or see).
+        resp = self._book_destructively(self.borrowed)
+        self.assertFalse(resp.json()["form_is_valid"])
+        self.assertNotIn(B_PHASE, resp.content.decode())
+        self.assertTrue(TimeSlot.objects.filter(pk=self.borrowed_slot.pk).exists())
+
+    def test_clear_and_book_clears_own_units_bookings(self):
+        resp = self._book_destructively(self.a_consultant)
+        self.assertTrue(resp.json()["form_is_valid"])
+        self.assertFalse(TimeSlot.objects.filter(pk=self.a_slot.pk).exists())
+
     def test_slot_labels_for_a_viewer(self):
         from jobtracker.utils import BUSY_LABEL, UNAVAILABLE_LABEL, label_slots_for
 
