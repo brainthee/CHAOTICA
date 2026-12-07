@@ -49,7 +49,9 @@
                      {{ feedback_form.techqa_report_rating|as_crispy_field }}
                   </form>
                {% else %}
-                  {% if phase.techqa_report_rating == None %}
+                  {% if phase.techqa_report_rating == None and not phase.should_do_qa %}
+                  <span class="badge badge-phoenix badge-phoenix-secondary" title="No reports, or the report is left on client site">QA not tracked</span>
+                  {% elif phase.techqa_report_rating == None %}
                   <span class="badge badge-phoenix badge-phoenix-secondary">No Feedback Yet</span>
                   {% else %}
                   {% include 'partials/feedback_stars.html' with feedback=phase.techqa_report_rating feedbackStr=phase.get_techqa_report_rating_display %}
@@ -82,7 +84,9 @@
                </form>
 
                {% else %}
-                  {% if phase.techqa_report_rating == None %}
+                  {% if phase.presqa_report_rating == None and not phase.should_do_qa %}
+                  <span class="badge badge-phoenix badge-phoenix-secondary" title="No reports, or the report is left on client site">QA not tracked</span>
+                  {% elif phase.presqa_report_rating == None %}
                   <span class="badge badge-phoenix badge-phoenix-secondary">No Feedback Yet</span>
                   {% else %}
                   {% include 'partials/feedback_stars.html' with feedback=phase.presqa_report_rating feedbackStr=phase.get_presqa_report_rating_display %}
