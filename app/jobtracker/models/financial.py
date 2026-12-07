@@ -14,11 +14,14 @@ class BillingCodeManager(models.Manager):
         Closes the prior exposure gap where every authenticated user could see
         every client's codes. A user reaches:
 
-        * client-less (internal / shared) codes, and
-        * codes whose client has a job in an organisational unit the user can
-          view jobs in.
+        * client-less (internal / shared) codes,
+        * codes on a job or phase the user can see, and
+        * a client's codes not yet on any job / phase, when the client has a
+          job in an organisational unit the user can view jobs in (so they
+          can be picked).
 
-        Superusers see everything.
+        A code that's only on another unit's work stays hidden, even when the
+        client is shared. Superusers see everything.
         """
         qs = self.get_queryset()
         if not user.is_authenticated:
@@ -26,13 +29,25 @@ class BillingCodeManager(models.Manager):
         if user.is_superuser:
             return qs
         from guardian.shortcuts import get_objects_for_user
+        from ..policy import PolicyContext
+        from .job import Job
         from .orgunit import OrganisationalUnit
 
         units = get_objects_for_user(
             user, "jobtracker.can_view_jobs", klass=OrganisationalUnit
         )
+        jobs = PolicyContext(user).scope("job.view", Job.objects.all()).values("pk")
+        on_job = BillingCodeAssignment.objects.filter(
+            Q(job__isnull=False) | Q(phase__isnull=False)
+        )
+        on_visible_job = on_job.filter(Q(job__in=jobs) | Q(phase__job__in=jobs))
         return qs.filter(
-            Q(client__isnull=True) | Q(client__jobs__unit__in=units)
+            Q(client__isnull=True)
+            | Q(pk__in=on_visible_job.values("code_id"))
+            | (
+                Q(client__jobs__unit__in=units)
+                & ~Q(pk__in=on_job.values("code_id"))
+            )
         ).distinct()
 
 

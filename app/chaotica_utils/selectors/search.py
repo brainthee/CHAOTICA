@@ -95,8 +95,12 @@ def site_search(user, q, limit=DEFAULT_LIMIT, policy=None):
             )[:limit]
         ),
         "clients": list(by_name(Client, "jobtracker.view_client")[:limit]),
+        # view_billingcode, and only codes the user can reach (a shared
+        # client's codes for another unit's work stay hidden).
         "billing_codes": list(
-            by_name(BillingCode, "jobtracker.view_billingcode", "code")[:limit]
+            by_name(BillingCode, "jobtracker.view_billingcode", "code").filter(
+                pk__in=BillingCode.objects.for_user(user).values("pk")
+            )[:limit]
         ),
         "services": list(by_name(Service, "jobtracker.view_service")[:limit]),
         "skills": list(

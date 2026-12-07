@@ -393,6 +393,34 @@ class FilterAndLookupMatrix(AccessMatrixBase):
         self.assertEqual(self.http(nobody).get(url, {"term": "Bravo"}).json()["results"], [])
 
 
+class BillingCodeMatrix(AccessMatrixBase):
+    def test_shared_clients_codes_follow_the_work(self):
+        from jobtracker.models import BillingCode, BillingCodeAssignment
+
+        a_code = BillingCode.objects.create(code="SHARED-ALPHA", client=self.client_obj)
+        b_code = BillingCode.objects.create(code="SHARED-BRAVO", client=self.client_obj)
+        spare = BillingCode.objects.create(code="SHARED-SPARE", client=self.client_obj)
+        BillingCodeAssignment.objects.create(code=a_code, job=self.job_a)
+        BillingCodeAssignment.objects.create(code=b_code, phase=self.phase_b)
+
+        alpha = set(BillingCode.objects.for_user(self.a_consultant))
+        self.assertIn(a_code, alpha)
+        self.assertIn(spare, alpha)  # not on any work yet: can be picked
+        self.assertNotIn(b_code, alpha)
+        self.assertIn(b_code, set(BillingCode.objects.for_user(self.b_consultant)))
+
+    def test_search_only_returns_reachable_codes(self):
+        from chaotica_utils.selectors.search import site_search
+        from guardian.shortcuts import assign_perm
+        from jobtracker.models import BillingCode, BillingCodeAssignment
+
+        b_code = BillingCode.objects.create(code="SHARED-BRAVO", client=self.client_obj)
+        BillingCodeAssignment.objects.create(code=b_code, job=self.job_b)
+        assign_perm("jobtracker.view_billingcode", self.a_consultant)
+        user = User.objects.get(pk=self.a_consultant.pk)
+        self.assertEqual(site_search(user, "shared-bravo")["billing_codes"], [])
+
+
 class TeamMatrix(AccessMatrixBase):
     def test_team_debrief_shows_other_units_work_as_busy(self):
         # Anyone may create a team and add anyone; the owner mustn't see
