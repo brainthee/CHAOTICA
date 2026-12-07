@@ -115,7 +115,8 @@ def session_status(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def user_invite(request):
-    if not config.INVITE_ENABLED:
+    # Inviting someone creates an account: a user-management right.
+    if not config.INVITE_ENABLED or not request.user.has_perm("chaotica_utils.manage_user"):
         return HttpResponseForbidden()
     data = {}
     data["form_is_valid"] = False

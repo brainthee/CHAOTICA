@@ -111,3 +111,25 @@ class ReportCategoryGateTests(GateBase):
         self.assertEqual(resp.status_code, 302)
         self.assertTrue(ReportCategory.objects.filter(name="Mine").exists())
 
+
+class InviteGateTests(GateBase):
+    """R1: inviting someone needs the user-management permission."""
+
+    def post(self, user):
+        return self.http(user).post(reverse("user_invite"), {"invited_email": "new@test.com"})
+
+    def test_user_without_permission_is_refused(self):
+        from chaotica_utils.models import UserInvitation
+
+        self.assertEqual(self.http(self.nobody).get(reverse("user_invite")).status_code, 403)
+        self.assertEqual(self.post(self.nobody).status_code, 403)
+        self.assertFalse(UserInvitation.objects.exists())
+
+    def test_user_manager_can_invite(self):
+        user = self.grant(self.nobody, "chaotica_utils.manage_user")
+        self.assertEqual(self.http(user).get(reverse("user_invite")).status_code, 200)
+
+    @override_config(INVITE_ENABLED=False)
+    def test_switched_off_refuses_everyone(self):
+        user = self.grant(self.nobody, "chaotica_utils.manage_user")
+        self.assertEqual(self.http(user).get(reverse("user_invite")).status_code, 403)

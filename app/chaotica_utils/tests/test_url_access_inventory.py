@@ -177,9 +177,6 @@ OPEN_TO_ANY_USER = {
     "wizard_select_data_area",
     "view_stats",  # empty template
     "view_reports",  # empty template
-    # Any signed-in user may invite while INVITE_ENABLED (default on).
-    # REVIEW R1: confirm that's intended.
-    "user_invite",
     "job_level_list",  # level names and head counts (reference data)
     # Autocompletes
     "user-autocomplete",
