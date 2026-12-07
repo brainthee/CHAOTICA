@@ -368,6 +368,16 @@ class ScheduleMatrix(AccessMatrixBase):
         self.assertEqual(labels[2:], [str(self.b_slot), BUSY_LABEL, UNAVAILABLE_LABEL])
 
 
+class FilterAndLookupMatrix(AccessMatrixBase):
+    def test_project_lookup_follows_the_project_list_rule(self):
+        from jobtracker.models import Project
+
+        Project.objects.create(unit=self.bravo, title="Bravo Project", created_by=self.root)
+        url = reverse("project-autocomplete")
+        nobody = User.objects.create_user(email="nobody@test.com", password="pw12345")
+        self.assertEqual(self.http(nobody).get(url, {"term": "Bravo"}).json()["results"], [])
+
+
 class TeamMatrix(AccessMatrixBase):
     def test_team_debrief_shows_other_units_work_as_busy(self):
         # Anyone may create a team and add anyone; the owner mustn't see

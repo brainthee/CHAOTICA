@@ -182,8 +182,7 @@ OPEN_TO_ANY_USER = {
     "user-autocomplete",
     "org-unit-autocomplete",
     "org-unit-role-autocomplete",
-    # KNOWN LEAK L9: returns every unit's project titles.
-    "project-autocomplete",
+    "project-autocomplete",  # the project list's rule
 }
 
 # Of those, the ones allowed to return rows to a user with no permissions:
@@ -196,8 +195,6 @@ ROWS_ALLOWED = {
     "org-unit-autocomplete",
     "org-unit-role-autocomplete",
     "timeslot-type-list",
-    # KNOWN LEAK L9: project titles from every unit.
-    "project-autocomplete",
 }
 
 # Routes that currently 500 for an unknown id (should 404) - tracked, not

@@ -184,6 +184,9 @@ _CAN = {
     "phase.view": lambda p, phase: _can_view_job(p, phase.job),
     "phase.update": lambda p, phase: p.job_perm("jobtracker.can_update_job", phase),
     "user.view": _can_view_user,
+    "project.view": lambda p, project: _scope_projects(
+        p, type(project).objects.filter(pk=project.pk)
+    ).exists(),
     # The profile page: any user holding a global role (UserDetailView).
     "user.view_profile": lambda p, target: p.user.is_superuser
     or p.user.groups.exists(),

@@ -221,9 +221,10 @@ class ProjectViewSet(BaseReadOnlyAPIViewSet):
     @action(detail=True, methods=["get"], filter_backends=[], pagination_class=None)
     def schedule(self, request, pk=None):
         project = self.get_object()
-        # As the project page's schedule tab: global view_project.
-        if not request.user.has_perm("jobtracker.view_project"):
-            raise PermissionDenied("You can't view project schedules.")
+        # The project list's rule (view_project, or being on its team); the
+        # team's other work is drawn as Busy where the viewer can't see it.
+        if not self.policy.can("project.view", project):
+            raise PermissionDenied("You can't view this project's schedule.")
         from ....views.project import _project_scheduled_users
 
         start, end = parse_schedule_window(request)

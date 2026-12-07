@@ -2,6 +2,7 @@ import re
 
 from django.http import JsonResponse
 from django.db.models import Q
+from ..policy import PolicyContext
 from django.db.models.functions import Lower
 from django_select2.views import AutoResponseView
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -204,7 +205,8 @@ class ProjectAutocomplete(AutoResponseView):
         self.page_size = int(request.GET.get('page_size', 20))
         self.page = int(request.GET.get('page', 1))
 
-        qs = Project.objects.all().order_by('-id')
+        # The projects the visitor may see (the project list / API rule).
+        qs = PolicyContext(request.user).scope("project.view", Project.objects.all()).order_by('-id')
         if self.term:
             qs = qs.filter(
                 Q(title__iregex=SEARCH_REGEX.format(re.escape(self.term))) |
