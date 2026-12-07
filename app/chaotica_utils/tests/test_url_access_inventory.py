@@ -177,10 +177,10 @@ OPEN_TO_ANY_USER = {
     "wizard_select_data_area",
     "view_stats",  # empty template
     "view_reports",  # empty template
-    "job_level_list",  # level names and head counts (reference data)
     # Any signed-in user may invite while INVITE_ENABLED (default on).
     # REVIEW R1: confirm that's intended.
     "user_invite",
+    "job_level_list",  # level names and head counts (reference data)
     # Autocompletes
     "user-autocomplete",
     "org-unit-autocomplete",
@@ -206,9 +206,6 @@ ROWS_ALLOWED = {
 # Routes that currently 500 for an unknown id (should 404) - tracked, not
 # allowed to grow.
 KNOWN_ERRORS = {
-    # KNOWN BUG B2: any signed-in user can create report categories (no
-    # permission check); GET renders a template that doesn't exist.
-    "create_category",
 }
 
 

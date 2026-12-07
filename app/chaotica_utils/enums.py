@@ -109,6 +109,8 @@ class GlobalRoles:
                 "jobtracker.add_project",
                 "jobtracker.change_project",
                 "jobtracker.delete_project",
+                # Reports
+                "reporting.add_reportcategory",
             ],
         ),
         (

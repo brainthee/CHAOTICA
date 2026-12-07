@@ -87,3 +87,27 @@ class PhaseFeedbackGateTests(GateBase):
         self.assertEqual(c.get(self.url("phase_feedback_edit")).status_code, 200)
         self.assertEqual(c.post(self.url("phase_feedback_delete")).status_code, 200)
         self.assertFalse(type(self.feedback).objects.filter(pk=self.feedback.pk).exists())
+
+
+class ReportCategoryGateTests(GateBase):
+    """B2: creating report categories needs ``reporting.add_reportcategory``."""
+
+    def test_user_without_permission_is_refused(self):
+        from reporting.models import ReportCategory
+
+        resp = self.http(self.nobody).post(reverse("reporting:create_category"), {"name": "Mine"})
+        self.assertEqual(resp.status_code, 403)
+        self.assertFalse(ReportCategory.objects.filter(name="Mine").exists())
+
+    def test_get_isnt_a_page(self):
+        user = self.grant(self.nobody, "reporting.add_reportcategory")
+        self.assertEqual(self.http(user).get(reverse("reporting:create_category")).status_code, 405)
+
+    def test_permission_holder_can_create(self):
+        from reporting.models import ReportCategory
+
+        user = self.grant(self.nobody, "reporting.add_reportcategory")
+        resp = self.http(user).post(reverse("reporting:create_category"), {"name": "Mine"})
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(ReportCategory.objects.filter(name="Mine").exists())
+

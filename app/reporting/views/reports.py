@@ -1,5 +1,6 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
+from django.core.exceptions import PermissionDenied
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from chaotica_utils.mixins import ObjectActivityMixin
@@ -333,11 +334,13 @@ def toggle_favorite(request, uuid):
 
 
 @login_required
-@require_http_methods(["GET", "POST"])
+@require_POST
 def create_category(request):
     """
-    Create a new report category
+    Create a new report category (the form is a modal on the report list).
     """
+    if not request.user.has_perm('reporting.add_reportcategory'):
+        raise PermissionDenied
     if request.method == 'POST':
         name = request.POST.get('name', '').strip()
         description = request.POST.get('description', '').strip()
@@ -359,8 +362,3 @@ def create_category(request):
         
         messages.success(request, f"Category '{name}' created successfully.")
         return redirect('reporting:report_list')
-    
-    # Show form
-    return render(request, 'reporting/category_form.html', {
-        'categories': ReportCategory.objects.all(),
-    })

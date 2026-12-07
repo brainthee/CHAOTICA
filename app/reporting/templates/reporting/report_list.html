@@ -220,11 +220,13 @@
     </div>
   </div>
   
+  {% if perms.reporting.add_reportcategory %}
   <div class="text-end mb-4">
     <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#createCategoryModal">
       <i class="fas fa-folder-plus me-1"></i> Create Category
     </button>
   </div>
+  {% endif %}
 </div>
 
 <!-- Create Category Modal -->
