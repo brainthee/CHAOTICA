@@ -205,7 +205,38 @@ def _fmt_range(start_iso, end_iso):
     return start or end
 
 
-def describe_action_details(action, labels):
+# Snapshot fields that say what a booking is (kept only for sides the viewer
+# may see; times and the person stay).
+_DETAIL_FIELDS = ("phase_id", "project_id", "slot_type_id", "deliveryRole", "is_onsite")
+
+
+def visible_payload(action, vis):
+    """``action.payload`` as ``vis`` (a :class:`~jobtracker.utils.SlotDetailVisibility`)
+    may see it: items about people / work the viewer can't see are dropped,
+    and a side of a change the viewer can't see loses what it was (e.g. a
+    booking moved onto another unit's job shows only that it moved)."""
+    out = []
+    for item in action.payload or []:
+        if item.get("model") == "timeslotcomment":
+            uids = {(item.get(side) or {}).get("user_id") for side in ("before", "after")}
+            if any(vis.sees_person(uid) for uid in uids if uid):
+                out.append(item)
+            continue
+        sides, seen = {}, False
+        for side in ("before", "after"):
+            fields = item.get(side)
+            if fields is None:
+                sides[side] = None
+            elif vis.sees_ids(fields.get("user_id"), fields.get("phase_id")):
+                sides[side], seen = fields, True
+            else:
+                sides[side] = {k: v for k, v in fields.items() if k not in _DETAIL_FIELDS}
+        if seen:
+            out.append(dict(item, **sides))
+    return out
+
+
+def describe_action_details(action, labels, payload=None):
     """Field-level change lines for an action, e.g.
     ``[{"label": "When", "from": "...", "to": "..."}]``. ``labels`` is the
     resolved map from :func:`build_label_maps`; missing ids degrade to blank."""
@@ -213,7 +244,7 @@ def describe_action_details(action, labels):
 
     roles = dict(TimeSlotDeliveryRole.CHOICES)
     lines = []
-    for item in action.payload or []:
+    for item in (action.payload or []) if payload is None else payload:
         before, after = item.get("before"), item.get("after")
         if before is None and after is None:
             continue

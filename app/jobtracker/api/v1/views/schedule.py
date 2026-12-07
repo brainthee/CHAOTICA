@@ -354,22 +354,37 @@ class ScheduleViewSet(ApiV1Mixin, viewsets.ViewSet):
         # Inclusive of the whole "to" day: bound is the start of the next day.
         to_day = _parse_day_start(request.query_params.get("to"))
         created_to = (to_day + timedelta(days=1)) if to_day else None
+        job_id = parse_int_param(request, "job")
+        phase_id = parse_int_param(request, "phase")
         history = schedule_history(
             request.user,
-            job_id=parse_int_param(request, "job"),
-            phase_id=parse_int_param(request, "phase"),
+            job_id=job_id,
+            phase_id=phase_id,
             user_id=parse_int_param(request, "user"),
             created_from=created_from,
             created_to=created_to,
         )
         # Resolve all referenced ids to labels in one batch so the serializer's
         # per-action detail lines don't run a query each.
-        labels = build_label_maps(collect_payload_refs(history))
+        refs = collect_payload_refs(history)
+        labels = build_label_maps(refs)
+        # Each item of an action is shown only if the viewer may see it (an
+        # action can touch several people and jobs). A job / phase scope has
+        # already been checked by schedule_history.
+        scoped_jobs = [job_id] if job_id else []
+        if phase_id and history:
+            scoped_jobs.append(history[0].job_id)
+        vis = SlotDetailVisibility(request.user, jobs=scoped_jobs)
+        vis.load_phases(refs["phase"])
         return Response(
             ScheduleActionSerializer(
                 history,
                 many=True,
-                context={"request": request, "schedule_labels": labels},
+                context={
+                    "request": request,
+                    "schedule_labels": labels,
+                    "slot_visibility": vis,
+                },
             ).data
         )
 

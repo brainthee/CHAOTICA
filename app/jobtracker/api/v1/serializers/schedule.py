@@ -282,6 +282,32 @@ class ScheduleActionSerializer(serializers.Serializer):
     def get_can_revert(self, action) -> bool:
         return action.can_revert(self.context["request"].user)
 
+    def _payload(self, action):
+        """The items the viewer may see (``slot_visibility`` in the context;
+        the whole payload without one)."""
+        from ....schedule_history import visible_payload
+
+        vis = self.context.get("slot_visibility")
+        if vis is None:
+            return action.payload or []
+        cache = self.context.setdefault("_visible_payloads", {})
+        if action.pk not in cache:
+            cache[action.pk] = visible_payload(action, vis)
+        return cache[action.pk]
+
+    def to_representation(self, action):
+        data = super().to_representation(action)
+        payload = self._payload(action)
+        if len(payload) != len(action.payload or []):
+            # Don't count (or name the job of) what the viewer can't see.
+            from ....schedule_history import _summarise
+
+            data["summary"] = _summarise(action.action_type, payload)
+            vis = self.context.get("slot_visibility")
+            if action.job_id and not vis.sees_job_id(action.job_id):
+                data["job"] = data["phase"] = None
+        return data
+
     @extend_schema_field(serializers.ListField(child=serializers.DictField()))
     def get_items(self, action):
         """``[{model, id, change: added|changed|removed}]``"""
@@ -289,7 +315,7 @@ class ScheduleActionSerializer(serializers.Serializer):
 
         return [
             {"model": item["model"], "id": item["pk"], "change": _describe_item(item)}
-            for item in action.payload or []
+            for item in self._payload(action)
         ]
 
     @extend_schema_field(serializers.ListField(child=serializers.DictField()))
@@ -301,7 +327,7 @@ class ScheduleActionSerializer(serializers.Serializer):
         labels = self.context.get("schedule_labels") or {
             "user": {}, "slot_type": {}, "phase": {}, "project": {}
         }
-        return describe_action_details(action, labels)
+        return describe_action_details(action, labels, payload=self._payload(action))
 
 
 class ScheduleDeltaSerializer(serializers.Serializer):

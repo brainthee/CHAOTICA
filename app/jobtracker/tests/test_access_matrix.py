@@ -260,7 +260,6 @@ class ScheduleMatrix(AccessMatrixBase):
         self.assertIn("Overlapping", body)  # the clash is reported...
         self.assertNotIn(B_PHASE, body)  # ...without naming Bravo's work
 
-    @expectedFailure_L("L3")
     def test_history_doesnt_reveal_another_units_items(self):
         # One action that moves A's consultant's booking and moves Bravo's
         # booking between Bravo's phases (labels appear on "Work" changes).
