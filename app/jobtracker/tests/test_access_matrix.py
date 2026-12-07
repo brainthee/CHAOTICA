@@ -369,17 +369,32 @@ class ClientAndProfileMatrix(AccessMatrixBase):
         self.assertNotIn(B_PHASE, cells)
         self.assertNotIn(B_OTHER_PHASE, cells)
 
-    @expectedFailure_L("L5")
     def test_profile_hides_jobs_the_viewer_cant_see(self):
         resp = self.http(self.a_consultant).get(reverse("user_profile", kwargs={"email": self.b_consultant.email}))
         self.assertNotContains(resp, B_JOB)
 
-    @expectedFailure_L("L5")
     def test_feedback_summary_needs_permission(self):
         resp = self.http(self.a_consultant).get(
             reverse("user_feedback_summary", kwargs={"email": self.b_consultant.email})
         )
         self.assertIn(resp.status_code, (403, 404))
+
+
+    def test_profile_still_lists_shared_work(self):
+        # Bravo's consultant sees their own jobs on their own profile.
+        resp = self.http(self.b_consultant).get(reverse("user_profile", kwargs={"email": self.b_consultant.email}))
+        self.assertContains(resp, B_JOB)
+
+    def test_feedback_summary_for_self_and_manager(self):
+        url = reverse("user_feedback_summary", kwargs={"email": self.b_consultant.email})
+        self.assertEqual(self.http(self.b_consultant).get(url).status_code, 200)
+        User.objects.filter(pk=self.b_consultant.pk).update(manager=self.a_consultant)
+        self.assertEqual(self.http(self.a_consultant).get(url).status_code, 200)
+
+    def test_profile_hides_stats_from_people_who_cant_see_the_schedule(self):
+        resp = self.http(self.a_consultant).get(reverse("user_profile", kwargs={"email": self.b_consultant.email}))
+        self.assertNotIn("stats", resp.context)
+        self.assertNotContains(resp, reverse("user_feedback_summary", kwargs={"email": self.b_consultant.email}))
 
 
 class UnitPermissionMatrix(AccessMatrixBase):

@@ -12,6 +12,7 @@ from django.http import (
 )
 from django.core.exceptions import PermissionDenied
 import json
+from jobtracker.policy import PolicyContext
 from ..forms import (
     ChaoticaUserForm,
     EditProfileForm,
@@ -131,12 +132,31 @@ class UserDetailView(UserBaseView, DetailView):
         if "org" not in context:
             context["org"] = None
 
-        context["stats"] = self.get_object().get_stats(
-            context["org"], context["start_date"], context["end_date"]
-        )
-        context["stats_json"] = json.dumps(
-            context["stats"], indent=4, sort_keys=True, default=str
-        )
+        profile = self.get_object()
+        viewer = self.request.user
+        context["can_view_allocation"] = profile.can_be_managed_by(viewer)
+        # Same rule as the Schedule tab's feeds and the schedule export.
+        try:
+            _get_schedule_viewable_user(self.request, profile.email)
+            context["can_view_schedule"] = True
+        except PermissionDenied:
+            context["can_view_schedule"] = False
+        # Utilisation / availability are drawn from the schedule: for the
+        # person, their managers, and those who may see their schedule.
+        context["can_view_stats"] = context["can_view_schedule"] or context["can_view_allocation"]
+        context["can_view_feedback"] = can_view_feedback_summary(viewer, profile)
+        if context["can_view_stats"]:
+            context["stats"] = profile.get_stats(
+                context["org"], context["start_date"], context["end_date"]
+            )
+            context["stats_json"] = json.dumps(
+                context["stats"], indent=4, sort_keys=True, default=str
+            )
+        # Only the jobs / reports the viewer may open (D8: people are public,
+        # what they work on isn't).
+        policy = PolicyContext(viewer)
+        context["profile_jobs"] = list(policy.scope("job.view", profile.get_jobs()))
+        context["profile_reports"] = list(policy.scope("phase.view", profile.get_reports()))
 
         # Schedule History tab now reads the ScheduleAction change log via the
         # /api/v1/ actions feed (user-scoped), the same source as the scheduler's
@@ -148,15 +168,6 @@ class UserDetailView(UserBaseView, DetailView):
             name=prefix + GlobalRoles.CHOICES[GlobalRoles.ADMIN][1]
         ).exists()
         context["can_view_permissions"] = is_admin
-        context["can_view_allocation"] = self.get_object().can_be_managed_by(
-            self.request.user
-        )
-        # Same rule as the Schedule tab's feeds and the schedule export.
-        try:
-            _get_schedule_viewable_user(self.request, self.get_object().email)
-            context["can_view_schedule"] = True
-        except PermissionDenied:
-            context["can_view_schedule"] = False
         if is_admin:
             context["user_permissions"] = self._get_effective_permissions(
                 self.get_object(), prefix
@@ -1156,11 +1167,19 @@ def user_assign_global_role(request, email):
     return JsonResponse(data)
 
 
+def can_view_feedback_summary(viewer, person):
+    """QA feedback on someone's reports is for them, their (acting) manager
+    and user managers - not everyone who can open their profile."""
+    return person.can_be_managed_by(viewer)
+
+
 @login_required
 @require_safe
 def user_feedback_summary(request, email):
     """Display feedback summary for a specific user's authored reports"""
     user = get_object_or_404(User, email=email)
+    if not can_view_feedback_summary(request.user, user):
+        raise PermissionDenied
 
     # Handle date range filtering
     start_date = None
@@ -1212,6 +1231,9 @@ def user_feedback_summary(request, email):
         .select_related("techqa_by", "presqa_by", "service", "job")
         .prefetch_related("job__client", "feedback__author")
     )
+    if request.user.pk != user.pk:
+        # A manager sees feedback on the reports they could open themselves.
+        reports = PolicyContext(request.user).scope("phase.view", reports)
 
     # Apply date filtering if dates are provided
     if start_date:

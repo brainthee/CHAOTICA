@@ -32,9 +32,11 @@
       <!-- Action Buttons -->
       <div class="row mb-3">
         <div class="col-12">
+          {% if can_view_feedback %}
           <a href="{% url 'user_feedback_summary' email=user.email %}" class="btn btn-phoenix btn-phoenix-primary btn-sm">
             <i class="fas fa-chart-line me-1"></i> Feedback Summary
           </a>
+          {% endif %}
           {% if can_view_allocation %}
           <a href="{% url 'user_code_allocation' email=user.email %}" class="btn btn-phoenix btn-phoenix-primary btn-sm">
             <i class="fas fa-file-invoice-dollar me-1"></i> Code Allocations
@@ -57,10 +59,10 @@
               <a class="nav-link text-nowrap active" id="stats-tab" data-bs-toggle="tab" href="#tab-stats" role="tab" aria-controls="tab-stats" aria-selected="false" tabindex="-1"><span class="fas fa-chart-simple me-2"></span> Stats</a>
             </li>
             <li class="nav-item me-3" role="presentation">
-              <a class="nav-link text-nowrap" id="jobs-tab" data-bs-toggle="tab" href="#tab-jobs" role="tab" aria-controls="tab-jobs" aria-selected="true"><span class="fas fa-shopping-cart me-2"></span> Jobs <span class="text-body-tertiary fw-normal">({{ user.get_jobs|length }})</span></a>
+              <a class="nav-link text-nowrap" id="jobs-tab" data-bs-toggle="tab" href="#tab-jobs" role="tab" aria-controls="tab-jobs" aria-selected="true"><span class="fas fa-shopping-cart me-2"></span> Jobs <span class="text-body-tertiary fw-normal">({{ profile_jobs|length }})</span></a>
             </li>
             <li class="nav-item me-3" role="presentation">
-              <a class="nav-link text-nowrap" id="reports-tab" data-bs-toggle="tab" href="#tab-reports" role="tab" aria-controls="tab-reports" aria-selected="false" tabindex="-1"><span class="fas fa-star me-2"></span> Reports <span class="text-body-tertiary fw-normal">({{ user.get_reports|length }})</span></a>
+              <a class="nav-link text-nowrap" id="reports-tab" data-bs-toggle="tab" href="#tab-reports" role="tab" aria-controls="tab-reports" aria-selected="false" tabindex="-1"><span class="fas fa-star me-2"></span> Reports <span class="text-body-tertiary fw-normal">({{ profile_reports|length }})</span></a>
             </li>
             {% if can_view_schedule %}
             <li class="nav-item me-3" role="presentation">
@@ -82,13 +84,17 @@
 
         <div class="tab-content" id="myTabContent">
           <div class="tab-pane fade active show" id="tab-stats" role="tabpanel" aria-labelledby="stats-tab">
+            {% if can_view_stats %}
             {% include 'partials/user/user_stats.html' %}
+            {% else %}
+            <p class="text-body-tertiary fs-9 mt-3">Stats are shown to {{ user.first_name|default:"this person" }}, their manager, and people who can see their schedule.</p>
+            {% endif %}
           </div>
           <div class="tab-pane fade" id="tab-jobs" role="tabpanel" aria-labelledby="jobs-tab">
-            {% include 'partials/job/job_list_table.html' with job_list=user.get_jobs disableAjax=1 only %}
+            {% include 'partials/job/job_list_table.html' with job_list=profile_jobs disableAjax=1 only %}
           </div>
           <div class="tab-pane fade" id="tab-reports" role="tabpanel" aria-labelledby="reports-tab">
-            {% include 'partials/phase/reporting_list_table.html' with phases=user.get_reports disableAjax=1 %}
+            {% include 'partials/phase/reporting_list_table.html' with phases=profile_reports disableAjax=1 %}
           </div>
           {% if can_view_schedule %}
           <div class="tab-pane fade" id="tab-schedule" role="tabpanel" aria-labelledby="schedule-tab">
