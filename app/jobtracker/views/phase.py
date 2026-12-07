@@ -1592,7 +1592,7 @@ def _assistant_scoped_pool(request):
     from ..utils import _filter_users_on_query
     from ..forms import SchedulerFilter
 
-    filter_form = SchedulerFilter(request.GET)
+    filter_form = SchedulerFilter(request.GET, user=request.user)
     filter_form.is_valid()  # populates cleaned_data; all fields are optional
     cleaned = filter_form.cleaned_data or {}
     return _filter_users_on_query(request, cleaned), filter_form

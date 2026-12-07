@@ -415,8 +415,51 @@ class SchedulerFilter(forms.Form):
         required=False,
     )
 
+    # Filter fields naming work, and the policy rule that decides which of a
+    # submitted selection the viewer may use.
+    _SCOPED_CHOICES = (
+        ("jobs", "job.view", "Job"),
+        ("phases", "phase.view", "Phase"),
+        ("projects", "project.view", "Project"),
+    )
+
+    def _drop_unviewable_choices(self, user):
+        """Only jobs / phases / projects the viewer may see survive, so a
+        crafted ?jobs=<pk> can't echo (or filter by) someone else's work.
+
+        Done on the submitted values rather than the field querysets: the
+        policy querysets can't be pickled, and django-select2 caches fields."""
+        from .policy import PolicyContext
+
+        policy = PolicyContext(user)
+        data = self.data.copy()
+        changed = False
+        for field, action, model_name in self._SCOPED_CHOICES:
+            raw = data.getlist(field) if hasattr(data, "getlist") else data.get(field) or []
+            if not isinstance(raw, (list, tuple)):
+                raw = [raw]
+            ids = [v for v in raw if str(v).strip().isdigit()]
+            if not raw:
+                continue
+            model = self.fields[field].queryset.model
+            allowed = {
+                str(pk)
+                for pk in policy.scope(action, model.objects.filter(pk__in=ids)).values_list("pk", flat=True)
+            }
+            keep = [v for v in raw if str(v) in allowed]
+            if len(keep) != len(raw):
+                changed = True
+                if hasattr(data, "setlist"):
+                    data.setlist(field, keep)
+                else:
+                    data[field] = keep
+        if changed:
+            self.data = data
+
     def __init__(self, *args, user=None, **kwargs):
         super(SchedulerFilter, self).__init__(*args, **kwargs)
+        if user is not None and self.is_bound:
+            self._drop_unviewable_choices(user)
         # When rendering for a user, only offer/echo clients they may view (the
         # feeds bind without a user: there the field only narrows the people
         # list, which is already clamped to the viewer's schedule scope).

@@ -134,7 +134,7 @@ def filtered_schedule_users(request, with_focus=False):
     params = request.query_params
     focus = None
     if _has_filter_params(params):
-        form = SchedulerFilter(params)
+        form = SchedulerFilter(params, user=request.user)
         cleaned = form.clean() if form.is_valid() else None
         users = _filter_users_on_query(SimpleNamespace(user=request.user), cleaned)
         focus = SchedulerFocus(cleaned)

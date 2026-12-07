@@ -369,6 +369,21 @@ class ScheduleMatrix(AccessMatrixBase):
 
 
 class FilterAndLookupMatrix(AccessMatrixBase):
+    def test_scheduler_filter_ignores_jobs_the_viewer_cant_see(self):
+        from jobtracker.forms import SchedulerFilter
+
+        form = SchedulerFilter(
+            {"jobs": [self.job_a.pk, self.job_b.pk], "phases": [self.phase_b.pk]},
+            user=self.a_consultant,
+        )
+        self.assertTrue(form.is_valid())
+        self.assertEqual(list(form.cleaned_data["jobs"]), [self.job_a])
+        self.assertEqual(list(form.cleaned_data["phases"]), [])
+
+    def test_scheduler_page_doesnt_echo_another_units_job(self):
+        resp = self.http(self.a_consultant).get(reverse("view_scheduler"), {"jobs": self.job_b.pk})
+        self.assertNotContains(resp, B_JOB)
+
     def test_project_lookup_follows_the_project_list_rule(self):
         from jobtracker.models import Project
 

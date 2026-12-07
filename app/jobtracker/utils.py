@@ -730,7 +730,7 @@ def scheduler_member_rows(
     cleaned_data = None
 
     if use_filter_form:
-        filter_form = SchedulerFilter(request.GET)
+        filter_form = SchedulerFilter(request.GET, user=request.user)
         if filter_form.is_valid():
             cleaned_data = filter_form.clean()
 

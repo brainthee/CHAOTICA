@@ -367,7 +367,7 @@ def export_scheduler_view(request):
             )
         )
 
-    filter_form = SchedulerFilter(request.GET)
+    filter_form = SchedulerFilter(request.GET, user=request.user)
     cleaned_data = filter_form.cleaned_data if filter_form.is_valid() else None
 
     # Drop the blanket ``timeslots`` prefetch _filter_users_on_query adds — it
@@ -443,7 +443,7 @@ def set_scheduler_filter_default(request):
     """
     raw = request.POST.get("filter", "")[:_MAX_DEFAULT_FILTER_LEN]
     submitted = QueryDict(raw)
-    form = SchedulerFilter(submitted)
+    form = SchedulerFilter(submitted, user=request.user)
     form.is_valid()
     clean = QueryDict(mutable=True)
     for name in form.fields:
