@@ -70,9 +70,11 @@ without either side seeing what the other is *doing*.
 | L9 | Projects are visible to everyone (global `view_project`); `ProjectAutocomplete` is login-only. | `views/project.py`, `autocomplete.py` |
 | L10 | Search returns all billing codes; `BillingCode.for_user` exposes every code of a shared client. | `selectors/search.py`, `models/financial.py` |
 | L11 | Job level list has no login check (anonymous visitors see level names and head counts). | `chaotica_utils/views/job_levels.py:job_level_list` |
+| L12 | "Clear range" lets a scheduler of a person's unit clear that person's bookings on other units' jobs, and anyone who can schedule any unit clear someone in no unit. (Found fixing L1; "Clear and book" had the same hole and was fixed with L1.) | `clear_scheduler_range`, `_verify_users_schedulable` |
 | B1 | Phase feedback edit / delete raise `TypeError` for an anonymous visitor (500 before the login check). | `phase_feedback_edit`, `phase_feedback_delete` |
 | B2 | Any signed-in user can create report categories (no permission check); GET renders a missing template. | `reporting/views/reports.py:create_category` |
-| R1 | Any signed-in user can invite people while `INVITE_ENABLED` (default on). Confirm intended. | `chaotica_utils/views/auth.py:user_invite` |
+| R1 | Any signed-in user can invite people while `INVITE_ENABLED` (default on). Decided: needs `manage_user`. | `chaotica_utils/views/auth.py:user_invite` |
+| S1 | Signed-out callers are untrusted and may do nothing but sign in / sign up / reset a password (decided 2026-12-07). Sign-in becomes the default for every view (`SignInRequiredMiddleware`); opting out is a reviewed `@login_not_required`. | `chaotica/settings.py` MIDDLEWARE |
 
 Found by the Phase 0 URL inventory (`chaotica_utils/tests/test_url_access_inventory.py`),
 which requests all ~530 routes as an anonymous visitor and as a signed-in user
@@ -187,6 +189,21 @@ data — no change) · rm_sync (external; out of scope, note only).
   L3, L4, L5 ×2, P1). Run with `ACCESS_MATRIX_STRICT=1` to see why each
   expected failure fails. Remaining items (L6–L11, P2–P8, B1, B2) get their
   matrix test as the first step of their fix.
+- **Phase 1 (2026-12-07).** Signed-out callers reach nothing but sign-in /
+  sign-up / password reset (S1, `SignInRequiredMiddleware`; the inventory pins
+  the opt-outs). L11, B1, B2, R1 fixed. The leak fixes share one rule,
+  `jobtracker.utils.SlotDetailVisibility`: a viewer sees what a booking is
+  when they may see that person's schedule or the booking's job; otherwise
+  it's "Busy" (work) or "Unavailable" (leave). Applied to clash warnings
+  (L1), job / phase / project schedules, polled deltas and live updates
+  (L2, L6, L7), schedule history items (L3) and the team debrief (L6).
+  Client pages / exports list only viewable jobs (L4); profiles only
+  viewable jobs and reports, stats for schedule viewers and managers,
+  feedback summary for self / managers (L5). Scheduler filter, project
+  lookup and billing codes follow the list rules (L8, L9, L10). "Clear and
+  book" and "Clear range" leave bookings the scheduler can't schedule (L1,
+  L12). Phase 5's silo redaction extends `SlotDetailVisibility` rather than
+  adding a second rule.
 
 ## Verification
 
