@@ -99,8 +99,6 @@ PUBLIC_ROUTES = {
     "/wso.php",
     "/uploads/shell.php",
     "/wp-content/uploads/shell.php",
-    # KNOWN LEAK L11: job level list has no login check.
-    "job_level_list",
 }
 
 # Pages any signed-in user with no roles / units / perms may open. Reviewed
@@ -179,6 +177,7 @@ OPEN_TO_ANY_USER = {
     "wizard_select_data_area",
     "view_stats",  # empty template
     "view_reports",  # empty template
+    "job_level_list",  # level names and head counts (reference data)
     # Any signed-in user may invite while INVITE_ENABLED (default on).
     # REVIEW R1: confirm that's intended.
     "user_invite",
