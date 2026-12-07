@@ -5,6 +5,21 @@
 
 Like a job, a Phase also has a `status` which follows a strict workflow. Even more of the functionality within CHAOTICA for a phase is tied to it's status and will also affect a Job's status.
 
+## Phases without QA
+
+A phase with **no reports**, or with its report **left on client site**, doesn't
+go through QA in CHAOTICA. Any QA done on site isn't logged here. For these
+phases:
+
+- The QA buttons (*Submit to Tech QA Queue* and so on) aren't shown. Move the
+  phase from **In Progress** straight to **Set as Completed**.
+- The bulk status change won't send them to QA, and says why. The
+  **Bulk Assign QA** tool doesn't list them, so no QA reviewers can be logged on them.
+- The Tech QA and Pres QA cards on the phase show **QA not tracked**.
+- If one is already in a QA stage (for example, the report was marked as left
+  on site after it was submitted), the only button offered is
+  **Set as Completed**.
+
 ## Closed phases
 
 **Cancelled**, **Postponed**, **Deleted** and **Archived** are closed statuses:
