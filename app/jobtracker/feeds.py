@@ -1,3 +1,4 @@
+from django.contrib.auth.decorators import login_not_required
 from django_ical.views import ICalFeed
 from .models import TimeSlot
 from chaotica_utils.models import User, Note
@@ -62,6 +63,8 @@ _schedule_feed_instance = None
 _family_feed_instance = None
 
 
+# Calendar apps can't sign in: the secret key in the URL is the credential.
+@login_not_required
 def schedule_feed_view(request, cal_key):
     """Gating view for the schedule calendar feed."""
     if not config.CALENDAR_FEED_ENABLED:
@@ -78,6 +81,7 @@ def schedule_feed_view(request, cal_key):
     return _schedule_feed_instance(request, cal_key=cal_key)
 
 
+@login_not_required
 def family_feed_view(request, cal_key):
     """Gating view for the family calendar feed."""
     if not config.CALENDAR_FAMILY_FEED_ENABLED:

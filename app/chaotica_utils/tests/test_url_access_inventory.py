@@ -235,6 +235,113 @@ def _gives_nothing(resp):
     return b'name="password"' in body and b"<form" in body
 
 
+# Views that opt out of SignInRequiredMiddleware with @login_not_required,
+# by route name (or path when unnamed). Adding one is a security decision:
+# a signed-out caller is untrusted.
+SIGNED_OUT_VIEWS = {
+    "login",  # also /api-auth/login/
+    "logout",
+    "password_reset",
+    "password_reset_done",
+    "password_reset_confirm",
+    "password_reset_complete",
+    "signup",
+    "session_status",  # 401s a signed-out caller
+    "maintenance",
+    "health_check",  # own API key
+    "get_quote",  # sign-in card
+    "view_own_schedule_feed",  # secret key in the URL
+    "view_own_schedule_feed_family",  # secret key in the URL
+    "adfs-login-resilient",
+    # OAuth2 provider: authorize sends a signed-out user to sign in itself;
+    # token / revoke authenticate the client.
+    "authorize",
+    "token",
+    "revoke-token",
+    "honeypot_shell",
+    "/c99.php",
+    "/cmd.php",
+    "/wso.php",
+    "/uploads/shell.php",
+    "/wp-content/uploads/shell.php",
+}
+
+
+# API views (DRF) sign the caller in themselves, so they all opt out of the
+# middleware; these are the ones whose permissions let a signed-out caller in.
+SIGNED_OUT_API_VIEWS = {
+    "meta",  # product name / version / feature flags, read before sign-in
+}
+
+
+def _drf_view(callback):
+    from rest_framework.views import APIView
+
+    cls = getattr(callback, "cls", None)
+    return cls if isinstance(cls, type) and issubclass(cls, APIView) else None
+
+
+def _opted_out_views():
+    """(non-API views opting out of sign-in, API views open to signed-out callers)"""
+    from rest_framework.permissions import AllowAny
+
+    views, api = set(), set()
+    for path, name, callback in _routes_with_callbacks():
+        if any(path.startswith(s) for s in SKIP_PREFIXES):
+            continue
+        key = name or "/" + path
+        cls = _drf_view(callback)
+        if cls is not None:
+            perms = list(getattr(callback, "initkwargs", {}).get("permission_classes") or cls.permission_classes)
+            if not perms or any(p is AllowAny for p in perms):
+                api.add(key)
+        elif not getattr(callback, "login_required", True):
+            views.add(key)
+    return views, api
+
+
+def _routes_with_callbacks(patterns=None, prefix=""):
+    if patterns is None:
+        patterns = get_resolver().url_patterns
+    for p in patterns:
+        raw = str(p.pattern).lstrip("^").rstrip("$")
+        if isinstance(p, URLResolver):
+            yield from _routes_with_callbacks(p.url_patterns, prefix + raw)
+        elif isinstance(p, URLPattern):
+            yield prefix + raw, p.name or "", p.callback
+
+
+class SignInByDefaultTests(TestCase):
+    maxDiff = None
+
+    def test_only_listed_views_opt_out_of_sign_in(self):
+        views, api = _opted_out_views()
+        self.assertEqual(sorted(views - SIGNED_OUT_VIEWS), [],
+                         "views opting out of sign-in that aren't on SIGNED_OUT_VIEWS")
+        self.assertEqual(sorted(api - SIGNED_OUT_API_VIEWS), [],
+                         "API views open to signed-out callers that aren't on SIGNED_OUT_API_VIEWS")
+
+    def test_an_undecorated_view_is_closed_to_signed_out_callers(self):
+        # health_check aside, nothing under /ops/ opts out: spot-check one that
+        # forgot its own @login_required would still be closed.
+        from django.contrib.auth.middleware import LoginRequiredMiddleware
+        from django.test import RequestFactory
+        from django.contrib.auth.models import AnonymousUser
+
+        from chaotica_utils.middleware.signin import SignInRequiredMiddleware
+
+        self.assertTrue(issubclass(SignInRequiredMiddleware, LoginRequiredMiddleware))
+        req = RequestFactory().get("/anything/")
+        req.user = AnonymousUser()
+        req.resolver_match = None
+        resp = SignInRequiredMiddleware(lambda r: None).process_view(req, lambda r: None, (), {})
+        self.assertEqual(resp.status_code, 302)
+
+    def test_api_answers_signed_out_callers_itself(self):
+        resp = Client(HTTP_HOST="localhost").get("/api/v1/jobs/")
+        self.assertIn(resp.status_code, (401, 403))
+
+
 class UrlAccessInventoryTests(TestCase):
     maxDiff = None
 
@@ -332,3 +439,12 @@ class UrlAccessInventoryTests(TestCase):
         results = self._probe(c)
         self._report("nobody", results)
         self._check("nobody", results, PUBLIC_ROUTES | OPEN_TO_ANY_USER)
+
+
+class SignedOutAdfsTests(TestCase):
+    def test_adfs_callback_isnt_sent_back_to_sign_in(self):
+        # The identity provider's response must reach ADFS's own view.
+        from django.urls import reverse
+
+        resp = Client(HTTP_HOST="localhost").get(reverse("django_auth_adfs:callback"))
+        self.assertNotIn("/auth/login/?next=", resp.get("Location", ""))

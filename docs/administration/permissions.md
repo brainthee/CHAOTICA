@@ -11,6 +11,7 @@ Permissions in CHAOTICA are managed through a layered approach combining role-ba
 
 ## How Permissions Are Enforced
 
+- **Signed-out requests get nothing.** Every page requires sign-in by default (`SignInRequiredMiddleware`). The only exceptions are sign-in, sign-up, password reset, the session check, the maintenance page, the health check (which has its own key), calendar feeds (whose secret key in the URL is the credential), ADFS / OAuth2 sign-in endpoints and the API's `meta` endpoint. A new page is closed to signed-out callers unless it's deliberately marked `@login_not_required`, and the URL inventory test fails if the list of exceptions grows.
 - **Global permissions** are assigned to Django Groups (prefixed with `GLOBAL_GROUP_PREFIX` from settings). When a user is assigned a global role, they are added to the corresponding group.
 - **Unit permissions** are assigned per-object via [Django Guardian](https://django-guardian.readthedocs.io/). When a user's unit membership or roles change, `OrganisationalUnit.sync_permissions()` reconciles their guardian permissions against what their roles grant.
 - **Views** use decorators such as `@permission_required`, `@unit_permission_required_or_403`, and `@job_permission_required_or_403` to check access.

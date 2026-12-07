@@ -1,3 +1,4 @@
+from django.contrib.auth.decorators import login_not_required
 from urllib.parse import urlencode
 import logging
 
@@ -28,6 +29,7 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 
+@login_not_required
 def resilient_adfs_login(request, *args, **kwargs):
     """Front ``/oauth2/login`` so a broken ADFS redirect degrades gracefully.
 
@@ -85,6 +87,8 @@ class LoginView(auth_views.LoginView):
         return context
 
 
+# Answers a signed-out caller with a 401 (see the docstring).
+@login_not_required
 @require_http_methods(["GET"])
 def session_status(request):
     """Is this browser still signed in, and for how long?
@@ -138,6 +142,7 @@ def user_invite(request):
     return JsonResponse(data)
 
 
+@login_not_required
 @require_http_methods(["POST", "GET"])
 def signup(request, invite_id=None):
     invite = None
