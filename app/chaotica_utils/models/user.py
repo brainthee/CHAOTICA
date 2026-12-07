@@ -805,7 +805,8 @@ class User(AbstractUser):
         return queryset
 
     def clear_timeslots_in_range(
-        self, start_date, end_date, respect_working_hours=True, slot_type_pks=None
+        self, start_date, end_date, respect_working_hours=True, slot_type_pks=None,
+        exclude_pks=None,
     ):
         """
         Clear timeslots in a date range for the user.
@@ -817,6 +818,8 @@ class User(AbstractUser):
             slot_type_pks (list|None): if given, only clear slots whose
                 slot_type is in this list (e.g. delivery/project only) — used
                 for the "destructive" schedule mode so leave/internal are kept.
+            exclude_pks (iterable|None): slots to leave alone (e.g. ones the
+                person clearing may not schedule).
 
         Returns:
             tuple: (affected_timeslots, created_timeslots) - Lists of affected and newly created timeslots
@@ -863,6 +866,8 @@ class User(AbstractUser):
         ).exclude(TimeSlot.rm_managed_q())
         if slot_type_pks is not None:
             queryset = queryset.filter(slot_type_id__in=slot_type_pks)
+        if exclude_pks:
+            queryset = queryset.exclude(pk__in=list(exclude_pks))
 
         # Process each overlapping timeslot
         with transaction.atomic():

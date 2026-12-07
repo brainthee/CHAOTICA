@@ -117,12 +117,17 @@ def _verify_unit_schedulable(request, unit):
 def _verify_users_schedulable(request, users):
     """Raise PermissionDenied unless the user can schedule every target user's
     unit(s). For user-owned slots (internal / leave / comment) that aren't tied
-    to a job or project. Mirrors ``clear_scheduler_range``'s per-resource check."""
+    to a job or project, and for clearing someone's range.
+
+    Someone in no unit has nobody to schedule them but a global scheduler
+    (holding ``can_schedule_job`` site-wide) - not anyone who can schedule
+    some unit."""
     for resource in users:
         units = [m.unit for m in resource.unit_memberships.select_related("unit").all()]
-        if units and not any(
-            request.user.has_perm("jobtracker.can_schedule_job", u) for u in units
-        ):
+        if not units:
+            if not request.user.has_perm("jobtracker.can_schedule_job"):
+                raise PermissionDenied
+        elif not any(request.user.has_perm("jobtracker.can_schedule_job", u) for u in units):
             raise PermissionDenied
 
 
@@ -1621,12 +1626,7 @@ def clear_scheduler_range(request):
         scope_phases = Phase.objects.filter(job_id=job_id)
 
     # Verify requester can schedule for each resource's units
-    for resource in users:
-        resource_units = [m.unit for m in resource.unit_memberships.select_related("unit").all()]
-        if resource_units and not any(
-            request.user.has_perm("jobtracker.can_schedule_job", u) for u in resource_units
-        ):
-            raise PermissionDenied
+    _verify_users_schedulable(request, users)
 
     # Preview querysets across all selected users. Resource Manager-owned
     # slots are never cleared here (clear_timeslots_in_range skips them too).
@@ -1638,6 +1638,14 @@ def clear_scheduler_range(request):
     ).exclude(TimeSlot.rm_managed_q())
     if scope_phases is not None:
         timeslots = timeslots.filter(phase__in=scope_phases)
+    # Bookings on work the requester can't schedule (another unit's job a
+    # borrowed person is on) are left alone, and only counted in the preview.
+    timeslots = list(
+        timeslots.select_related("phase__job__unit", "project__unit", "slot_type", "user")
+    )
+    kept = [s for s in timeslots if not _can_schedule_slot(request.user, s)]
+    kept_pks = {s.pk for s in kept}
+    timeslots = [s for s in timeslots if s.pk not in kept_pks]
     # Comments aren't job/phase-bound, so only clear them for an unscoped range clear
     comments = (
         TimeSlotComment.objects.filter(user__in=users, start__lt=end, end__gt=start)
@@ -1654,7 +1662,7 @@ def clear_scheduler_range(request):
                 before += [schedule_history.snapshot_comment(c) for c in comments]
                 # Per-user split-aware clear (also clears comments)
                 for resource in users:
-                    resource.clear_timeslots_in_range(start, end)
+                    resource.clear_timeslots_in_range(start, end, exclude_pks=kept_pks)
                     resource.clear_timeslot_comments_in_range(start, end)
             else:
                 # Per-row delete() so emptied phases revert to Pending
@@ -1676,6 +1684,7 @@ def clear_scheduler_range(request):
         "batch": len(users) > 1,
         "timeslots": timeslots,
         "rm_managed_count": rm_managed.count(),
+        "not_schedulable_count": len(kept),
         "comments": comments,
     }
     data["html_form"] = loader.render_to_string(

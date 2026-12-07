@@ -350,6 +350,25 @@ class ScheduleMatrix(AccessMatrixBase):
         self.assertTrue(resp.json()["form_is_valid"])
         self.assertFalse(TimeSlot.objects.filter(pk=self.a_slot.pk).exists())
 
+    def test_clear_range_keeps_another_units_bookings(self):
+        url = reverse("clear_scheduler_range") + "?start={}&end={}&resource_id={}".format(
+            self.start.strftime("%Y-%m-%d"), (self.end + timedelta(days=1)).strftime("%Y-%m-%d"),
+            self.borrowed.pk,
+        )
+        c = self.http(self.a_scheduler)
+        preview = c.get(url).json()["html_form"]
+        self.assertNotIn(B_PHASE, preview)
+        self.assertIn("work you can", preview)
+        self.assertTrue(c.post(url, {"user_action": "approve_action"}).json()["form_is_valid"])
+        self.assertTrue(TimeSlot.objects.filter(pk=self.borrowed_slot.pk).exists())
+
+    def test_clear_range_needs_rights_over_someone_in_no_unit(self):
+        loner = User.objects.create_user(email="loner@test.com", password="pw12345")
+        url = reverse("clear_scheduler_range") + "?start={}&end={}&resource_id={}".format(
+            self.start.strftime("%Y-%m-%d"), self.end.strftime("%Y-%m-%d"), loner.pk,
+        )
+        self.assertEqual(self.http(self.a_scheduler).get(url).status_code, 403)
+
     def test_slot_labels_for_a_viewer(self):
         from jobtracker.utils import BUSY_LABEL, UNAVAILABLE_LABEL, label_slots_for
 
