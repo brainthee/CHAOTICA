@@ -4,6 +4,8 @@ from django.urls import reverse
 from django.http import HttpResponseRedirect, HttpResponseBadRequest, JsonResponse
 from django.template import loader
 from django.views import View
+from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_http_methods
 from django.db.models import Q
 from django.contrib import messages
 from django.views.generic.detail import DetailView
@@ -745,8 +747,13 @@ def phase_edit_delivery(request, job_slug, slug):
     return HttpResponseRedirect(back)
 
 
+@login_required
+@require_http_methods(["GET", "POST"])
 def phase_feedback_edit(request, job_slug, slug, pk):
-    feedback = get_object_or_404(Feedback, pk=pk, phase__slug=slug, author=request.user)
+    # Only the author may change their own feedback.
+    feedback = get_object_or_404(
+        Feedback, pk=pk, phase__slug=slug, phase__job__slug=job_slug, author=request.user
+    )
 
     data = dict()
     if request.method == "POST":
@@ -766,8 +773,13 @@ def phase_feedback_edit(request, job_slug, slug, pk):
     return JsonResponse(data)
 
 
+@login_required
+@require_http_methods(["GET", "POST"])
 def phase_feedback_delete(request, job_slug, slug, pk):
-    feedback = get_object_or_404(Feedback, pk=pk, phase__slug=slug, author=request.user)
+    # Only the author may change their own feedback.
+    feedback = get_object_or_404(
+        Feedback, pk=pk, phase__slug=slug, phase__job__slug=job_slug, author=request.user
+    )
     context = {}
 
     data = dict()

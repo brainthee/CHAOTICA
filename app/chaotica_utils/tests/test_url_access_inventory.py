@@ -206,10 +206,6 @@ ROWS_ALLOWED = {
 # Routes that currently 500 for an unknown id (should 404) - tracked, not
 # allowed to grow.
 KNOWN_ERRORS = {
-    # KNOWN BUG B1: TypeError for an anonymous visitor (crashes before the
-    # login check).
-    "phase_feedback_delete",
-    "phase_feedback_edit",
     # KNOWN BUG B2: any signed-in user can create report categories (no
     # permission check); GET renders a template that doesn't exist.
     "create_category",
