@@ -84,7 +84,12 @@
                   <div class="border border-translucent rounded-3 p-1 bg-body-highlight" style="min-height: 40px;">
                     {% if day_data.slots %}
                       {% for slot in day_data.slots %}
-                        {% if slot.phase %}
+                        {% if slot.viewer_hidden %}
+                          <div class="badge text-wrap w-100 mb-1"
+                               style="font-size: 0.7rem; background-color: {{ slot.cached_bg }}; color: {{ slot.cached_text }};">
+                            {{ slot.viewer_label }}
+                          </div>
+                        {% elif slot.phase %}
                           <a href="{{ slot.phase.get_absolute_url }}" class="text-decoration-none d-block">
                             <div class="badge text-wrap w-100 mb-1"
                                  title="{{ slot.get_schedule_title }}"

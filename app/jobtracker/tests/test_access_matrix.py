@@ -232,6 +232,33 @@ class ScheduleMatrix(AccessMatrixBase):
         self.assertTrue(rows[self.b_other_slot.pk]["redacted"])
         self.assertNotIn(B_OTHER_PHASE, json.dumps(data))
 
+    def test_live_updates_are_filtered_per_viewer(self):
+        from jobtracker.utils import SlotDetailVisibility
+
+        before = [schedule_history.snapshot(self.b_slot), schedule_history.snapshot(self.b_other_slot)]
+        for slot in (self.b_slot, self.b_other_slot):
+            slot.end = slot.end - timedelta(hours=1)
+            slot.save()
+        after = [schedule_history.snapshot(self.b_slot), schedule_history.snapshot(self.b_other_slot)]
+        action = schedule_history.record(self.root, ScheduleActionType.UPDATE, before, after)
+        delta = schedule_history.build_delta(action)
+
+        # Job B's board, watched by the borrowed guest.
+        guest = schedule_history.filter_delta_for_viewer(
+            delta, SlotDetailVisibility(self.borrowed, jobs=[self.job_b.pk])
+        )
+        rows = {r["id"]: r for r in guest["upserts"]}
+        self.assertFalse(rows[self.b_slot.pk].get("redacted", False))
+        self.assertTrue(rows[self.b_other_slot.pk]["redacted"])
+        self.assertNotIn(B_OTHER_PHASE, json.dumps(guest))
+        self.assertNotIn("_scope", json.dumps(guest))
+
+        # The global board shows only its own people.
+        board = schedule_history.filter_delta_for_viewer(
+            delta, SlotDetailVisibility(self.a_consultant), people_only=True
+        )
+        self.assertEqual(board["upserts"], [])
+
     def test_own_unit_job_schedule_shows_other_work(self):
         data = self.http(self.b_consultant).get(
             "/api/v1/jobs/{}/schedule/".format(self.job_b.pk), self.window()
@@ -339,6 +366,32 @@ class ScheduleMatrix(AccessMatrixBase):
         # The borrowed guest may see job B, so B's booking on it, not B's other job.
         labels = [s.viewer_label for s in label_slots_for(self.borrowed, slots)]
         self.assertEqual(labels[2:], [str(self.b_slot), BUSY_LABEL, UNAVAILABLE_LABEL])
+
+
+class TeamMatrix(AccessMatrixBase):
+    def test_team_debrief_shows_other_units_work_as_busy(self):
+        # Anyone may create a team and add anyone; the owner mustn't see
+        # what members do for units the owner can't see.
+        from jobtracker.models import Team, TeamMember
+
+        team = Team.objects.create(name="Mixed team", slug="mixed-team")
+        team.owners.add(self.a_consultant)
+        from guardian.shortcuts import assign_perm
+
+        assign_perm("jobtracker.view_team", self.a_consultant, team)
+        joined = timezone.now().date() - timedelta(days=1)
+        TeamMember.objects.create(team=team, user=self.b_consultant, joined_at=joined)
+        TeamMember.objects.create(team=team, user=self.a_consultant, joined_at=joined)
+        week = 1  # bookings are next week
+        resp = self.http(self.a_consultant).get(
+            reverse("team_debrief_partial", kwargs={"slug": team.slug}), {"week": week}
+        )
+        self.assertEqual(resp.status_code, 200)
+        html = resp.json()["html"]
+        self.assertIn("Busy", html)
+        self.assertNotIn(self.phase_b.phase_id, html)
+        self.assertNotIn(B_PHASE, html)
+        self.assertIn(self.phase_a.phase_id, html)  # own unit's work is named
 
 
 class ClientAndProfileMatrix(AccessMatrixBase):

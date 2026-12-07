@@ -203,15 +203,25 @@ def team_debrief_partial(request, slug):
     for slot in all_this_week_slots:
         slots_by_user[slot.user_id].append(slot)
 
-    next_slots_by_user = defaultdict(list)
-    for slot in all_next_week_slots:
-        next_slots_by_user[slot.user_id].append(slot)
-
     # Pre-compute day dates
     day_dates = []
     for day_offset in range(5):
         d = week_start + datetime.timedelta(days=day_offset)
         day_dates.append(d.date() if hasattr(d, 'date') else d)
+
+    # Team owners see what their members do only where they may see it
+    # anyway (anyone can make a team and add anyone): other work is Busy.
+    from ..utils import REDACTED_COLOUR, SlotDetailVisibility
+
+    vis = SlotDetailVisibility(user)
+    for slot in all_this_week_slots:
+        if not vis.sees(slot):
+            slot.viewer_hidden = True
+            slot.viewer_label = vis.hidden_label(slot)
+    all_next_week_slots = [s for s in all_next_week_slots if vis.sees(s)]
+    next_slots_by_user = defaultdict(list)
+    for slot in all_next_week_slots:
+        next_slots_by_user[slot.user_id].append(slot)
 
     members_data = []
     # Summary accumulators
@@ -235,8 +245,11 @@ def team_debrief_partial(request, slug):
             slot_start_date = slot.start.date()
             slot_end_date = slot.end.date()
             # Pre-compute colours for each slot
-            slot.cached_bg = slot.get_schedule_slot_colour(schedule_colours)
-            slot.cached_text = slot.get_schedule_slot_text_colour(slot.cached_bg)
+            if getattr(slot, "viewer_hidden", False):
+                slot.cached_bg, slot.cached_text = REDACTED_COLOUR, "white"
+            else:
+                slot.cached_bg = slot.get_schedule_slot_colour(schedule_colours)
+                slot.cached_text = slot.get_schedule_slot_text_colour(slot.cached_bg)
             for day_offset in range(5):
                 if slot_start_date <= day_dates[day_offset] <= slot_end_date:
                     daily_slots[day_offset]['slots'].append(slot)
@@ -245,6 +258,8 @@ def team_debrief_partial(request, slug):
         phases_this_week = []
         seen_phase_pks = set()
         for slot in this_week_slots:
+            if getattr(slot, "viewer_hidden", False):
+                continue
             if slot.phase and slot.phase.pk not in seen_phase_pks:
                 seen_phase_pks.add(slot.phase.pk)
                 phases_this_week.append({

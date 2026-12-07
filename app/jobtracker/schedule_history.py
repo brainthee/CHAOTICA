@@ -490,7 +490,18 @@ def build_delta(action):
         else:
             obj = TimeSlotComment.objects.filter(pk=pk).select_related("user").first()
         if obj is not None:
-            upserts.append(_jsonable(obj.get_schedule_json()))
+            row = _jsonable(obj.get_schedule_json())
+            # Per-viewer filtering happens in the consumer (see
+            # filter_delta_for_viewer); this is what it needs, stripped
+            # before sending.
+            if model == "timeslot":
+                row["_scope"] = {
+                    "job_id": obj.phase.job_id if obj.phase_id else None,
+                    "working": obj.slot_type.is_working,
+                }
+            else:
+                row["_scope"] = {"comment": True}
+            upserts.append(row)
     return {
         "action_id": action.pk,
         "actor_id": action.actor_id,
@@ -498,6 +509,58 @@ def build_delta(action):
         "upserts": upserts,
         "removals": removals,
     }
+
+
+def redact_schedule_json(row, label):
+    """A ``get_schedule_json`` row reduced to "this person is busy then"."""
+    from .utils import REDACTED_COLOUR
+
+    return {
+        "id": row.get("id"),
+        "resourceId": row.get("resourceId"),
+        "userId": row.get("userId"),
+        "start": row.get("start"),
+        "end": row.get("end"),
+        "title": label,
+        "slot_type_name": label,
+        "backgroundColor": REDACTED_COLOUR,
+        "textColor": "white",
+        "classNames": "p-1 rounded-3",
+        "can_edit": False,
+        "is_comment": False,
+        "redacted": True,
+    }
+
+
+def filter_delta_for_viewer(delta, vis, people_only=False):
+    """A delta as one viewer may see it (``vis`` is their
+    :class:`~jobtracker.utils.SlotDetailVisibility`).
+
+    - Slots of people the viewer may see pass through.
+    - ``people_only`` (the global board, which only has rows for those
+      people): everything else is dropped.
+    - Otherwise (a job / phase board, whose rows are the team): a slot on a
+      job the viewer may see passes; any other slot is drawn as Busy /
+      Unavailable; other people's comments are dropped.
+
+    Removals pass through (only a pk; unknown ones are a client-side no-op).
+    Runs DB queries (job checks): call it from a sync context."""
+    from .utils import BUSY_LABEL, UNAVAILABLE_LABEL
+
+    upserts = []
+    for row in delta.get("upserts", []):
+        meta = row.get("_scope") or {}
+        row = {k: v for k, v in row.items() if k != "_scope"}
+        if vis.sees_person(row.get("userId")):
+            upserts.append(row)
+        elif people_only or meta.get("comment"):
+            continue
+        elif meta.get("job_id") and vis.sees_job_id(meta["job_id"]):
+            upserts.append(row)
+        else:
+            label = BUSY_LABEL if meta.get("working", True) else UNAVAILABLE_LABEL
+            upserts.append(redact_schedule_json(row, label))
+    return {**delta, "upserts": upserts}
 
 
 def filter_delta_for_users(delta, viewable_user_pks):
