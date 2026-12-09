@@ -1,6 +1,6 @@
 # Org-unit categories and silos — plan
 
-Status: **planned** (branch `feature/unit-categories`, Lambda #431). Written
+Status: **Phases 0–8 built; Phase 9 (rollout) pending** (branch `feature/unit-categories`, Lambda #431). Written
 2026-12-02 from a full review of the org-unit RBAC model and every surface that
 exposes schedule, job or client data.
 
@@ -204,6 +204,40 @@ data — no change) · rm_sync (external; out of scope, note only).
   book" and "Clear range" leave bookings the scheduler can't schedule (L1,
   L12). Phase 5's silo redaction extends `SlotDetailVisibility` rather than
   adding a second rule.
+- **Phase 2 (2026-12-09).** P1 (leavers' job forms), P2 (revocation on
+  membership delete / role change / lead removal, and a full sync revokes
+  stray grants), P3 (unit partials for every role of the unit), P4 (revenue
+  needs `can_view_loaded_costs`), P5 (member management and framework
+  assignment are unit permissions only), P6 (`jobtracker/job_visibility.py`:
+  one job / phase rule for pages, lists, pickers, search and the API), P8
+  (object-less unit checks ignore global grants). P7 (the daily reset of
+  customised default roles) left as is: it's what rolls out P5's role change.
+  Also fixed bug #114 (creating a schedule comment failed after saving).
+- **Phase 3.** `UnitCategory` (+ unit `category`, `silo_mode`,
+  `share_schedules_mode`), category pages, grouped unit list, Visibility card
+  on the unit form (editable only with `change_unitcategory`), API
+  `unit-categories/`; `view_all_silos` granted per user from the user menu
+  (superusers, or user managers who hold it; audited); `Client.is_restricted`
+  (anyone may restrict, lifting needs `assign_account_managers_client`);
+  `TimeSlotComment.created_by` / `unit`. `UNIT_SILOS_ENABLED` (off).
+- **Phase 4.** `jobtracker/silo.py` (keys, detail rule, comments, restricted
+  clients) and `policy.explain` (`jobtracker/explain.py`).
+- **Phase 5.** `SlotDetailVisibility` applies the silo rule on every surface
+  listed above, plus the raw `timeslots/` and `timeslot-comments/` APIs and
+  the profile schedule feed. The scheduling assistant shows no booking
+  details (times and counts only), so it needed no change.
+- **Phase 6.** `share_schedules`: `viewable_schedule_user_pks` adds the
+  category's other sharing units.
+- **Phase 7.** Restricted clients: `silo.visible_clients` on lists, pickers,
+  filters, search, billing codes, projects, contacts, frameworks, reports and
+  the API; `RestrictedClientMiddleware` 404s every `client/<slug>/` page; the
+  job rule ignores unit roles on a restricted client's job for the
+  uninvolved; notifications skip them. Guests see only their phases (others
+  masked on the job page, refused, Busy on schedules).
+- **Phase 8.** `⋯ → Visibility` on jobs and phases (superusers and the
+  unit's member managers), from `policy.explain`, which is tested to agree
+  with the enforced rules.
+- Everything from Phase 5 on is behind `UNIT_SILOS_ENABLED`.
 
 ## Verification
 
