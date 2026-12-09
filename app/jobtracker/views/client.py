@@ -64,6 +64,11 @@ class ClientListView(ClientBaseView, ListView):
     Use the 'job_list' variable in the template
     to access all job objects"""
 
+    def get_queryset(self):
+        from ..silo import visible_clients
+
+        return visible_clients(self.request.user, super().get_queryset())
+
 
 def visible_client_jobs(user, client):
     """``client``'s jobs that ``user`` may view (the job list / API rule)."""

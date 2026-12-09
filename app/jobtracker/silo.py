@@ -67,6 +67,35 @@ def can_see_all_silos(user):
     return user.has_perm(VIEW_ALL_SILOS)
 
 
+def sharing_units(unit_pks):
+    """Category schedule sharing (Phase 6): the units whose schedules the
+    holders of ``view_users_schedule`` on ``unit_pks`` also see. A unit that
+    shares (its own setting, else its category's) opens up every other
+    sharing unit of its category. Empty with unit silos off."""
+    from .models import OrganisationalUnit
+
+    if not silos_enabled() or not unit_pks:
+        return set()
+    def sharing(units):
+        return {
+            u.pk: u.category_id
+            for u in units
+            if u.category_id and u.effective_share_schedules
+        }
+
+    mine = sharing(
+        OrganisationalUnit.objects.filter(pk__in=unit_pks).select_related("category")
+    )
+    if not mine:
+        return set()
+    peers = sharing(
+        OrganisationalUnit.objects.filter(
+            category_id__in=set(mine.values())
+        ).select_related("category")
+    )
+    return set(peers) - set(unit_pks)
+
+
 class SiloViewer:
     """One viewer's silo checks, memoised (build one per request)."""
 
@@ -177,3 +206,63 @@ class SiloViewer:
         if comment.user_id == self.viewer.pk or comment.created_by_id == self.viewer.pk:
             return True
         return self.key_ok(self.comment_key(comment))
+
+
+# -- restricted clients (D7, D12) -------------------------------------------
+
+
+def restricted_clients_apply(user):
+    """Whether restricted clients are hidden from ``user`` (silos on, and not
+    a superuser)."""
+    if not silos_enabled():
+        return False
+    return not (user and user.is_authenticated and user.is_superuser and user.is_active)
+
+
+def involved_client_ids(user):
+    """Clients ``user`` is involved with (D12): account / tech account
+    manager on the client, a direct permission on it, or on the team of one
+    of its jobs (including the job's (deputy) account manager). Not unit
+    membership, not ``view_all_silos``."""
+    from django.db.models import Q
+    from guardian.shortcuts import get_objects_for_user
+
+    from .job_visibility import job_team_q
+    from .models import Client, Job
+
+    if not user or not user.is_authenticated:
+        return set()
+    ids = set(
+        Client.objects.filter(
+            Q(account_managers=user) | Q(tech_account_managers=user)
+        ).values_list("pk", flat=True)
+    )
+    ids |= set(
+        get_objects_for_user(
+            user, "jobtracker.view_client", klass=Client, accept_global_perms=False
+        ).values_list("pk", flat=True)
+    )
+    ids |= set(
+        Job.objects.filter(job_team_q(user), client__isnull=False).values_list(
+            "client_id", flat=True
+        )
+    )
+    return ids
+
+
+def visible_clients(user, queryset):
+    """``queryset`` of clients without the restricted ones ``user`` isn't
+    involved with."""
+    from django.db.models import Q
+
+    if not restricted_clients_apply(user):
+        return queryset
+    return queryset.filter(Q(is_restricted=False) | Q(pk__in=involved_client_ids(user)))
+
+
+def can_see_client(user, client):
+    if client is None or not client.is_restricted:
+        return True
+    if not restricted_clients_apply(user):
+        return True
+    return client.pk in involved_client_ids(user)

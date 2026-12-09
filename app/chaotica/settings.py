@@ -823,6 +823,7 @@ MIDDLEWARE = [
     # Deny by default: a signed-out request reaches only views marked
     # @login_not_required (see the middleware's docstring).
     "chaotica_utils.middleware.signin.SignInRequiredMiddleware",
+    "jobtracker.restricted_clients.RestrictedClientMiddleware",
     # Converts login_required's 302->login into a 401 JSON for AJAX requests so
     # expired-session XHRs surface a clear message instead of an opaque parse error.
     "chaotica_utils.middleware.AjaxLoginRedirect401Middleware",

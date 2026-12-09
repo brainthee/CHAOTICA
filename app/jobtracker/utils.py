@@ -48,6 +48,10 @@ def can_view_job_schedule(user, job):
     unit → job-team cascade used elsewhere."""
     if not user or not user.is_authenticated:
         return False
+    from .job_visibility import hidden_by_restricted_client
+
+    if hidden_by_restricted_client(user, job):
+        return False
     if user.has_perm(VIEW_JOB_SCHEDULE_PERM):
         return True
     if user.has_perm(VIEW_JOB_SCHEDULE_PERM, job):
@@ -88,10 +92,18 @@ def viewable_schedule_user_pks(user):
 
     Excludes people who left the unit but are still active elsewhere (moved
     on); deactivated accounts stay visible so ``show_inactive_users`` still works."""
-    pks = set(
-        OrganisationalUnitMember.objects.filter(
-            unit__in=get_objects_for_user(user, "jobtracker.view_users_schedule"),
+    from .silo import sharing_units
+
+    unit_pks = set(
+        get_objects_for_user(user, "jobtracker.view_users_schedule").values_list(
+            "pk", flat=True
         )
+    )
+    # A unit sharing schedules across its category opens up the category's
+    # other sharing units (with unit silos on).
+    unit_pks |= sharing_units(unit_pks)
+    pks = set(
+        OrganisationalUnitMember.objects.filter(unit_id__in=unit_pks)
         .filter(Q(left_date__isnull=True) | Q(member__is_active=False))
         .values_list("member_id", flat=True)
     )
@@ -109,59 +121,165 @@ class SlotDetailVisibility:
     """Whether ``viewer`` may see what a booking is (its phase / project /
     leave type), or only that the person is busy.
 
-    They may when they can see that person's schedule (the global scheduler's
-    people rule) or the booking's job. Everything else someone could learn
-    about another person's time - clash warnings, the "other commitments" on
-    a job / phase schedule - is reduced to Busy / Unavailable. One instance
-    per request: it caches per job."""
+    They may when it's their own booking, when they can open the booking's
+    job, or when they can see that person's schedule (the global scheduler's
+    people rule) *and* the silo rule allows it (:mod:`jobtracker.silo`: with
+    unit silos on, work in another silo is Busy). Everything else someone
+    could learn about another person's time - clash warnings, the "other
+    commitments" on a job / phase schedule - is reduced to Busy /
+    Unavailable. One instance per request: it caches per job."""
 
-    def __init__(self, viewer, jobs=None):
+    def __init__(self, viewer, jobs=None, people=None, silos=None):
         """``jobs``: job pks the caller has already cleared (e.g. the job
-        whose schedule is being viewed)."""
+        whose schedule is being viewed). ``people``: extra people whose
+        schedule the caller has already cleared (e.g. a manager on a
+        report's profile). ``silos``: force unit silos on / off (default:
+        the ``UNIT_SILOS_ENABLED`` setting)."""
+        from .silo import SiloViewer
+
         self.viewer = viewer
-        self.people = viewable_schedule_user_pks(viewer)
+        self.people = viewable_schedule_user_pks(viewer) | set(people or ())
+        self.silo = SiloViewer(viewer, enabled=silos)
         self._jobs = {pk: True for pk in (jobs or ())}
+        self._phases = {}
+        self._phase_objs = {}
+        self._job_objs = {}
         self._phase_jobs = {}
+        self._projects = {}
 
     def sees_person(self, user_id):
         return user_id in self.people
+
+    def _is_own(self, user_id):
+        return user_id is not None and user_id == getattr(self.viewer, "pk", None)
 
     def _sees_job(self, job):
         if job.pk not in self._jobs:
             self._jobs[job.pk] = can_view_job(self.viewer, job)
         return self._jobs[job.pk]
 
+    def _job_silo_ok(self, job):
+        return self.silo.key_ok(
+            self.silo.unit_key(job.unit),
+            restricted=bool(job.client_id and job.client.is_restricted),
+        )
+
+    def _sees_phase(self, phase):
+        """The job gate, phase by phase: a guest only sees what bookings on
+        their own phases are (D13)."""
+        if phase.pk not in self._phases:
+            from .job_visibility import guest_reaches_phase
+
+            job = phase.job
+            ok = self._sees_job(job)
+            if ok:
+                ok = guest_reaches_phase(self.viewer, job, phase)
+            self._phases[phase.pk] = ok
+        return self._phases[phase.pk]
+
     def sees(self, slot):
-        if slot.user_id in self.people:
+        if self._is_own(slot.user_id):
             return True
-        if slot.phase_id:
-            return self._sees_job(slot.phase.job)
-        return False
+        if slot.phase_id and self._sees_phase(slot.phase):
+            return True
+        if slot.user_id not in self.people:
+            return False
+        return self.silo.work_ok(slot)
+
+    def _job(self, job_id):
+        if job_id not in self._job_objs:
+            self._job_objs[job_id] = (
+                Job.objects.select_related("unit__category", "client")
+                .filter(pk=job_id)
+                .first()
+            )
+        return self._job_objs[job_id]
 
     def sees_job_id(self, job_id):
         if job_id not in self._jobs:
-            job = Job.objects.select_related("unit").filter(pk=job_id).first()
+            job = self._job(job_id)
             self._jobs[job_id] = job is not None and can_view_job(self.viewer, job)
         return self._jobs[job_id]
+
+    def _phase(self, phase_id):
+        if phase_id not in self._phase_objs:
+            from .models import Phase
+
+            self._phase_objs[phase_id] = (
+                Phase.objects.filter(pk=phase_id)
+                .select_related("job__unit__category", "job__client")
+                .first()
+            )
+        return self._phase_objs[phase_id]
 
     def load_phases(self, phase_ids):
         """Fetch the jobs of ``phase_ids`` in one query (for :meth:`sees_ids`)."""
         from .models import Phase
 
         todo = set(phase_ids) - set(self._phase_jobs)
-        for phase in Phase.objects.filter(pk__in=todo).select_related("job__unit"):
+        for phase in Phase.objects.filter(pk__in=todo).select_related(
+            "job__unit__category", "job__client"
+        ):
             self._phase_jobs[phase.pk] = phase.job
+            self._phase_objs[phase.pk] = phase
+            self._job_objs.setdefault(phase.job.pk, phase.job)
 
-    def sees_ids(self, user_id, phase_id=None):
-        """:meth:`sees` for a stored snapshot (ids, not a slot)."""
-        if user_id in self.people:
+    def sees_work_ids(self, user_id, job_id=None, project_id=None, phase_id=None):
+        """:meth:`sees` from ids (a stored snapshot or a live-update row)."""
+        if self._is_own(user_id):
             return True
+        job = self._job(job_id) if job_id else None
+        if job is not None and self.sees_job_id(job_id):
+            if phase_id is None:
+                return True
+            phase = self._phase(phase_id)
+            if phase is None or self._sees_phase(phase):
+                return True
+        if user_id not in self.people:
+            return False
+        if not self.silo.enabled:
+            return True
+        if job is not None:
+            return self._job_silo_ok(job)
+        if project_id:
+            if project_id not in self._projects:
+                from .models import Project
+
+                self._projects[project_id] = (
+                    Project.objects.select_related("unit__category")
+                    .filter(pk=project_id)
+                    .first()
+                )
+            project = self._projects[project_id]
+            return self.silo.key_ok(self.silo.unit_key(project.unit if project else None))
+        return True  # person-level time
+
+    def sees_ids(self, user_id, phase_id=None, project_id=None):
+        """:meth:`sees` for a stored snapshot (ids, not a slot)."""
+        job_id = None
         if phase_id:
             if phase_id not in self._phase_jobs:
                 self.load_phases([phase_id])
             job = self._phase_jobs.get(phase_id)
-            return job is not None and self._sees_job(job)
-        return False
+            job_id = job.pk if job is not None else None
+        return self.sees_work_ids(
+            user_id, job_id=job_id, project_id=project_id, phase_id=phase_id
+        )
+
+    def sees_comment(self, comment):
+        """A comment shows when the viewer sees the person's schedule and the
+        silo rule allows the comment (its writer's unit, D15)."""
+        if self._is_own(comment.user_id) or self._is_own(comment.created_by_id):
+            return True
+        return comment.user_id in self.people and self.silo.comment_ok(comment)
+
+    def sees_comment_ids(self, user_id, unit_id=None, created_by_id=None):
+        """:meth:`sees_comment` from ids."""
+        from .models import TimeSlotComment
+
+        return self.sees_comment(
+            TimeSlotComment(user_id=user_id, unit_id=unit_id, created_by_id=created_by_id)
+        )
 
     @staticmethod
     def hidden_label(slot):
@@ -174,7 +292,12 @@ def label_slots_for(viewer, slots):
     Unavailable. Used by clash warnings, so a scheduler can book a borrowed
     person without learning what they're doing for another unit."""
     if hasattr(slots, "select_related"):
-        slots = slots.select_related("slot_type", "phase__job__unit", "phase__job__client", "project")
+        slots = slots.select_related(
+            "slot_type",
+            "phase__job__unit__category",
+            "phase__job__client",
+            "project__unit__category",
+        )
     vis = SlotDetailVisibility(viewer)
     out = []
     for slot in slots:
@@ -643,7 +766,10 @@ def collect_schedule_slots(
         "phase__service",
         "phase__job",
         "phase__job__client",
+        # (the silo rule reads the owning unit and its category)
+        "phase__job__unit__category",
         "project",
+        "project__unit__category",
         "slot_type",
         "user",
         "leaverequest",
@@ -654,7 +780,7 @@ def collect_schedule_slots(
 
     comments = TimeSlotComment.objects.filter(
         user__in=users, end__gte=start, start__lte=end
-    ).select_related("user")
+    ).select_related("user", "unit__category")
 
     return {
         "timeslots": slot_qs,

@@ -218,8 +218,14 @@ def visible_payload(action, vis):
     out = []
     for item in action.payload or []:
         if item.get("model") == "timeslotcomment":
-            uids = {(item.get(side) or {}).get("user_id") for side in ("before", "after")}
-            if any(vis.sees_person(uid) for uid in uids if uid):
+            sides = [item.get(side) for side in ("before", "after") if item.get(side)]
+            if any(
+                vis.sees_comment_ids(
+                    f.get("user_id"), f.get("unit_id"), f.get("created_by_id")
+                )
+                for f in sides
+                if f.get("user_id")
+            ):
                 out.append(item)
             continue
         sides, seen = {}, False
@@ -227,7 +233,9 @@ def visible_payload(action, vis):
             fields = item.get(side)
             if fields is None:
                 sides[side] = None
-            elif vis.sees_ids(fields.get("user_id"), fields.get("phase_id")):
+            elif vis.sees_ids(
+                fields.get("user_id"), fields.get("phase_id"), fields.get("project_id")
+            ):
                 sides[side], seen = fields, True
             else:
                 sides[side] = {k: v for k, v in fields.items() if k not in _DETAIL_FIELDS}
@@ -497,10 +505,16 @@ def build_delta(action):
             if model == "timeslot":
                 row["_scope"] = {
                     "job_id": obj.phase.job_id if obj.phase_id else None,
+                    "phase_id": obj.phase_id,
+                    "project_id": obj.project_id,
                     "working": obj.slot_type.is_working,
                 }
             else:
-                row["_scope"] = {"comment": True}
+                row["_scope"] = {
+                    "comment": True,
+                    "unit_id": obj.unit_id,
+                    "created_by_id": obj.created_by_id,
+                }
             upserts.append(row)
     return {
         "action_id": action.pk,
@@ -536,12 +550,12 @@ def filter_delta_for_viewer(delta, vis, people_only=False):
     """A delta as one viewer may see it (``vis`` is their
     :class:`~jobtracker.utils.SlotDetailVisibility`).
 
-    - Slots of people the viewer may see pass through.
+    - A slot the viewer may see (``vis.sees_work_ids``: their own, on a job
+      they can open, or a person they can see within the silo rule) passes.
     - ``people_only`` (the global board, which only has rows for those
-      people): everything else is dropped.
-    - Otherwise (a job / phase board, whose rows are the team): a slot on a
-      job the viewer may see passes; any other slot is drawn as Busy /
-      Unavailable; other people's comments are dropped.
+      people): slots of anyone else are dropped.
+    - Any other slot is drawn as Busy / Unavailable.
+    - Comments pass only when ``vis.sees_comment_ids`` allows them.
 
     Removals pass through (only a pk; unknown ones are a client-side no-op).
     Runs DB queries (job checks): call it from a sync context."""
@@ -551,11 +565,16 @@ def filter_delta_for_viewer(delta, vis, people_only=False):
     for row in delta.get("upserts", []):
         meta = row.get("_scope") or {}
         row = {k: v for k, v in row.items() if k != "_scope"}
-        if vis.sees_person(row.get("userId")):
-            upserts.append(row)
-        elif people_only or meta.get("comment"):
+        user_id = row.get("userId")
+        if meta.get("comment"):
+            if vis.sees_comment_ids(user_id, meta.get("unit_id"), meta.get("created_by_id")):
+                upserts.append(row)
             continue
-        elif meta.get("job_id") and vis.sees_job_id(meta["job_id"]):
+        if people_only and not vis.sees_person(user_id):
+            continue
+        if vis.sees_work_ids(
+            user_id, meta.get("job_id"), meta.get("project_id"), meta.get("phase_id")
+        ):
             upserts.append(row)
         else:
             label = BUSY_LABEL if meta.get("working", True) else UNAVAILABLE_LABEL

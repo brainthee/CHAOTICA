@@ -72,6 +72,10 @@ class ScheduleConsumer(AsyncJsonWebsocketConsumer):
             phase = Phase.objects.select_related("job__unit").filter(pk=phase_id).first()
             if not phase or not _can_view_job(user, phase.job):
                 return None
+            from .job_visibility import can_view_phase
+
+            if not can_view_phase(user, phase):
+                return None  # a guest on another of the job's phases (D13)
             self.visibility = SlotDetailVisibility(user, jobs=[phase.job_id])
             return "schedule_phase_{}".format(phase_id)
 

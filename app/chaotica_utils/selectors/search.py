@@ -41,6 +41,7 @@ def site_search(user, q, limit=DEFAULT_LIMIT, policy=None):
     if len(q) < MIN_QUERY_LENGTH:
         return {}
     from jobtracker.job_visibility import visible_jobs, visible_phases
+    from jobtracker.silo import visible_clients
 
     def by_name(model, perm, field="name"):
         return (
@@ -80,7 +81,9 @@ def site_search(user, q, limit=DEFAULT_LIMIT, policy=None):
                 | Q(lower_phase_id__contains=q)
             )[:limit]
         ),
-        "clients": list(by_name(Client, "jobtracker.view_client")[:limit]),
+        "clients": list(
+            visible_clients(user, by_name(Client, "jobtracker.view_client"))[:limit]
+        ),
         # view_billingcode, and only codes the user can reach (a shared
         # client's codes for another unit's work stay hidden).
         "billing_codes": list(

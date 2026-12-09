@@ -1015,6 +1015,7 @@ def user_schedule_timeslots(request, email):
     data = user.get_timeslots(
         start=start,
         end=end,
+        viewer=request.user,
     )
     return JsonResponse(data, safe=False)
 
@@ -1030,7 +1031,11 @@ def user_schedule_export(request, email):
     this user, not through the scheduler's lenient ``users=`` filter."""
     from datetime import date, datetime, time, timedelta
     from jobtracker.schedule_export import build_scheduler_xlsx, SCHEDULER_EXPORT_MAX_DAYS
-    from jobtracker.utils import collect_schedule_slots, scheduler_member_rows
+    from jobtracker.utils import (
+        SlotDetailVisibility,
+        collect_schedule_slots,
+        scheduler_member_rows,
+    )
 
     user = _get_schedule_viewable_user(request, email)
 
@@ -1107,6 +1112,9 @@ def user_schedule_export(request, email):
             end_date.strftime(fmt),
         ),
         header_rows=header_rows,
+        # Their schedule is cleared (above); what each booking is follows
+        # the job / silo rule, as on screen.
+        visibility=SlotDetailVisibility(request.user, people=[user.pk]),
     )
 
 

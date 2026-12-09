@@ -535,6 +535,20 @@ Guests therefore find the job they're on in lists, pickers and search, not
 just by following a link. Lists leave out deleted jobs, and the phases of
 deleted jobs.
 
+With the **Unit silos** setting on (see
+[Categories & silos](../user_guide/organisational_units/categories_and_silos.md)),
+two more rules apply:
+
+- on a **restricted client**'s job, the unit role doesn't count unless the
+  person is involved with the client (account manager, technical account
+  manager, a direct client permission, or the team of one of its jobs). The
+  job answers 404 for anyone else;
+- a **guest** sees only the phases they're on. Job-level roles (creator,
+  account managers, scopers, scope signer-off) see every phase.
+
+**⋯ → Visibility** on a job or phase lists who can see it and why
+(`policy.explain`), for superusers and the unit's member managers.
+
 ---
 
 ## Phase-Level Assignments

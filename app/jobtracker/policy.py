@@ -74,14 +74,19 @@ class PolicyContext:
         from .models import Job, Phase
         from .utils import user_has_unit_perms
 
+        from .job_visibility import hidden_by_restricted_client
+
         if not self.user.is_authenticated:
             return False
-        if user_has_unit_perms(self.user, [perm], obj=obj):
-            return True
         job = (
             obj if isinstance(obj, Job) else obj.job if isinstance(obj, Phase) else None
         )
-        return job is not None and JobGuestPermissions.permits(self.user, job, [perm])
+        if user_has_unit_perms(self.user, [perm], obj=obj):
+            return not hidden_by_restricted_client(self.user, job)
+        phase = obj if isinstance(obj, Phase) else None
+        return job is not None and JobGuestPermissions.permits(
+            self.user, job, [perm], phase=phase
+        )
 
     def can(self, action, obj=None):
         try:
@@ -155,6 +160,12 @@ def _can_view_job(p, job):
     return can_view_job(p.user, job)
 
 
+def _can_view_phase(p, phase):
+    from .job_visibility import can_view_phase
+
+    return can_view_phase(p.user, phase)
+
+
 def _can_view_job_schedule(p, job):
     from .utils import can_view_job_schedule
 
@@ -168,6 +179,12 @@ def _can_view_loaded_costs(p, job):
     return bool(job.unit_id) and u.has_perm(
         "jobtracker.can_view_loaded_costs", job.unit
     )
+
+
+def _can_see_client(p, client):
+    from .silo import can_see_client
+
+    return can_see_client(p.user, client)
 
 
 def _own_or_managed(p, target):
@@ -188,9 +205,14 @@ _CAN = {
     "job.update": lambda p, job: p.job_perm("jobtracker.can_update_job", job),
     "job.view_schedule": _can_view_job_schedule,
     "job.view_loaded_costs": _can_view_loaded_costs,
-    "phase.view": lambda p, phase: _can_view_job(p, phase.job),
+    "phase.view": lambda p, phase: _can_view_phase(p, phase),
     "phase.update": lambda p, phase: p.job_perm("jobtracker.can_update_job", phase),
     "user.view": _can_view_user,
+    "client.view": lambda p, client: (
+        p.user.has_perm("jobtracker.view_client")
+        or p.user.has_perm("jobtracker.view_client", client)
+    )
+    and _can_see_client(p, client),
     "project.view": lambda p, project: _scope_projects(
         p, type(project).objects.filter(pk=project.pk)
     ).exists(),
@@ -235,7 +257,21 @@ def _scope_projects(p, qs):
             p.user, "jobtracker.view_project", klass=Project
         ).values_list("pk", flat=True)
     )
-    ids.update(Project.objects.projects_for_user(p.user).values_list("pk", flat=True))
+    team = set(Project.objects.projects_for_user(p.user).values_list("pk", flat=True))
+    from .silo import restricted_clients_apply, visible_clients
+
+    if restricted_clients_apply(p.user):
+        # A restricted client's projects only for its involved people (and
+        # the project's own team).
+        from .models import Client
+
+        hidden = Client.objects.exclude(
+            pk__in=visible_clients(p.user, Client.objects.all()).values("pk")
+        )
+        ids -= set(
+            Project.objects.filter(client__in=hidden).values_list("pk", flat=True)
+        )
+    ids.update(team)
     return qs.filter(pk__in=ids)
 
 
@@ -246,6 +282,33 @@ def _scope_by_model_perm(perm, klass_path):
         klass = apps.get_model(klass_path)
         allowed = get_objects_for_user(p.user, perm, klass=klass)
         return qs.filter(pk__in=allowed.values_list("pk", flat=True))
+
+    return rule
+
+
+def _scope_clients(p, qs):
+    # view_client (global or per object), less the restricted clients the
+    # user isn't involved with (D7 / D12).
+    from .silo import visible_clients
+
+    qs = _scope_by_model_perm("jobtracker.view_client", "jobtracker.Client")(p, qs)
+    return visible_clients(p.user, qs)
+
+
+def _scope_client_owned(perm, klass_path, client_field):
+    """A model perm scope, less records of restricted clients the user
+    isn't involved with."""
+    by_perm = _scope_by_model_perm(perm, klass_path)
+
+    def rule(p, qs):
+        from .models import Client
+        from .silo import visible_clients
+
+        qs = by_perm(p, qs)
+        hidden = Client.objects.exclude(
+            pk__in=visible_clients(p.user, Client.objects.all()).values("pk")
+        ).values("pk")
+        return qs.exclude(**{client_field + "__in": hidden})
 
     return rule
 
@@ -323,7 +386,7 @@ _SCOPE = {
     "job.view": _scope_jobs,
     "phase.view": _scope_phases,
     "project.view": _scope_projects,
-    "client.view": _scope_by_model_perm("jobtracker.view_client", "jobtracker.Client"),
+    "client.view": _scope_clients,
     "org_unit.view": _scope_by_model_perm(
         "jobtracker.view_organisationalunit", "jobtracker.OrganisationalUnit"
     ),
@@ -334,9 +397,11 @@ _SCOPE = {
     "service.view": _scope_by_model_perm(
         "jobtracker.view_service", "jobtracker.Service"
     ),
-    "contact.view": _scope_by_model_perm("jobtracker.view_contact", "jobtracker.Contact"),
-    "framework.view": _scope_by_model_perm(
-        "jobtracker.view_frameworkagreement", "jobtracker.FrameworkAgreement"
+    "contact.view": _scope_client_owned(
+        "jobtracker.view_contact", "jobtracker.Contact", "company"
+    ),
+    "framework.view": _scope_client_owned(
+        "jobtracker.view_frameworkagreement", "jobtracker.FrameworkAgreement", "client"
     ),
     "user.view": _scope_users,
     "timeslot.view": _scope_timeslots,

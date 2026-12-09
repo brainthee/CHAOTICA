@@ -276,7 +276,7 @@ def build_schedule_payload(
         "leave": ScheduleLeaveSerializer(leave, many=True).data,
         "holidays": HolidaySerializer(holidays, many=True).data,
         "comments": TimeSlotCommentSerializer(
-            [c for c in dataset["comments"] if vis is None or vis.sees_person(c.user_id)],
+            [c for c in dataset["comments"] if vis is None or vis.sees_comment(c)],
             many=True,
             context=context,
         ).data,

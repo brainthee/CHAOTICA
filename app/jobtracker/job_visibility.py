@@ -5,7 +5,9 @@ A signed-in user sees a job when any of these hold:
 
 - they're a superuser;
 - they hold ``can_view_jobs`` on the job's unit (a unit role; a *global*
-  grant doesn't count - no role sees across units, D5);
+  grant doesn't count - no role sees across units, D5) - except, with unit
+  silos on, on a **restricted client**'s job, which needs involvement with
+  the client (D12: :func:`jobtracker.silo.involved_client_ids`);
 - ``view_job`` was granted on the job itself (``can_view_jobs`` is a unit
   permission);
 - they're on the job's team (``Job.team()``: booked on it, a phase role, a
@@ -16,6 +18,12 @@ A signed-in user sees a job when any of these hold:
 policy's ``job.view``); :func:`visible_jobs` / :func:`visible_phases` apply
 the same rule to querysets (lists, autocompletes, search, the API). Keep the
 two in step: ``JobVisibilityTests`` checks every clause both ways.
+
+Phases (D13): with unit silos on, someone who is only on a job's team
+through one of its phases (booked on it, or its lead / author / QA) - a
+*guest* - sees just those phases (:func:`can_view_phase`). The job's other
+phases are listed masked. Job-level roles (creator, (deputy) account
+manager, scoper, scope signer-off) see every phase.
 """
 
 from django.db.models import Q
@@ -41,7 +49,16 @@ def _visible_q(user):
     granted = get_objects_for_user(
         user, VIEW_JOB_OBJECT, klass=Job, accept_global_perms=False
     )
-    return Q(unit__in=units) | Q(pk__in=granted.values("pk")) | job_team_q(user)
+    by_unit = Q(unit__in=units)
+    from .silo import involved_client_ids, restricted_clients_apply
+
+    if restricted_clients_apply(user):
+        by_unit &= (
+            Q(client__isnull=True)
+            | Q(client__is_restricted=False)
+            | Q(client_id__in=involved_client_ids(user))
+        )
+    return by_unit | Q(pk__in=granted.values("pk")) | job_team_q(user)
 
 
 def visible_jobs(user, queryset=None, include_deleted=False):
@@ -66,12 +83,23 @@ def visible_phases(user, queryset=None):
     """``queryset`` (default all phases) narrowed to the phases on jobs
     ``user`` may see; deleted phases and phases of deleted jobs are left out."""
     from .enums import PhaseStatuses
-    from .models import Phase
+    from .models import Job, Phase
 
     qs = Phase.objects.all() if queryset is None else queryset
-    return qs.filter(job__in=visible_jobs(user).values("pk")).exclude(
+    qs = qs.filter(job__in=visible_jobs(user).values("pk")).exclude(
         status=PhaseStatuses.DELETED
     )
+    if (
+        guests_limited_to_their_phases()
+        and user.is_authenticated
+        and not (user.is_superuser and user.is_active)
+    ):
+        # Guests: only the phases they're on (D13).
+        from .selectors.involvement import phase_involvement_q
+
+        whole = Job.objects.filter(_whole_job_q(user)).values("pk")
+        qs = qs.filter(Q(job__in=whole) | phase_involvement_q(user))
+    return qs
 
 
 def can_view_job(user, job):
@@ -85,5 +113,106 @@ def can_view_job(user, job):
     if user.has_perm(VIEW_JOB_OBJECT, job):
         return True
     if job.unit_id and user.has_perm(VIEW_JOBS, job.unit):
-        return True
+        from .silo import can_see_client
+
+        if can_see_client(user, job.client if job.client_id else None):
+            return True
     return JobGuestPermissions.permits(user, job, [VIEW_JOBS])
+
+
+# -- phases (D13) -------------------------------------------------------------
+
+
+def guests_limited_to_their_phases():
+    from .silo import silos_enabled
+
+    return silos_enabled()
+
+
+def job_level_team_q(user):
+    """Jobs ``user`` holds a job-level role on (sees every phase)."""
+    from django.db.models import Exists, OuterRef
+
+    from .models import Job
+
+    return (
+        Q(created_by=user)
+        | Q(account_manager=user)
+        | Q(dep_account_manager=user)
+        | Q(scoped_signed_off_by=user)
+        | Q(Exists(Job.scoped_by.through.objects.filter(job_id=OuterRef("pk"), user_id=user.pk)))
+    )
+
+
+def _whole_job_q(user):
+    """Jobs whose every phase ``user`` may see."""
+    from .models import Job, OrganisationalUnit
+
+    units = get_objects_for_user(
+        user, VIEW_JOBS, klass=OrganisationalUnit, accept_global_perms=False
+    )
+    by_unit = Q(unit__in=units)
+    from .silo import involved_client_ids, restricted_clients_apply
+
+    if restricted_clients_apply(user):
+        by_unit &= (
+            Q(client__isnull=True)
+            | Q(client__is_restricted=False)
+            | Q(client_id__in=involved_client_ids(user))
+        )
+    granted = get_objects_for_user(user, VIEW_JOB_OBJECT, klass=Job, accept_global_perms=False)
+    return by_unit | Q(pk__in=granted.values("pk")) | job_level_team_q(user)
+
+
+def sees_whole_job(user, job):
+    """Whether ``user`` sees all of ``job``'s phases (not just their own)."""
+    from .models import Job
+
+    if not user or not user.is_authenticated or job is None:
+        return False
+    if user.is_superuser and user.is_active:
+        return True
+    if not guests_limited_to_their_phases():
+        return can_view_job(user, job)
+    return Job.objects.filter(_whole_job_q(user), pk=job.pk).exists()
+
+
+def _on_phase(user, phase):
+    from .models import TimeSlot
+
+    if user.pk in (
+        phase.project_lead_id,
+        phase.report_author_id,
+        phase.techqa_by_id,
+        phase.presqa_by_id,
+    ):
+        return True
+    return TimeSlot.objects.filter(phase=phase, user=user).exists()
+
+
+def can_view_phase(user, phase):
+    """Whether ``user`` may see ``phase``: they can see its job and, if
+    they're only a guest on it, they're on this phase."""
+    if not can_view_job(user, phase.job):
+        return False
+    if not guests_limited_to_their_phases():
+        return True
+    return sees_whole_job(user, phase.job) or _on_phase(user, phase)
+
+
+def hidden_by_restricted_client(user, job):
+    """A unit role doesn't open a restricted client's job for someone not
+    involved with the client (D12). ``True`` when that's the case."""
+    from .silo import can_see_client
+
+    if job is None or not job.client_id:
+        return False
+    return not can_see_client(user, job.client)
+
+
+def guest_reaches_phase(user, job, phase):
+    """For the guest fallback: a guest only reaches the phases they're on
+    (D13); job-level roles reach them all."""
+    if phase is None or not guests_limited_to_their_phases():
+        return True
+    return sees_whole_job(user, job) or _on_phase(user, phase)

@@ -93,6 +93,24 @@ class AppNotification:
         return User.objects.filter(id__in=subscriber_ids, is_active=True)
 
 
+def _drop_uninvolved_recipients(entity, recipients, email_recipients):
+    """A restricted client's job / phase is only notified to people who can
+    open the job (D7), whatever the subscription rules say."""
+    from jobtracker.models import Job, Phase
+    from jobtracker.silo import silos_enabled
+
+    job = entity if isinstance(entity, Job) else getattr(entity, "job", None)
+    if not isinstance(entity, (Job, Phase)) or job is None:
+        return recipients, email_recipients
+    if not (silos_enabled() and job.client_id and job.client.is_restricted):
+        return recipients, email_recipients
+    from jobtracker.job_visibility import can_view_job
+
+    allowed = [u for u in recipients if can_view_job(u, job)]
+    allowed_pks = {u.pk for u in allowed}
+    return allowed, [u for u in email_recipients if u.pk in allowed_pks]
+
+
 def send_notifications(notification, specific_users=None, extra_recipients=None):
     """
     Send notifications to users
@@ -129,6 +147,9 @@ def send_notifications(notification, specific_users=None, extra_recipients=None)
     )
     entity = get_entity_object(
         entity_id=notification.entity_id, entity_type=notification.entity_type
+    )
+    recipients, email_recipients = _drop_uninvolved_recipients(
+        entity, recipients, email_recipients
     )
 
     # Create in-app notifications

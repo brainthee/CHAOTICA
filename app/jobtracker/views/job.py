@@ -865,6 +865,24 @@ class JobDetailView(
             job, self.request.user, context["can_view_loaded_costs"], support_budget
         )
         context["phases_missing_code"] = phases_missing_billing_code(job)
+        # A guest sees the phases they're on; the rest are listed masked (D13).
+        from ..job_visibility import (
+            guests_limited_to_their_phases,
+            sees_whole_job,
+            visible_phases,
+        )
+
+        context["masked_phase_ids"] = set()
+        if guests_limited_to_their_phases() and not sees_whole_job(self.request.user, job):
+            mine = set(
+                visible_phases(self.request.user, job.phases.all()).values_list("pk", flat=True)
+            )
+            context["masked_phase_ids"] = {
+                pk for pk in job.phases.values_list("pk", flat=True) if pk not in mine
+            }
+            context["phases_missing_code"] = [
+                p for p in context["phases_missing_code"] if p.pk in mine
+            ]
 
         return context
 

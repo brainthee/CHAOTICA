@@ -175,15 +175,29 @@ def job_permission_required_or_403(perm, lookup_variables=None, **kwargs):
             )
 
             from .models import Job, Phase
+            from .job_visibility import hidden_by_restricted_client
             job = None
             if isinstance(obj, Job):
                 job = obj
             elif isinstance(obj, Phase):
                 job = obj.job
 
+            if (
+                not response
+                and job is not None
+                and request.user.is_authenticated
+                and hidden_by_restricted_client(request.user, job)
+            ):
+                # A restricted client's job, and not involved: as if it
+                # didn't exist (D7).
+                from django.http import Http404
+
+                raise Http404
+
             # Forbidden by unit perms - fall back to the job team's guest perms.
             if response and job is not None and request.user.is_authenticated:
-                if JobGuestPermissions.permits(request.user, job, [perm]):
+                phase = obj if isinstance(obj, Phase) else None
+                if JobGuestPermissions.permits(request.user, job, [perm], phase=phase):
                     response = False
 
             if response:

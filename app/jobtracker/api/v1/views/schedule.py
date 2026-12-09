@@ -99,8 +99,18 @@ class TimeSlotViewSet(BaseReadOnlyAPIViewSet):
 
     def get_base_queryset(self):
         return TimeSlot.objects.select_related(
-            "slot_type", "phase__job", "project", "user"
+            "slot_type",
+            "phase__job__unit__category",
+            "phase__job__client",
+            "project__unit__category",
+            "user",
         )
+
+    def get_serializer_context(self):
+        # What each booking is follows the job / silo rule (Busy otherwise).
+        context = super().get_serializer_context()
+        context["slot_visibility"] = SlotDetailVisibility(self.request.user)
+        return context
 
 
 class TimeSlotCommentViewSet(BaseReadOnlyAPIViewSet):
@@ -112,7 +122,19 @@ class TimeSlotCommentViewSet(BaseReadOnlyAPIViewSet):
     ordering_fields = ("start", "end")
 
     def get_base_queryset(self):
-        return TimeSlotComment.objects.all()
+        return TimeSlotComment.objects.select_related("unit__category")
+
+    def scope_queryset(self, queryset, user):
+        queryset = super().scope_queryset(queryset, user)
+        from ....silo import silos_enabled
+
+        if not silos_enabled():
+            return queryset
+        # Comments in another silo are left out (D15).
+        vis = SlotDetailVisibility(user)
+        return queryset.filter(
+            pk__in=[c.pk for c in queryset if vis.sees_comment(c)]
+        )
 
 
 class _SingleObjectSchema(AutoSchema):
@@ -444,7 +466,7 @@ class ScheduleViewSet(ApiV1Mixin, viewsets.ViewSet):
             for slot in delta["timeslots"]:
                 if not vis.sees(slot):
                     hidden[slot.pk] = SlotDetailVisibility.hidden_label(slot)
-            delta["comments"] = [c for c in delta["comments"] if vis.sees_person(c.user_id)]
+            delta["comments"] = [c for c in delta["comments"] if vis.sees_comment(c)]
         data = ScheduleDeltasSerializer({"deltas": deltas, "now": now}).data
         for delta in data["deltas"]:
             for row in delta["timeslots"]:

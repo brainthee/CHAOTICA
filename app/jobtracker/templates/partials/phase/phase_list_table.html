@@ -17,6 +17,14 @@
   </thead>
   <tbody>
     {% for phase in phases %}
+      {% if phase.pk in masked_phase_ids %}
+      <tr class="text-body-tertiary">
+        <td><div class="d-flex px-2"><div class="my-auto">{{ phase.phase_number }}: <em>Not shared with you</em></div></div></td>
+        <td></td><td></td><td></td><td></td><td></td><td></td>
+        {% if not no_schedule_bar %}<td></td>{% endif %}
+        <td></td>
+      </tr>
+      {% else %}
       <tr>
         <td>
           <div class="d-flex px-2">
@@ -52,6 +60,7 @@
           {% include 'partials/phase/status_badge.html' with badge_size='sm' %}
         </td>
       </tr>
+      {% endif %}
     {% endfor %}
   </tbody>
 </table>

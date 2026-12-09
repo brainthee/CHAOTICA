@@ -465,8 +465,13 @@ class SchedulerFilter(forms.Form):
         # feeds bind without a user: there the field only narrows the people
         # list, which is already clamped to the viewer's schedule scope).
         if user is not None:
-            self.fields["clients"].queryset = get_objects_for_user(
-                user, "jobtracker.view_client", Client, accept_global_perms=True
+            from .silo import visible_clients
+
+            self.fields["clients"].queryset = visible_clients(
+                user,
+                get_objects_for_user(
+                    user, "jobtracker.view_client", Client, accept_global_perms=True
+                ),
             )
         self.helper = FormHelper(self)
         self.helper.form_method = "get"
@@ -837,8 +842,10 @@ class InlineBillingCodeForm(forms.ModelForm):
     def clean_client(self):
         client = self.cleaned_data.get("client")
         if client and self.user is not None and not self.user.is_superuser:
-            allowed = get_objects_for_user(
-                self.user, "jobtracker.view_client", Client
+            from .silo import visible_clients
+
+            allowed = visible_clients(
+                self.user, get_objects_for_user(self.user, "jobtracker.view_client", Client)
             )
             if not allowed.filter(pk=client.pk).exists():
                 raise forms.ValidationError(
@@ -2186,6 +2193,12 @@ class JobForm(forms.ModelForm):
         apply_status_lock(self, JobStatuses.CHANGEABLE_FIELDS[self.instance.status][1])
 
         self.fields["unit"].queryset = units_user_can_add_jobs_to(self.user)
+        if "client" in self.fields:
+            from .silo import visible_clients
+
+            self.fields["client"].queryset = visible_clients(
+                self.user, self.fields["client"].queryset
+            )
 
     def clean(self):
         cleaned = super().clean()
@@ -2695,6 +2708,12 @@ class JobDetailsSectionForm(forms.ModelForm):
         self.helper = FormHelper(self)
         self.helper.form_tag = False
         self.fields["unit"].queryset = units_user_can_add_jobs_to(self.user)
+        if "client" in self.fields:
+            from .silo import visible_clients
+
+            self.fields["client"].queryset = visible_clients(
+                self.user, self.fields["client"].queryset
+            )
         apply_status_lock(self, JobStatuses.CHANGEABLE_FIELDS[self.instance.status][1])
         self.helper.layout = Layout(
             Row(Div(Field("title"), css_class="col-12"), css_class="g-3"),
@@ -3008,8 +3027,10 @@ class MergeClientForm(forms.Form):
             # Restrict validatable choices to clients the user can see (matching
             # the autocomplete's view_client scope). The view still re-checks
             # change/delete perms on the target and reports a friendly error.
-            self.fields["client_to_merge"].queryset = get_objects_for_user(
-                user, "jobtracker.view_client", Client
+            from .silo import visible_clients
+
+            self.fields["client_to_merge"].queryset = visible_clients(
+                user, get_objects_for_user(user, "jobtracker.view_client", Client)
             )
         self.helper = FormHelper(self)
         self.helper.form_tag = False

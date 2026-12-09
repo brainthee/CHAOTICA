@@ -41,14 +41,24 @@ class BillingCodeManager(models.Manager):
             Q(job__isnull=False) | Q(phase__isnull=False)
         )
         on_visible_job = on_job.filter(Q(job__in=jobs) | Q(phase__job__in=jobs))
-        return qs.filter(
+        reachable = qs.filter(
             Q(client__isnull=True)
             | Q(pk__in=on_visible_job.values("code_id"))
             | (
                 Q(client__jobs__unit__in=units)
                 & ~Q(pk__in=on_job.values("code_id"))
             )
-        ).distinct()
+        )
+        from ..silo import involved_client_ids, restricted_clients_apply
+
+        if restricted_clients_apply(user):
+            # A restricted client's codes name it: only for those involved.
+            reachable = reachable.filter(
+                Q(client__isnull=True)
+                | Q(client__is_restricted=False)
+                | Q(client_id__in=involved_client_ids(user))
+            )
+        return reachable.distinct()
 
 
 class BillingCode(models.Model):

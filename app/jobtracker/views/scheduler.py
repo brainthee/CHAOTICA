@@ -47,6 +47,7 @@ from ..utils import (
     phase_assigned_role_map,
     can_view_job_schedule,
     label_slots_for,
+    SlotDetailVisibility,
     viewable_schedule_user_pks,
     user_has_unit_perms,
 )
@@ -443,6 +444,7 @@ def export_scheduler_view(request):
         header_rows=header_rows,
         focus=focus,
         hide_unfocused=hide_unfocused,
+        visibility=SlotDetailVisibility(request.user),
     )
 
 

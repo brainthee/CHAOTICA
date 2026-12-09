@@ -498,8 +498,11 @@ class ClientAutocomplete(LoginRequiredMixin, AutoResponseView):
         self.page = int(request.GET.get('page', 1))
 
         # Check user permissions for clients and filter for onboarded users
-        qs = get_objects_for_user(request.user, "jobtracker.view_client", Client)
-        # qs = qs.filter(onboarded_users__isnull=False).distinct()
+        from ..silo import visible_clients
+
+        qs = visible_clients(
+            request.user, get_objects_for_user(request.user, "jobtracker.view_client", Client)
+        )
 
         # Apply case-insensitive search
         if self.term:

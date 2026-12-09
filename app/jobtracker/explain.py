@@ -16,7 +16,13 @@ from guardian.shortcuts import get_users_with_perms
 from chaotica_utils.models import User
 
 from .job_visibility import VIEW_JOB_OBJECT
-from .silo import VIEW_ALL_SILOS, silos_enabled, unit_silo_key, user_silo_keys
+from .silo import (
+    VIEW_ALL_SILOS,
+    sharing_units,
+    silos_enabled,
+    unit_silo_key,
+    user_silo_keys,
+)
 
 VIEW_USERS_SCHEDULE = "view_users_schedule"
 
@@ -120,9 +126,26 @@ def explain(obj):
         for reason in team[u.pk]:
             rows.add(u, "job_access", "Guest ({})".format(reason.lower()))
 
+    # Keep only what's actually enforced: a unit role doesn't open a
+    # restricted client's job for the uninvolved, and a guest only reaches
+    # their own phases (D12, D13).
+    from .job_visibility import can_view_job, can_view_phase
+
+    phase = obj if obj is not job else None
+    for row in rows.rows.values():
+        if not row["job_access"]:
+            continue
+        allowed = (
+            can_view_phase(row["user"], phase) if phase is not None
+            else can_view_job(row["user"], job)
+        )
+        if not allowed:
+            row["job_access"] = []
+
     # -- who sees its bookings' details without opening it ----------------
+    phases = job.phases.all() if phase is None else job.phases.filter(pk=phase.pk)
     booked = set(
-        job.phases.filter(timeslots__isnull=False).values_list("timeslots__user_id", flat=True)
+        phases.filter(timeslots__isnull=False).values_list("timeslots__user_id", flat=True)
     )
     booked.discard(None)
     if booked:
@@ -154,23 +177,34 @@ def explain(obj):
             return key in holders_keys[viewer.pk]
 
         people = {u.pk: u for u in User.objects.filter(pk__in=booked)}
-        # Unit schedule viewers of each booked person's current units.
+        # Unit schedule viewers of each booked person's current units (and of
+        # the units sharing schedules with them across a category).
+        from .models import OrganisationalUnit
+
         for m in OrganisationalUnitMember.objects.filter(
             member_id__in=booked, left_date__isnull=True
         ).select_related("unit"):
-            for viewer in get_users_with_perms(
-                m.unit, with_group_users=False, only_with_perms_in=[VIEW_USERS_SCHEDULE]
-            ):
-                if not viewer.is_active or viewer.pk in rows.rows and rows.rows[viewer.pk]["job_access"]:
-                    continue
-                if silo_ok(viewer):
-                    rows.add(
-                        viewer,
-                        "booking_details",
-                        "Sees {}'s schedule (member schedules in {})".format(
-                            people[m.member_id], m.unit
-                        ),
-                    )
+            via = [(m.unit, "")]
+            via += [
+                (u, " shared across the category")
+                for u in OrganisationalUnit.objects.filter(pk__in=sharing_units({m.unit.pk}))
+            ]
+            for unit, how in via:
+                for viewer in get_users_with_perms(
+                    unit, with_group_users=False, only_with_perms_in=[VIEW_USERS_SCHEDULE]
+                ):
+                    if not viewer.is_active or (
+                        viewer.pk in rows.rows and rows.rows[viewer.pk]["job_access"]
+                    ):
+                        continue
+                    if silo_ok(viewer):
+                        rows.add(
+                            viewer,
+                            "booking_details",
+                            "Sees {}'s schedule (member schedules in {}{})".format(
+                                people[m.member_id], unit, how
+                            ),
+                        )
         # Site-wide schedule viewers (a global role with view_users_schedule).
         perm = Permission.objects.filter(
             codename=VIEW_USERS_SCHEDULE, content_type__app_label="jobtracker"
@@ -183,4 +217,4 @@ def explain(obj):
                     continue
                 if silo_ok(viewer):
                     rows.add(viewer, "booking_details", "Sees everyone's schedule (global role)")
-    return rows.result()
+    return [r for r in rows.result() if r["job_access"] or r["booking_details"]]

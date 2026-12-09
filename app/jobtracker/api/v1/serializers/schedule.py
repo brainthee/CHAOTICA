@@ -138,8 +138,24 @@ class TimeSlotSerializer(ScheduleTimeSlotSerializer):
         fields = [
             f
             for f in ScheduleTimeSlotSerializer.Meta.fields
-            if f not in ("display", "out_of_scope", "redacted")
+            if f not in ("display", "out_of_scope")
         ]
+
+    def to_representation(self, slot):
+        data = super().to_representation(slot)
+        vis = self.context.get("slot_visibility")
+        hidden = vis is not None and not vis.sees(slot)
+        data["redacted"] = hidden
+        if hidden:
+            # Only that the person is busy (or unavailable) then.
+            label = vis.hidden_label(slot)
+            for key in ("slot_type", "phase", "project"):
+                data[key] = None
+            data["slot_type_name"] = label
+            data["deliveryRole"] = None
+            data["deliveryRole_display"] = ""
+            data["is_onsite"] = False
+        return data
 
 
 class ScheduleLeaveSerializer(LeaveRequestSerializer):

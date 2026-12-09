@@ -713,7 +713,16 @@ class User(AbstractUser):
             data.append(slot_json)
         return data
 
-    def get_timeslots(self, start=None, end=None, selected_phases=[]):
+    def get_timeslots(self, start=None, end=None, selected_phases=[], viewer=None):
+        """This person's bookings as scheduler JSON. With ``viewer`` (someone
+        else looking), bookings they may not see the details of are reduced
+        to Busy / Unavailable (``SlotDetailVisibility``)."""
+        from jobtracker.schedule_history import redact_schedule_json
+        from jobtracker.utils import SlotDetailVisibility
+
+        vis = None
+        if viewer is not None and viewer.pk != self.pk:
+            vis = SlotDetailVisibility(viewer, people=[self.pk])
         data = []
         today = timezone.now().today()
         start_of_week = today - timedelta(days=today.weekday())
@@ -723,10 +732,19 @@ class User(AbstractUser):
         end = end or end_of_week
 
         slots = self.timeslots.filter(end__gte=start, start__lte=end).prefetch_related(
-            "phase", "phase__job", "rm_inbound__record"
+            "phase",
+            "phase__job",
+            "phase__job__unit__category",
+            "phase__job__client",
+            "project__unit__category",
+            "slot_type",
+            "rm_inbound__record",
         )
         for slot in slots:
             slot_json = slot.get_schedule_json()
+            if vis is not None and not vis.sees(slot):
+                data.append(redact_schedule_json(slot_json, vis.hidden_label(slot)))
+                continue
             if selected_phases:
                 if slot.phase and (
                     slot.phase not in selected_phases

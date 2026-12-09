@@ -218,11 +218,16 @@ class JobGuestPermissions:
     ]
 
     @classmethod
-    def permits(cls, user, job, perms):
-        """Whether the team fallback grants ``user`` every perm in ``perms``."""
+    def permits(cls, user, job, perms, phase=None):
+        """Whether the team fallback grants ``user`` every perm in ``perms``
+        (on ``phase``, when given: a guest only reaches their own phases)."""
         if any(perm not in cls.ALLOWED for perm in perms):
             return False
         if not job.team().filter(pk=user.pk).exists():
+            return False
+        from .job_visibility import guest_reaches_phase
+
+        if not guest_reaches_phase(user, job, phase):
             return False
         if any(perm in cls.PHASE_ROLE_ONLY for perm in perms):
             return user.pk in job.phase_role_holder_ids()

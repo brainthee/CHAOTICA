@@ -24,6 +24,34 @@ A category has:
 | **Is siloed** | Work booked in the category's units is shown only to people in the category, and to the few people allowed to see all silos. Everyone else sees it as **Busy**. |
 | **Share schedules across the category** | People who can see member schedules in one of the category's units see the schedules of all its units. |
 
+## What a silo does
+
+With the **Unit silos** setting on:
+
+- **Bookings.** A booking on a job (or project) in a siloed category's unit
+  shows what it is only to people in the category. Everyone else who can see
+  the person's schedule sees a grey **Busy** block for the same time. This
+  works both ways: people in a silo see work outside it as Busy too. You
+  always see your own bookings, and anyone who can open the job sees what
+  its bookings are.
+- **Everywhere.** The same rule applies to the scheduler, job, phase and
+  project schedules, live updates, the change history, clash warnings, a
+  team's debrief, profile schedules, the schedule exports and the API.
+- **Leave and internal time** aren't siloed. Leave still shows as
+  *Unavailable* wherever the person's schedule is visible.
+- **Comments** follow the unit whose scheduling rights they were written
+  under. Comments in another silo are left out (not shown as Busy). Older
+  comments with no unit follow the person's silo.
+- **People.** Who appears on a scheduler doesn't change: units and their
+  members are visible to everyone. With **Share schedules across the
+  category** on, people who can see member schedules in one of the
+  category's units see the people of all its sharing units.
+- **Restricted clients.** Bookings on a restricted client's jobs show what
+  they are only to people who can open the job (and superusers). Being in the
+  silo, or having access to all silos, isn't enough.
+
+People in two units hold both units' silos.
+
 ## A unit's visibility
 
 A unit's edit page has a **Visibility** card with its **Category** and two
@@ -51,6 +79,40 @@ still follow the person's unit roles.
 A client can be marked **Restricted** in its Visibility card (client edit
 page). Anyone editing a client can restrict it. Only people who can assign a
 client's account managers (and superusers) can lift the restriction.
+
+With the **Unit silos** setting on, a restricted client exists only for the
+people **involved** with it:
+
+- its account managers and technical account managers;
+- anyone on the team of one of its jobs (booked on it, a phase role, a
+  scoper, the scope signer-off, the creator, the job's account manager or
+  deputy);
+- anyone given access to that client directly; and
+- superusers.
+
+Nothing else counts: not membership of the job's unit, and not access to all
+silos. Everyone else gets **Page not found** for the client and its jobs, and
+won't find them in lists, pickers, the scheduler filter, search, billing
+codes, projects, reports, the API or notifications. Bookings on its jobs show
+as Busy.
+
+## Guests see their own phases
+
+Someone borrowed onto another unit's job (booked on one of its phases, or a
+lead / author / QA there) is a **guest**. With the **Unit silos** setting
+on, a guest sees the job and the phases they're on. The job's other phases
+are listed as *Not shared with you*, their pages are refused, and bookings on
+them show as Busy. People with a job-level role (creator, account manager or
+deputy, scoper, scope signer-off) see every phase.
+
+## Visibility page
+
+**⋯ → Visibility** on a job or phase lists exactly who can open it, and who
+sees what its bookings are without opening it, each with the reason (for
+example *Consultant in Bravo*, *Guest (booked on phase 2502-1)*, *Sees Sam's
+schedule (member schedules in Alpha)*). It's worked out from the same rules
+the app enforces, so it doubles as an audit. Superusers and the job's unit
+managers (`manage_members`) can open it.
 
 ## Who wrote a schedule comment
 
