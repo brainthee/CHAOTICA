@@ -163,6 +163,12 @@ class Client(SoftDeleteModel):
             self.tech_account_managers.add(tam)
             self.save()
 
+        # A restricted client's work stays restricted (merging mustn't lift
+        # it without the permission to).
+        if client_to_merge.is_restricted and not self.is_restricted:
+            self.is_restricted = True
+            self.save(update_fields=["is_restricted"])
+
         # If we have got this far... delete the target user!
         client_to_merge.delete()
 

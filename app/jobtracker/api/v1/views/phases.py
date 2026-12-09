@@ -74,7 +74,7 @@ class PhaseViewSet(NotesActivityMixin, BaseReadOnlyAPIViewSet):
     @action(detail=True, methods=["get"], filter_backends=[], pagination_class=None)
     def schedule(self, request, pk=None):
         phase = self.get_object()
-        if not self.policy.can("job.view_schedule", phase.job):
+        if not self.policy.can("phase.view_schedule", phase):
             raise PermissionDenied("You can't view this job's schedule.")
         start, end = parse_schedule_window(request)
         users = merge_include_users(request._request, phase.team())
@@ -93,7 +93,7 @@ class PhaseViewSet(NotesActivityMixin, BaseReadOnlyAPIViewSet):
     @action(detail=True, methods=["get"], filter_backends=[], pagination_class=None)
     def team(self, request, pk=None):
         phase = self.get_object()
-        if not self.policy.can("job.view_schedule", phase.job):
+        if not self.policy.can("phase.view_schedule", phase):
             raise PermissionDenied("You can't view this job's schedule.")
         _labels, entries = phase_team(phase)
         return Response(

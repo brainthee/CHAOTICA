@@ -473,6 +473,9 @@ class SchedulerFilter(forms.Form):
                     user, "jobtracker.view_client", Client, accept_global_perms=True
                 ),
             )
+            self.fields["onboarded_to"].queryset = visible_clients(
+                user, self.fields["onboarded_to"].queryset
+            )
         self.helper = FormHelper(self)
         self.helper.form_method = "get"
         self.helper.form_class = "form-inline form-control-sm"
@@ -2077,6 +2080,18 @@ def apply_status_lock(form, changeable_fields):
             form.fields[name].disabled = True
 
 
+def limit_client_choices(form, user=None, field="client"):
+    """Only clients ``user`` (default: the current request's user) may see
+    are valid choices - a restricted client's pk is refused, not accepted
+    as if it were any other (D7)."""
+    from chaotica_utils.middleware.common import get_current_user
+    from .silo import visible_clients
+
+    user = user or get_current_user()
+    if field in form.fields and user is not None:
+        form.fields[field].queryset = visible_clients(user, form.fields[field].queryset)
+
+
 def units_user_can_add_jobs_to(user):
     """Units where ``user`` is a current member (not a leaver) with a role
     granting ``can_add_job`` (P1: leavers keep no say over their old unit)."""
@@ -2799,6 +2814,7 @@ class JobContactsSectionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         self.user = kwargs.pop("user")
         super().__init__(*args, **kwargs)
+        limit_client_choices(self, self.user)
         self.helper = FormHelper(self)
         self.helper.form_tag = False
         # POCs belong to the job's client.
@@ -4270,6 +4286,7 @@ class BillingCodeForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super(BillingCodeForm, self).__init__(*args, **kwargs)
+        limit_client_choices(self)
         self.helper = FormHelper(self)
         self.fields["code"].label = False
         self.fields["client"].label = False
@@ -4351,6 +4368,7 @@ class ProjectForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super(ProjectForm, self).__init__(*args, **kwargs)
+        limit_client_choices(self)
         self.helper = FormHelper(self)
         self.fields["title"].label = False
         self.fields["overview"].label = False

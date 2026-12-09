@@ -501,7 +501,7 @@ def _scope_history_qs(request, source):
     qs = ScheduleAction.objects.select_related("actor").order_by("-created")
     if phase_id:
         phase = Phase.objects.select_related("job__unit").filter(pk=phase_id).first()
-        if not phase or not can_view_job_schedule(request.user, phase.job):
+        if not phase or not can_view_job_schedule(request.user, phase.job, phase):
             return qs.none(), None
         return qs.filter(phase_id=phase_id), None
     if job_id:

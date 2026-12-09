@@ -23,7 +23,7 @@ OFF = override_config(UNIT_SILOS_ENABLED=False)
 SECRET = "Secret Client"
 
 
-class RestrictedClientTests(AccessMatrixBase):
+class RestrictedClientBase(AccessMatrixBase):
     def setUp(self):
         super().setUp()
         self.secret = Client.objects.create(name=SECRET, is_restricted=True)
@@ -41,6 +41,9 @@ class RestrictedClientTests(AccessMatrixBase):
         m.roles.add(_role("Consultant"))
         self.b2 = User.objects.get(pk=self.b2.pk)
         self.code = BillingCode.objects.create(code="SECRET-1", client=self.secret)
+
+
+class RestrictedClientTests(RestrictedClientBase):
 
     def test_flag_off_changes_nothing(self):
         with OFF:
@@ -107,7 +110,7 @@ class RestrictedClientTests(AccessMatrixBase):
             self.assertNotIn(self.job_s, qs)
 
 
-class GuestPhaseTests(AccessMatrixBase):
+class GuestPhaseBase(AccessMatrixBase):
     """borrowed is booked on phase_b of job B; job B gets a second phase."""
 
     def setUp(self):
@@ -116,6 +119,9 @@ class GuestPhaseTests(AccessMatrixBase):
             job=self.job_b, title="Bravo Third Phase", status=PhaseStatuses.SCHEDULED_CONFIRMED
         )
         self.b3_slot = self._slot(self.b_consultant, self.phase_b3, days=2)
+
+
+class GuestPhaseTests(GuestPhaseBase):
 
     def test_flag_off_guests_see_every_phase(self):
         with OFF:
@@ -154,3 +160,84 @@ class GuestPhaseTests(AccessMatrixBase):
         with ON:
             self.assertTrue(can_view_phase(self.a_consultant, self.phase_b3))
             self.assertTrue(can_view_phase(self.b_consultant, self.phase_b3))  # unit role
+
+
+class ReviewFollowUpTests(RestrictedClientBase):
+    """Gaps found by the Phase 9 security review."""
+
+    def test_unit_board_and_jobs_tab(self):
+        with ON:
+            c = self.http(self.b2)
+            for name in ("orgunit_jobs_partial", "orgunit_board_partial"):
+                body = c.get(reverse(name, kwargs={"slug": self.bravo.slug})).content.decode()
+                self.assertNotIn(SECRET, body, name)
+                self.assertNotIn(str(self.job_s.slug), body, name)
+
+    def test_alarms_and_dashboard_queues(self):
+        from jobtracker.alarms import build_alarms
+
+        with ON:
+            for key, qs in build_alarms(self.b2).items():
+                model = qs.model.__name__
+                pks = set(qs.values_list("pk", flat=True))
+                self.assertNotIn(self.job_s.pk if model == "Job" else self.phase_s.pk, pks, key)
+
+    def test_projects(self):
+        from jobtracker.models import Project
+
+        project = Project.objects.create(title="Secret retainer", client=self.secret, created_by=self.root)
+        with ON:
+            c = self.http(self.b2)
+            self.assertNotContains(c.get(reverse("project_list")), "Secret retainer")
+            self.assertEqual(c.get(reverse("project_detail", kwargs={"slug": project.slug})).status_code, 404)
+
+    def test_onboarded_to_filter(self):
+        from jobtracker.forms import SchedulerFilter
+
+        with ON:
+            form = SchedulerFilter(user=self.b2)
+            self.assertNotIn(self.secret, form.fields["onboarded_to"].queryset)
+
+    def test_job_client_picker(self):
+        from jobtracker.forms import JobContactsSectionForm
+
+        with ON:
+            form = JobContactsSectionForm(instance=self.job_b, user=self.b2)
+            self.assertNotIn(self.secret, form.fields["client"].queryset)
+
+    def test_merging_keeps_the_restriction(self):
+        other = Client.objects.create(name="Open Client")
+        other.merge(self.secret)
+        other.refresh_from_db()
+        self.assertTrue(other.is_restricted)
+
+    def test_direct_job_grant_is_involvement(self):
+        from guardian.shortcuts import assign_perm
+
+        assign_perm("jobtracker.view_job", self.b2, self.job_s)
+        with ON:
+            self.assertTrue(can_view_job(User.objects.get(pk=self.b2.pk), self.job_s))
+            self.assertEqual(
+                self.http(User.objects.get(pk=self.b2.pk)).get(
+                    reverse("job_detail", kwargs={"slug": self.job_s.slug})
+                ).status_code,
+                200,
+            )
+
+
+class GuestJobWideTests(GuestPhaseBase):
+    def test_job_wide_schedule_views_need_the_whole_job(self):
+        c = self.http(self.borrowed)
+        with ON:
+            self.assertEqual(c.get(reverse("job_schedule", kwargs={"slug": self.job_b.slug})).status_code, 403)
+            self.assertEqual(c.get(reverse("job_schedule_export", kwargs={"slug": self.job_b.slug})).status_code, 403)
+            url = reverse("phase_schedule", kwargs={"job_slug": self.job_b.slug, "slug": self.phase_b.slug})
+            self.assertEqual(c.get(url).status_code, 200)
+            self.assertEqual(
+                c.get("/api/v1/phases/{}/schedule/".format(self.phase_b.pk), self.window()).status_code, 200
+            )
+            self.assertEqual(
+                c.get("/api/v1/phases/{}/schedule/".format(self.phase_b3.pk), self.window()).status_code, 404
+            )
+        with OFF:
+            self.assertEqual(c.get(reverse("job_schedule", kwargs={"slug": self.job_b.slug})).status_code, 200)

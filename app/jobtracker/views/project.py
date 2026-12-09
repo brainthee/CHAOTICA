@@ -52,7 +52,11 @@ def project_stats_partial(request, slug):
     day-based stats once and renders them into the partial, also emitting the
     serialised ``stats_json`` for the echarts / raw-data view.
     """
-    project = get_object_or_404(Project, slug=slug)
+    from ..policy import PolicyContext
+
+    project = get_object_or_404(
+        PolicyContext(request.user).scope("project.view", Project.objects.all()), slug=slug
+    )
     stats = project.get_stats()
     context = {
         "project": project,
@@ -76,6 +80,16 @@ class ProjectBaseView(PermissionRequiredMixin, ChaoticaBaseView):
     permission_required = "jobtracker.view_project"
     accept_global_perms = True
     return_403 = True
+
+    def get_queryset(self):
+        # The project list rule (policy "project.view"): restricted clients'
+        # projects only for those involved (and the project's team).
+        from ..policy import PolicyContext
+
+        qs = super().get_queryset()
+        if not self.request.user.has_perm("jobtracker.view_project"):
+            return qs  # no project permission at all: the permission check 403s
+        return PolicyContext(self.request.user).scope("project.view", qs)
 
     def get_success_url(self):
         if "slug" in self.kwargs:

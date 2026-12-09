@@ -227,7 +227,10 @@ class JobGuestPermissions:
             return False
         from .job_visibility import guest_reaches_phase
 
-        if not guest_reaches_phase(user, job, phase):
+        # The job's schedule shows every phase: a phase-only guest gets their
+        # phase's schedule instead (D13).
+        whole = phase is None and "jobtracker.view_job_schedule" in perms
+        if not guest_reaches_phase(user, job, phase, whole_job_needed=whole):
             return False
         if any(perm in cls.PHASE_ROLE_ONLY for perm in perms):
             return user.pk in job.phase_role_holder_ids()

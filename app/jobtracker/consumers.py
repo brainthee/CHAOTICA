@@ -17,6 +17,9 @@ from .schedule_history import filter_delta_for_viewer
 from chaotica_utils.realtime import user_group
 
 
+VISIBILITY_TTL_SECONDS = 60
+
+
 class ScheduleConsumer(AsyncJsonWebsocketConsumer):
     group_name = None
     # What this connection may see (SlotDetailVisibility, built at connect).
@@ -70,31 +73,47 @@ class ScheduleConsumer(AsyncJsonWebsocketConsumer):
 
         if phase_id:
             phase = Phase.objects.select_related("job__unit").filter(pk=phase_id).first()
-            if not phase or not _can_view_job(user, phase.job):
+            if not phase or not _can_view_job(user, phase.job, phase):
                 return None
             from .job_visibility import can_view_phase
 
             if not can_view_phase(user, phase):
                 return None  # a guest on another of the job's phases (D13)
-            self.visibility = SlotDetailVisibility(user, jobs=[phase.job_id])
+            self._vis_jobs = [phase.job_id]
+            self.visibility = SlotDetailVisibility(user, jobs=self._vis_jobs)
             return "schedule_phase_{}".format(phase_id)
 
         if job_id:
             job = Job.objects.select_related("unit").filter(pk=job_id).first()
             if not job or not _can_view_job(user, job):
                 return None
-            self.visibility = SlotDetailVisibility(user, jobs=[job.pk])
+            self._vis_jobs = [job.pk]
+            self.visibility = SlotDetailVisibility(user, jobs=self._vis_jobs)
             return "schedule_job_{}".format(job_id)
 
         # Global scope — any authenticated user may join, but the shared global
         # broadcast must be filtered to the slots this user could see in the
         # calendar (mirrors the global slots view's view_users_schedule filter).
+        self._vis_jobs = None
         self.visibility = SlotDetailVisibility(user)
         self.people_only = True
         return "schedule_global"
 
     # Group message handler: broadcast.py sends {"type": "schedule.delta", ...}.
     async def schedule_delta(self, event):
+        # Visibility is cached per connection; rebuild it now and then so a
+        # job moving unit, a client being restricted or a silo being switched
+        # on reaches open boards without a reconnect.
+        import time
+
+        now = time.monotonic()
+        if now - getattr(self, "_vis_built", now) > VISIBILITY_TTL_SECONDS:
+            self.visibility = await database_sync_to_async(SlotDetailVisibility)(
+                self.scope["user"], jobs=getattr(self, "_vis_jobs", None)
+            )
+            self._vis_built = now
+        elif not hasattr(self, "_vis_built"):
+            self._vis_built = now
         delta = await database_sync_to_async(filter_delta_for_viewer)(
             event["delta"], self.visibility, self.people_only
         )

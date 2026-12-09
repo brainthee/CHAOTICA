@@ -192,13 +192,20 @@ def scoped_schedule(request, policy):
             continue
         obj = model.objects.filter(pk=pk).first()
         if kind == "project":
-            if obj is None or not request.user.has_perm("jobtracker.view_project"):
+            if obj is None or not policy.can("project.view", obj):
                 raise NotFound()
             return kind, obj
         job = obj.job if kind == "phase" and obj else obj
         if obj is None or not policy.can("job.view", job):
             raise NotFound()
-        if not policy.can("job.view_schedule", job):
+        if kind == "phase" and not policy.can("phase.view", obj):
+            raise NotFound()
+        allowed = (
+            policy.can("phase.view_schedule", obj)
+            if kind == "phase"
+            else policy.can("job.view_schedule", job)
+        )
+        if not allowed:
             raise PermissionDenied("You can't view this job's schedule.")
         return kind, obj
     return None, None

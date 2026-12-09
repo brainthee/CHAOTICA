@@ -326,8 +326,14 @@ def orgunit_header_stats_partial(request, slug):
 )
 def orgunit_jobs_partial(request, slug):
     unit = get_object_or_404(OrganisationalUnit, slug=slug)
+    from ..job_visibility import visible_jobs
+
+    # The one job rule: no deleted jobs, nor restricted clients' jobs for
+    # the uninvolved.
     job_list = list(
-        unit.jobs.annotate(phase_count=Count("phases")).select_related("client")
+        visible_jobs(request.user, unit.jobs.all())
+        .annotate(phase_count=Count("phases"))
+        .select_related("client")
     )
     html = loader.render_to_string(
         "partials/job/job_table_compact.html",
@@ -414,8 +420,10 @@ def orgunit_board_partial(request, slug):
     from django.db.models import Q
 
     cutoff = timezone.now() - datetime.timedelta(days=30)
+    from ..job_visibility import visible_phases
+
     phases = list(
-        Phase.objects.filter(job__unit=unit)
+        visible_phases(request.user, Phase.objects.filter(job__unit=unit))
         .exclude(status__in=KANBAN_EXCLUDED_STATUSES)
         .exclude(Q(status=PhaseStatuses.DELIVERED) & Q(actual_delivery_date__lt=cutoff))
         .exclude(

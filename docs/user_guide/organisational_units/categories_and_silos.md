@@ -93,8 +93,10 @@ people **involved** with it:
 Nothing else counts: not membership of the job's unit, and not access to all
 silos. Everyone else gets **Page not found** for the client and its jobs, and
 won't find them in lists, pickers, the scheduler filter, search, billing
-codes, projects, reports, the API or notifications. Bookings on its jobs show
-as Busy.
+codes, projects, reports, the unit board and jobs tab, dashboard queues and
+alarms, the API or notifications. Bookings on its jobs and projects show as
+Busy. Merging a restricted client into another client keeps the merged
+client restricted.
 
 ## Guests see their own phases
 
@@ -102,7 +104,9 @@ Someone borrowed onto another unit's job (booked on one of its phases, or a
 lead / author / QA there) is a **guest**. With the **Unit silos** setting
 on, a guest sees the job and the phases they're on. The job's other phases
 are listed as *Not shared with you*, their pages are refused, and bookings on
-them show as Busy. People with a job-level role (creator, account manager or
+them show as Busy. The job-wide schedule views (the job's Schedule tab, its
+team and utilisation breakdowns and the schedule export) cover every phase,
+so a guest uses their phase's schedule instead. People with a job-level role (creator, account manager or
 deputy, scoper, scope signer-off) see every phase.
 
 ## Visibility page

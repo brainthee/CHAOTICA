@@ -25,6 +25,12 @@ def can_audit_visibility(user, job):
 
 
 def _render(request, job, phase=None):
+    from ..job_visibility import hidden_by_restricted_client
+
+    if hidden_by_restricted_client(request.user, job):
+        from django.http import Http404
+
+        raise Http404  # a restricted client's job, as if it didn't exist
     if not can_audit_visibility(request.user, job):
         raise PermissionDenied
     rows = PolicyContext(request.user).explain(phase or job)

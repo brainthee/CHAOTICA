@@ -207,12 +207,19 @@ def hidden_by_restricted_client(user, job):
 
     if job is None or not job.client_id:
         return False
-    return not can_see_client(user, job.client)
+    if can_see_client(user, job.client):
+        return False
+    # A direct grant on the job is involvement enough (as in the lists).
+    return not user.has_perm(VIEW_JOB_OBJECT, job)
 
 
-def guest_reaches_phase(user, job, phase):
+def guest_reaches_phase(user, job, phase, whole_job_needed=False):
     """For the guest fallback: a guest only reaches the phases they're on
-    (D13); job-level roles reach them all."""
-    if phase is None or not guests_limited_to_their_phases():
+    (D13); job-level roles reach them all. ``whole_job_needed``: the request
+    covers every phase (e.g. the job's schedule or its exports), so only
+    someone who sees the whole job may."""
+    if not guests_limited_to_their_phases():
         return True
+    if phase is None:
+        return not whole_job_needed or sees_whole_job(user, job)
     return sees_whole_job(user, job) or _on_phase(user, phase)

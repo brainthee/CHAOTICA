@@ -144,7 +144,7 @@ class PolicyContext:
         if isinstance(obj, Phase):
             return {
                 "can_update": self.can("phase.update", obj),
-                "can_view_schedule": self.can("job.view_schedule", obj.job),
+                "can_view_schedule": self.can("phase.view_schedule", obj),
             }
         return {}
 
@@ -166,10 +166,10 @@ def _can_view_phase(p, phase):
     return can_view_phase(p.user, phase)
 
 
-def _can_view_job_schedule(p, job):
+def _can_view_job_schedule(p, job, phase=None):
     from .utils import can_view_job_schedule
 
-    return can_view_job_schedule(p.user, job)
+    return can_view_job_schedule(p.user, job, phase)
 
 
 def _can_view_loaded_costs(p, job):
@@ -204,6 +204,7 @@ _CAN = {
     "job.view": _can_view_job,
     "job.update": lambda p, job: p.job_perm("jobtracker.can_update_job", job),
     "job.view_schedule": _can_view_job_schedule,
+    "phase.view_schedule": lambda p, phase: _can_view_job_schedule(p, phase.job, phase),
     "job.view_loaded_costs": _can_view_loaded_costs,
     "phase.view": lambda p, phase: _can_view_phase(p, phase),
     "phase.update": lambda p, phase: p.job_perm("jobtracker.can_update_job", phase),

@@ -41,6 +41,7 @@ def site_search(user, q, limit=DEFAULT_LIMIT, policy=None):
     if len(q) < MIN_QUERY_LENGTH:
         return {}
     from jobtracker.job_visibility import visible_jobs, visible_phases
+    from jobtracker.policy import PolicyContext
     from jobtracker.silo import visible_clients
 
     def by_name(model, perm, field="name"):
@@ -101,7 +102,7 @@ def site_search(user, q, limit=DEFAULT_LIMIT, policy=None):
             )[:limit]
         ),
         "projects": list(
-            get_objects_for_user(user, "*", Project)
+            PolicyContext(user).scope("project.view", Project.objects.all())
             .annotate(_lower=Lower("title"))
             .filter(_lower__contains=q)[:limit]
         ),

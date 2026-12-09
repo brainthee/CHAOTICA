@@ -39,29 +39,30 @@ abspath = lambda *p: os.path.abspath(os.path.join(*p))
 VIEW_JOB_SCHEDULE_PERM = "jobtracker.view_job_schedule"
 
 
-def can_view_job_schedule(user, job):
-    """Whether ``user`` may view ``job``'s schedule.
+def can_view_job_schedule(user, job, phase=None):
+    """Whether ``user`` may view ``job``'s schedule (``phase``'s, when given).
 
     Single source of truth for the ``view_job_schedule`` object gate, shared by
     the HTTP schedule views/history/delta endpoints and the WebSocket consumer so
-    the live and polled paths can't drift apart. Mirrors the global → object →
-    unit → job-team cascade used elsewhere."""
+    the live and polled paths can't drift apart: an object grant, the unit
+    role, or the job team. A global grant doesn't cross units (P8). With unit
+    silos on, a guest only on some phases sees those phases' schedules, not
+    the whole job's (D13); a restricted client's job needs involvement."""
     if not user or not user.is_authenticated:
         return False
-    from .job_visibility import hidden_by_restricted_client
+    if user.is_superuser and user.is_active:
+        return True
+    from .job_visibility import guest_reaches_phase, hidden_by_restricted_client
 
     if hidden_by_restricted_client(user, job):
         return False
-    if user.has_perm(VIEW_JOB_SCHEDULE_PERM):
-        return True
     if user.has_perm(VIEW_JOB_SCHEDULE_PERM, job):
         return True
     if job.unit and user.has_perm(VIEW_JOB_SCHEDULE_PERM, job.unit):
         return True
-    try:
-        return user in job.team()
-    except Exception:
+    if not job.team().filter(pk=user.pk).exists():
         return False
+    return guest_reaches_phase(user, job, phase, whole_job_needed=phase is None)
 
 
 def phases_visible_to(user, phases):
@@ -459,7 +460,7 @@ def _filter_users_on_query(request, cleaned_data=None):
         for phase in phases:
             team = phase.team()
             query.add(Q(pk__in=team), Q.AND)
-            if can_view_job_schedule(request.user, phase.job):
+            if can_view_job_schedule(request.user, phase.job, phase):
                 allowed_pks.update(u.pk for u in team)
 
     # Clients: people booked on any (non-deleted) job for the client. Widens scope

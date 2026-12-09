@@ -82,10 +82,16 @@ class DashboardScope:
 
     @cached_property
     def all_phases(self):
-        return Phase.objects.filter(
-            Q(job__unit__in=self._member("can_view_jobs")) | self.phase_involved,
-            status__in=PhaseStatuses.ACTIVE_STATUSES,  # active phase statuses only
-            job__status__in=JobStatuses.ACTIVE_STATUSES,  # active job statuses only
+        from ..silo import exclude_hidden_clients
+
+        return exclude_hidden_clients(
+            self.user,
+            Phase.objects.filter(
+                Q(job__unit__in=self._member("can_view_jobs")) | self.phase_involved,
+                status__in=PhaseStatuses.ACTIVE_STATUSES,  # active phase statuses only
+                job__status__in=JobStatuses.ACTIVE_STATUSES,  # active job statuses only
+            ),
+            "job__client",
         )
 
     @cached_property
@@ -172,7 +178,9 @@ class DashboardScope:
         )
 
     def scoping(self):
-        return (
+        from ..silo import exclude_hidden_clients
+
+        return exclude_hidden_clients(self.user, (
             Job.objects.filter(
                 Q(unit__in=self._member("can_scope_jobs")) | self.job_involved,
                 Q(status=JobStatuses.PENDING_SCOPE)
@@ -181,17 +189,19 @@ class DashboardScope:
             )
             .select_related("unit", "client")
             .prefetch_related("phases", "scoped_by")
-        )
+        ), "client")
 
     def signoff(self):
-        return (
+        from ..silo import exclude_hidden_clients
+
+        return exclude_hidden_clients(self.user, (
             Job.objects.filter(
                 Q(unit__in=self._member("can_signoff_scopes")) | self.job_involved,
                 status=JobStatuses.PENDING_SCOPING_SIGNOFF,
             )
             .select_related("unit", "client")
             .prefetch_related("phases")
-        )
+        ), "client")
 
     def _qa(self, statuses, reviewer):
         return (
@@ -234,7 +244,9 @@ class DashboardScope:
         )
 
     def pending_delivery(self):
-        return (
+        from ..silo import exclude_hidden_clients
+
+        return exclude_hidden_clients(self.user, (
             Phase.objects.filter(
                 Q(job__unit__in=self._member("can_deliver_job")) | self.phase_involved,
                 status=PhaseStatuses.COMPLETED,
@@ -246,7 +258,7 @@ class DashboardScope:
                 "job__account_manager",
                 "job__unit",
             )
-        )
+        ), "job__client")
 
     # --- alarms (scoping + rules live in jobtracker.alarms) ---
 

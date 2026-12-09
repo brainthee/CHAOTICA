@@ -163,6 +163,8 @@ class SiloViewer:
     def work_client(slot):
         if slot.phase_id:
             return slot.phase.job.client
+        if slot.project_id:
+            return slot.project.client
         return None
 
     # -- decisions ---------------------------------------------------------
@@ -266,3 +268,19 @@ def can_see_client(user, client):
     if not restricted_clients_apply(user):
         return True
     return client.pk in involved_client_ids(user)
+
+
+def exclude_hidden_clients(user, queryset, client_path):
+    """``queryset`` without rows whose client (at ``client_path``, e.g.
+    ``"job__client"``) is a restricted client hidden from ``user``. For the
+    unit-wide lists (dashboard queues, alarms, the unit board) that select
+    by unit role rather than through the job rule."""
+    from django.db.models import Q
+
+    if not restricted_clients_apply(user):
+        return queryset
+    return queryset.filter(
+        Q(**{client_path + "__isnull": True})
+        | Q(**{client_path + "__is_restricted": False})
+        | Q(**{client_path + "__in": involved_client_ids(user)})
+    )
