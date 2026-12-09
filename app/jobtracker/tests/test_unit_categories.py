@@ -3,6 +3,8 @@ view_all_silos, Client.is_restricted and comment authorship (no enforcement
 yet - that's Phases 5 and 7)."""
 
 import json
+from datetime import timedelta
+
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.urls import reverse
@@ -10,7 +12,7 @@ from django.urls import reverse
 from chaotica_utils.enums import GlobalRoles
 from chaotica_utils.models import AuditEvent, Group, User
 from jobtracker.forms import ClientForm, OrganisationalUnitForm
-from jobtracker.models import InheritMode, OrganisationalUnitMember, UnitCategory
+from jobtracker.models import InheritMode, OrganisationalUnitMember, TimeSlotComment, UnitCategory
 
 from .test_access_matrix import AccessMatrixBase, _role
 
@@ -168,3 +170,20 @@ class RestrictedClientFieldTests(AccessMatrixBase):
         form.save()
         self.client_obj.refresh_from_db()
         self.assertFalse(self.client_obj.is_restricted)
+
+
+class CommentAuthorshipTests(AccessMatrixBase):
+    def test_comment_records_author_and_unit(self):
+        c = self.http(self.a_scheduler)
+        start = self.start + timedelta(days=2)
+        params = "?resource_id={}".format(self.a_consultant.pk)
+        resp = c.post(
+            reverse("create_scheduler_comment") + params,
+            {"user": self.a_consultant.pk, "comment": "Hold for client call",
+             "start": start.strftime("%Y-%m-%d %H:%M:%S"),
+             "end": (start + timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")},
+        )
+        self.assertEqual(resp.status_code, 200, resp.content[:300])
+        comment = TimeSlotComment.objects.get(comment="Hold for client call")
+        self.assertEqual(comment.created_by, self.a_scheduler)
+        self.assertEqual(comment.unit, self.alpha)

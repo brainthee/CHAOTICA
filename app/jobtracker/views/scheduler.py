@@ -131,6 +131,21 @@ def _verify_users_schedulable(request, users):
             raise PermissionDenied
 
 
+def comment_scheduling_unit(author, person):
+    """The unit whose scheduling rights ``author`` writes a comment on
+    ``person``'s schedule under (D15): the first of the person's current
+    units the author can schedule. ``None`` if none (e.g. a global
+    scheduler commenting on someone in no unit)."""
+    for membership in (
+        person.unit_memberships.filter(left_date__isnull=True)
+        .select_related("unit")
+        .order_by("unit__name")
+    ):
+        if author.has_perm("jobtracker.can_schedule_job", membership.unit):
+            return membership.unit
+    return None
+
+
 def _check_framework_slot(framework, updated_slot, old_slot, request, force=False, overrides=None):
     """Check framework constraints (closed, over-allocation) for a modified slot.
     Returns a data dict if blocked, or None if OK. A bypassed (forced) warning
@@ -1586,6 +1601,8 @@ def create_scheduler_comment(request):
                     comment=base.comment,
                     start=base.start,
                     end=base.end,
+                    created_by=request.user,
+                    unit=comment_scheduling_unit(request.user, u),
                 )
 
             data = _run_batch_create(request, users, build_slot, None, None)

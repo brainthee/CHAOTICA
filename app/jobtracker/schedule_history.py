@@ -33,7 +33,7 @@ _TIMESLOT_FIELDS = (
     "deliveryRole",
     "is_onsite",
 )
-_COMMENT_FIELDS = ("start", "end", "user_id", "comment")
+_COMMENT_FIELDS = ("start", "end", "user_id", "comment", "created_by_id", "unit_id")
 
 _DT_FIELDS = ("start", "end")
 
