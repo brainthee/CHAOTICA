@@ -25,7 +25,7 @@ The unit detail page is accessed from the unit list or by navigating to a specif
 - **At-a-glance stats**:
     - **Members** — current members whose accounts are active (not deactivated)
     - **Phases in flight** — count of the unit's phases currently in progress or in QA
-    - **Utilisation** — confirmed utilisation across the coming four weeks, using the [central formula](../scheduling/overview.md) (confirmed days over effective working days), so it matches the Stats tab's four-week figure. Utilisation is calculated over **consultants only** (the members who get booked onto delivery), so managers, sales and other roles don't drag the figure down. This figure is loaded asynchronously (a spinner resolves to a percentage) because it is calculated from the full schedule.
+    - **Utilisation** — confirmed utilisation across the coming four weeks, using the [central formula](../scheduling/overview.md) (confirmed days over effective working days), so it matches the Stats tab's four-week figure. Utilisation is calculated over **consultants only** (the members who get booked onto delivery), so managers, sales and other roles don't drag the figure down. This figure is loaded asynchronously (a spinner resolves to a percentage) because it is calculated from the full schedule. It's shown to the unit's own people (see [Stats](#stats)).
 - Special requirements (if any) shown as a highlighted banner
 - Actions: **Add member** (requires `manage_members`), and a **⋯** menu with **Pre-load member** and **Import members (CSV)** (`manage_members`), **Unit settings** (`change_organisationalunit`) and **Delete unit** (`delete_organisationalunit`)
 
@@ -86,7 +86,10 @@ A kanban-style board showing all active phases for the unit's jobs, organised by
 
 ### Stats
 
-*Always visible.*
+*Visible to the unit's own people: anyone holding `view_organisationalunit`,
+`can_view_jobs` or `view_users_schedule` on the unit (any role but Pending and
+the notification-pool roles), and superusers. Others see the unit and its
+members, but not its stats.*
 
 AJAX-loaded statistics. The header has quick ranges (**30d**, **3m**, **6m**,
 **12m**) and a custom range picker (default: last three months); changing the
@@ -94,7 +97,7 @@ range reloads the tab in place. The range applies to **phases delivered** and
 the **consultant utilisation table**; the other sections note their own period.
 Laid out top to bottom:
 
-1. **Summary tiles** — active members, active jobs, phases delivered in the selected range, coming-4-week utilisation, and (only for users with `can_view_jobs`) total active-job revenue.
+1. **Summary tiles** — active members, active jobs, phases delivered in the selected range, coming-4-week utilisation, and (only for users with `can_view_loaded_costs` on the unit, the finance permission) total active-job revenue.
 2. **Upcoming availability** — consultant utilisation across four time periods (this week, 2 weeks, 4 weeks, 8 weeks) for confirmed, tentative, internal, and available time, with a stacked ECharts bar chart. Each bar is 100% of the effective working days (leave and public holidays are already removed), and every day falls in exactly one segment — confirmed, then tentative, then internal, then available — so the green segment always matches the utilisation figure.
 3. **Delivery throughput** — phases delivered per month over the last six months (bar chart).
 4. **Service breakdown** — all-time phases on the unit's jobs, grouped by service (bar chart), with a *By service category* roll-up underneath once services are categorised.

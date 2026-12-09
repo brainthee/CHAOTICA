@@ -616,3 +616,14 @@ class UnitPermissionMatrix(AccessMatrixBase):
         client = self.http(self.a_scheduler)
         self.assertEqual(client.get(reverse("orgunit_stats_partial", kwargs={"slug": self.alpha.slug})).status_code, 200)
         self.assertEqual(client.get(reverse("orgunit_jobs_partial", kwargs={"slug": self.alpha.slug})).status_code, 403)
+
+    def test_unit_revenue_needs_loaded_costs(self):
+        url = reverse("orgunit_stats_partial", kwargs={"slug": self.alpha.slug})
+        resp = self.http(self.a_consultant).get(url)  # can_view_jobs, no loaded costs
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.context["can_view_financials"])
+        self.assertNotIn("revenue", json.loads(resp.content)["stats_json"].lower())
+        m = OrganisationalUnitMember.objects.get(unit=self.alpha, member=self.a_consultant)
+        m.roles.add(_role("Manager"))
+        resp = self.http(User.objects.get(pk=self.a_consultant.pk)).get(url)
+        self.assertTrue(resp.context["can_view_financials"])

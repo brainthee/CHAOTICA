@@ -260,7 +260,7 @@ def orgunit_stats_partial(request, slug):
         **range_ctx,
     }
 
-    include_financials = request.user.has_perm("jobtracker.can_view_jobs", unit)
+    include_financials = request.user.has_perm("jobtracker.can_view_loaded_costs", unit)
     context["can_view_financials"] = include_financials
     context["stats"] = unit.get_stats(
         context["start_date"],
