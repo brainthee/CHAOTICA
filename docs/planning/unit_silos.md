@@ -238,6 +238,14 @@ data — no change) · rm_sync (external; out of scope, note only).
   unit's member managers), from `policy.explain`, which is tested to agree
   with the enforced rules.
 - Everything from Phase 5 on is behind `UNIT_SILOS_ENABLED`.
+- **Phase 9 (in progress).** Independent code-only security review done
+  (2026-12-09): six confirmed gaps, all fixed with tests (unit board / jobs
+  tab, dashboard, alarms and projects naming restricted clients; guests
+  reaching job-wide schedule views; the onboarded-clients filter; client
+  merge lifting a restriction; unscoped client pickers), plus live-update
+  visibility refreshed every 60s and the global `view_job_schedule` branch
+  dropped. Full suite: same 55 pre-existing failures as `main`, nothing new.
+  Still to do: a staging copy of prod with the flag on, then prod.
 
 ## Verification
 
