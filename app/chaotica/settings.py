@@ -191,6 +191,13 @@ CONSTANCE_CONFIG = {
         "services, or categories no unit has claimed. Off = categories only "
         "group and order services.",
     ),
+    "UNIT_SILOS_ENABLED": (
+        False,
+        "Enforce unit silos and restricted clients: work in a siloed unit "
+        "category is shown only inside it (Busy to everyone else), and a "
+        "restricted client is hidden from people not involved with it. Off = "
+        "categories only group units.",
+    ),
     # Phase ID settings
     "JOB_ID_START": (2500, "Where to start Job IDs"),
     # 'PHASE_ID_START': (1, 'Where Phase IDs start'),

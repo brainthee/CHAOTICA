@@ -501,6 +501,13 @@ class CustomConfigForm(ConstanceForm):
                             "hide other units' categories from them.",
                         ),
                         sect(
+                            "Unit Silos",
+                            "UNIT_SILOS_ENABLED",
+                            help="Set up unit categories (Organisational Units "
+                            "page) and restricted clients first, then switch "
+                            "this on.",
+                        ),
+                        sect(
                             "Deliverable Labels",
                             "PHASE_LABEL_DELIVERABLE",
                             "PHASE_LABEL_REPORT_DATA",

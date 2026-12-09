@@ -69,6 +69,14 @@ Controls the throttling of repeat notifications when a phase is overdue for a wo
 
 ---
 
+## Unit Silos
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| **UNIT_SILOS_ENABLED** | `False` | Enforce [unit silos and restricted clients](../user_guide/organisational_units/categories_and_silos.md). When on, work booked in a siloed unit category is shown only to people in that category (and those allowed to see all silos); everyone else sees **Busy**. Restricted clients are hidden from people not involved with them. When off, unit categories only group units. Set up categories and restricted clients first, then switch it on. |
+
+---
+
 ## Job/Phase IDs
 
 | Setting | Default | Description |
