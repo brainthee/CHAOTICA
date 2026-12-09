@@ -78,6 +78,10 @@ class GlobalRoles:
                 "jobtracker.add_organisationalunit",
                 "jobtracker.change_organisationalunit",
                 "jobtracker.delete_organisationalunit",
+                "jobtracker.view_unitcategory",
+                "jobtracker.add_unitcategory",
+                "jobtracker.change_unitcategory",
+                "jobtracker.delete_unitcategory",
                 "jobtracker.view_users_schedule",
                 "jobtracker.revert_any_scheduleaction",
                 # qualification

@@ -7,6 +7,7 @@ Organisational units are the teams and departments that own jobs and manage memb
 **Operations → Organisational Units** shows every unit you can see as a card with
 its leads, member count and job count. Units you belong to carry a **Member**
 badge. **New unit** appears only for people with `add_organisationalunit`.
+Units are grouped by [category](categories_and_silos.md), uncategorised last.
 
 ### Service categories offered
 

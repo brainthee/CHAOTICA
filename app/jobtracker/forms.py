@@ -5,6 +5,7 @@ from django.utils import timezone
 from django.urls import reverse
 from django.template.defaultfilters import floatformat
 from .models import (
+    UnitCategory,
     Contact,
     ServiceCategory,
     FrameworkAgreement,
@@ -3819,6 +3820,18 @@ class ImportUnitMembersForm(forms.Form):
         return csv_file
 
 
+class UnitCategoryForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.helper = FormHelper(self)
+        self.helper.form_tag = False
+
+    class Meta:
+        model = UnitCategory
+        fields = ["name", "description", "order", "is_siloed", "share_schedules"]
+        widgets = {"description": forms.Textarea(attrs={"rows": 3})}
+
+
 class OrganisationalUnitForm(forms.ModelForm):
     description = forms.CharField(
         required=False,
@@ -3874,8 +3887,22 @@ class OrganisationalUnitForm(forms.ModelForm):
         ),
     )
 
+    #: Who sees the unit's work (silos) is a site decision, not the unit's:
+    #: these need change_unitcategory (a unit Manager can't un-silo their unit).
+    VISIBILITY_FIELDS = ("category", "silo_mode", "share_schedules_mode")
+
     def __init__(self, *args, **kwargs):
+        user = kwargs.pop("user", None)
         super(OrganisationalUnitForm, self).__init__(*args, **kwargs)
+        self.can_edit_visibility = bool(
+            user and user.has_perm("jobtracker.change_unitcategory")
+        )
+        if not self.can_edit_visibility:
+            for name in self.VISIBILITY_FIELDS:
+                self.fields[name].disabled = True
+                self.fields[name].help_text = (
+                    "Only people who manage unit categories can change this."
+                )
 
         if getattr(settings, "CLAMAV_ENABLED", True):
             self.fields["image"].validators.append(validate_file_infection)
@@ -3895,6 +3922,9 @@ class OrganisationalUnitForm(forms.ModelForm):
             "image",
             "special_requirements",
             "service_categories",
+            "category",
+            "silo_mode",
+            "share_schedules_mode",
             "targetProfit",
             "businessHours_startTime",
             "businessHours_endTime",

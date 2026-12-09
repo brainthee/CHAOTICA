@@ -88,6 +88,22 @@
               </div>
               <div class="card mb-3">
                 <div class="card-body">
+                  <h4 class="card-title mb-3">Visibility</h4>
+                  <p class="fs-9 text-body-tertiary">The category's visibility settings apply unless you override them here.</p>
+                  <div class="mb-3">{{ form.category|as_crispy_field }}</div>
+                  <div class="mb-3">{{ form.silo_mode|as_crispy_field }}</div>
+                  <div class="mb-3">{{ form.share_schedules_mode|as_crispy_field }}</div>
+                  {% if form.instance.pk %}
+                    <p class="fs-9 mb-0">
+                      Currently: <strong>{% if form.instance.effective_is_siloed %}siloed{% else %}not siloed{% endif %}</strong>,
+                      schedules <strong>{% if form.instance.effective_share_schedules %}shared{% else %}not shared{% endif %}</strong> across the category.
+                    </p>
+                  {% endif %}
+                  <p class="fs-10 text-body-tertiary mt-2 mb-0">Siloing takes effect once the <strong>Unit silos</strong> setting is switched on.</p>
+                </div>
+              </div>
+              <div class="card mb-3">
+                <div class="card-body">
                   <h4 class="card-title mb-4">Working Hours</h4>
                   <div class="row gx-3">
                     <div class="col-12 col-sm-6 col-xl-12">

@@ -12,6 +12,7 @@ from ....models import (
     ServiceCategory,
     Skill,
     SkillCategory,
+    UnitCategory,
 )
 
 
@@ -33,6 +34,23 @@ class ServiceCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = ServiceCategory
         fields = ["id", "name", "slug", "description", "colour", "icon", "order", "web_url"]
+
+
+class UnitCategorySerializer(serializers.ModelSerializer):
+    web_url = WebUrlField()
+
+    class Meta:
+        model = UnitCategory
+        fields = [
+            "id",
+            "name",
+            "slug",
+            "description",
+            "order",
+            "is_siloed",
+            "share_schedules",
+            "web_url",
+        ]
 
 
 class SkillSerializer(serializers.ModelSerializer):

@@ -40,6 +40,7 @@ nav:
     - Organisational Units:
       - Overview: user_guide/organisational_units/overview.md
       - Pre-loading & Importing Members: user_guide/organisational_units/preloading_members.md
+      - Categories & Silos: user_guide/organisational_units/categories_and_silos.md
     - Projects:
       - Overview: user_guide/projects/overview.md
     - Team & Users:

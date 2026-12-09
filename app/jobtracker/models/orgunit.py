@@ -51,6 +51,70 @@ def get_media_image_file_path(instance, filename):
     return os.path.join("media/images", filename)
 
 
+class UnitCategory(models.Model):
+    """A group of org units, e.g. "Incident Response" or "Pentest".
+
+    A category can be **siloed**: what its units' people are working on is
+    shown only inside the category (to everyone else it's Busy - see
+    docs/planning/unit_silos.md). Units inherit ``is_siloed`` and
+    ``share_schedules`` unless they override them
+    (``OrganisationalUnit.silo_mode`` / ``share_schedules_mode``).
+    """
+
+    name = models.CharField(max_length=100, unique=True)
+    slug = models.SlugField(null=False, default="", unique=True)
+    description = models.TextField(blank=True, default="")
+    order = models.PositiveIntegerField(
+        default=0, help_text="Lower numbers are listed first (ties sort by name)."
+    )
+    is_siloed = models.BooleanField(
+        default=False,
+        verbose_name="Is siloed",
+        help_text="Work booked in this category's units is shown only to people "
+        "in the category (and those allowed to see all silos). Everyone else "
+        "sees it as Busy.",
+    )
+    share_schedules = models.BooleanField(
+        default=False,
+        verbose_name="Share schedules across the category",
+        help_text="People who can see member schedules in one of this "
+        "category's units see the schedules of all its units.",
+    )
+    history = HistoricalRecords()
+
+    #: Slugs that would collide with the category routes.
+    RESERVED_SLUGS = {"create"}
+
+    class Meta:
+        verbose_name_plural = "Unit categories"
+        ordering = ["order", Lower("name")]
+        permissions = (
+            # Granted per user, never bundled into a role (D3).
+            ("view_all_silos", "Can see work across all silos"),
+        )
+
+    def __str__(self):
+        return self.name
+
+    def get_absolute_url(self):
+        return reverse("unitcategory_detail", kwargs={"slug": self.slug})
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = unique_slug_generator(self, self.name)
+            if self.slug in self.RESERVED_SLUGS:
+                self.slug = unique_slug_generator(self, "{} category".format(self.name))
+        return super().save(*args, **kwargs)
+
+
+class InheritMode(models.TextChoices):
+    """A unit setting that follows its category unless overridden."""
+
+    INHERIT = "inherit", "Inherit from category"
+    ON = "on", "On"
+    OFF = "off", "Off"
+
+
 class OrganisationalUnit(SoftDeleteModel):
     name = models.CharField(max_length=255, unique=True)
     slug = models.SlugField(null=False, default="", unique=True)
@@ -99,6 +163,28 @@ class OrganisationalUnit(SoftDeleteModel):
         settings.AUTH_USER_MODEL,
         related_name="units_lead",
         blank=True,
+    )
+    category = models.ForeignKey(
+        UnitCategory,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="units",
+        help_text="Optional. Units are grouped by category, and a category's "
+        "visibility settings apply to its units.",
+    )
+    silo_mode = models.CharField(
+        max_length=8,
+        choices=InheritMode.choices,
+        default=InheritMode.INHERIT,
+        verbose_name="Siloed",
+        help_text="Whether this unit's work is shown only inside its silo.",
+    )
+    share_schedules_mode = models.CharField(
+        max_length=8,
+        choices=InheritMode.choices,
+        default=InheritMode.INHERIT,
+        verbose_name="Share schedules across the category",
     )
     service_categories = models.ManyToManyField(
         "jobtracker.ServiceCategory",
@@ -498,6 +584,23 @@ class OrganisationalUnit(SoftDeleteModel):
             self.slug = unique_slug_generator(self, self.name)
             self.save()
         return reverse("organisationalunit_detail", kwargs={"slug": self.slug})
+
+    def _effective(self, mode, category_flag):
+        if mode == InheritMode.ON:
+            return True
+        if mode == InheritMode.OFF:
+            return False
+        return bool(self.category_id and getattr(self.category, category_flag))
+
+    @property
+    def effective_is_siloed(self):
+        """Whether this unit is siloed: its own setting, else its category's."""
+        return self._effective(self.silo_mode, "is_siloed")
+
+    @property
+    def effective_share_schedules(self):
+        """Whether schedules are shared across this unit's category."""
+        return self._effective(self.share_schedules_mode, "share_schedules")
 
     def get_avatar_url(self):
         if self.image:

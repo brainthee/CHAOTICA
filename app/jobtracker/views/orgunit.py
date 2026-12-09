@@ -107,6 +107,9 @@ class OrganisationalUnitListView(
     permission_required = "jobtracker.view_organisationalunit"
 
     def get_queryset(self):
+        return self._annotated().select_related("category")
+
+    def _annotated(self):
         # Same "active member" rule as OrganisationalUnit.get_activeMembers.
         active = Q(members__left_date__isnull=True, members__member__is_active=True)
         return (
@@ -126,6 +129,20 @@ class OrganisationalUnitListView(
             self.request.user.unit_memberships.filter(left_date__isnull=True)
             .values_list("unit_id", flat=True)
         )
+        # Grouped by category (in category order), uncategorised last; empty
+        # categories are listed too, so they can be found and filled.
+        from ..models import UnitCategory
+
+        by_category = {}
+        for unit in context["object_list"]:
+            by_category.setdefault(unit.category_id, []).append(unit)
+        groups = [
+            {"category": cat, "units": by_category.get(cat.pk, [])}
+            for cat in UnitCategory.objects.all()
+        ]
+        if by_category.get(None):
+            groups.append({"category": None, "units": by_category[None]})
+        context["unit_groups"] = groups
         return context
 
 
@@ -444,8 +461,18 @@ class OrganisationalUnitDeleteView(
     success_url = reverse_lazy("organisationalunit_list")
 
 
+class OrganisationalUnitFormKwargsMixin:
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+
 class OrganisationalUnitUpdateView(
-    PermissionRequiredMixin, OrganisationalUnitBaseView, UpdateView
+    OrganisationalUnitFormKwargsMixin,
+    PermissionRequiredMixin,
+    OrganisationalUnitBaseView,
+    UpdateView,
 ):
     permission_required = "jobtracker.change_organisationalunit"
     form_class = OrganisationalUnitForm
@@ -453,7 +480,10 @@ class OrganisationalUnitUpdateView(
 
 
 class OrganisationalUnitCreateView(
-    PermissionRequiredMixin, OrganisationalUnitBaseView, CreateView
+    OrganisationalUnitFormKwargsMixin,
+    PermissionRequiredMixin,
+    OrganisationalUnitBaseView,
+    CreateView,
 ):
     permission_required = "jobtracker.add_organisationalunit"
     permission_object = OrganisationalUnit

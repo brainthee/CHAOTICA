@@ -101,6 +101,7 @@ User management, site settings, and activity logs. (Impersonation is **superuser
 | Skill Categories | View, Add, Change, Delete |
 | Skills | View, Add, Change, Delete, View Users |
 | Organisational Units | View, Add, Change, Delete, View User Schedules (managing a unit's members is a unit role: Manager or Service Delivery) |
+| Unit Categories | View, Add, Change, Delete (and so a unit's category and silo settings) |
 | Scheduling | Revert Any Schedule Change (`revert_any_scheduleaction`) |
 | Qualifications | View, Add, Change, Delete, View Users |
 | Workflow Tasks | View, Add, Change, Delete |

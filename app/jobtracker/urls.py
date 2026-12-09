@@ -851,6 +851,27 @@ urlpatterns = [
         views.WFTaskDeleteView.as_view(),
         name="wf_task_delete",
     ),
+    # Unit categories
+    path(
+        "ops/unit_category/create/",
+        views.UnitCategoryCreateView.as_view(),
+        name="unitcategory_create",
+    ),
+    path(
+        "ops/unit_category/<str:slug>/",
+        views.UnitCategoryDetailView.as_view(),
+        name="unitcategory_detail",
+    ),
+    path(
+        "ops/unit_category/<str:slug>/update/",
+        views.UnitCategoryUpdateView.as_view(),
+        name="unitcategory_update",
+    ),
+    path(
+        "ops/unit_category/<str:slug>/delete/",
+        views.UnitCategoryDeleteView.as_view(),
+        name="unitcategory_delete",
+    ),
     # OrganisationalUnit CRUD
     path(
         "ops/units/",
