@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+
+{% block pageTitle %}Visibility{% endblock %}
+{% block head_title %}Visibility{% endblock %}
+
+{% block breadcrumbItem %}
+  <li class="breadcrumb-item"><a class="opacity-50 text-body-emphasis" href="{% url 'job_list' %}">Jobs</a></li>
+  <li class="breadcrumb-item"><a class="opacity-50 text-body-emphasis" href="{{ job.get_absolute_url }}">{{ job.id }}</a></li>
+  {% if phase %}
+    <li class="breadcrumb-item"><a class="opacity-50 text-body-emphasis" href="{{ phase.get_absolute_url }}">{{ phase.phase_id }}</a></li>
+  {% endif %}
+  <li class="breadcrumb-item text-body-emphasis active" aria-current="page">Visibility</li>
+{% endblock %}
+
+{% block content %}
+  <div class="mt-3">
+    <div class="mb-3">
+      <h4 class="mb-0">Who can see {% if phase %}phase {{ phase.phase_id }}{% else %}job {{ job.id }}{% endif %}</h4>
+      <p class="fs-9 text-body-tertiary mb-0">Worked out from the same rules the app enforces, as they stand now.</p>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-3 fs-9">
+      <span class="badge badge-phoenix badge-phoenix-secondary">Unit: {{ job.unit|default:"none" }}</span>
+      {% if job.unit.category %}<span class="badge badge-phoenix badge-phoenix-secondary">Category: {{ job.unit.category }}</span>{% endif %}
+      {% if siloed %}<span class="badge badge-phoenix badge-phoenix-warning">Siloed{% if not silos_enabled %} (unit silos are off){% endif %}</span>{% endif %}
+      {% if restricted_client %}<span class="badge badge-phoenix badge-phoenix-danger">Restricted client{% if not silos_enabled %} (unit silos are off){% endif %}</span>{% endif %}
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-body">
+        <h5 class="card-title mb-1">Can open the {% if phase %}phase{% else %}job{% endif %}</h5>
+        <p class="fs-9 text-body-tertiary">Sees its pages, schedule and what its bookings are.{% if phase and silos_enabled %} Guests (people only on some phases) see just their own phases.{% endif %}</p>
+        <table class="table table-sm fs-9 mb-0">
+          <thead><tr><th>Person</th><th>Why</th></tr></thead>
+          <tbody>
+            {% for row in openers %}
+              <tr>
+                <td>{% include 'partials/users/user_link.html' with user_profile=row.user %}</td>
+                <td>{{ row.job_access|join:"; " }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="2" class="text-body-tertiary">Nobody.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title mb-1">See what its bookings are, without opening it</h5>
+        <p class="fs-9 text-body-tertiary">People who can see a booked person's schedule. Anyone else who can see those people sees these bookings as <em>Busy</em>.</p>
+        <table class="table table-sm fs-9 mb-0">
+          <thead><tr><th>Person</th><th>Why</th></tr></thead>
+          <tbody>
+            {% for row in viewers %}
+              <tr>
+                <td>{% include 'partials/users/user_link.html' with user_profile=row.user %}</td>
+                <td>{{ row.booking_details|join:"; " }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="2" class="text-body-tertiary">Nobody else.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+{% endblock %}

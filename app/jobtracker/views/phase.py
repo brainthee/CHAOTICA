@@ -115,6 +115,11 @@ class PhaseDetailView(
     def get_context_data(self, **kwargs):
         context = super(PhaseDetailView, self).get_context_data(**kwargs)
 
+        from .visibility import can_audit_visibility
+
+        context["can_audit_visibility"] = can_audit_visibility(
+            self.request.user, context["phase"].job
+        )
         context["entity_type"] = "Phase"
         context["entity_id"] = context["phase"].id
 

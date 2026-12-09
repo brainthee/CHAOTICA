@@ -8,6 +8,11 @@
   <li>
     <button data-url="{% url 'assign_phase_billingcodes' phase.job.slug phase.slug %}" class="dropdown-item js-load-modal-form">Assign Billing Codes</button>
   </li>
+  {% if can_audit_visibility %}
+    <li>
+      <a href="{% url 'phase_visibility' phase.job.slug phase.slug %}" class="dropdown-item">Visibility</a>
+    </li>
+  {% endif %}
   {% if phase.status >= 1 %}
     <li>
       <a href="{% url 'phase_schedule' phase.job.slug phase.slug %}" class="dropdown-item text-success">Manage Schedule</a>

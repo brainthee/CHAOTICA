@@ -11,6 +11,11 @@
   <li>
     <button data-url="{% url 'assign_job_billingcodes' job.slug %}" class="dropdown-item js-load-modal-form">Assign Billing Codes</button>
   </li>
+  {% if can_audit_visibility %}
+    <li>
+      <a href="{% url 'job_visibility' job.slug %}" class="dropdown-item">Visibility</a>
+    </li>
+  {% endif %}
   {% load workflow_tags %}
   {% workflow_transitions job as transitions %}
   {% for t in transitions %}{% if t.menu %}

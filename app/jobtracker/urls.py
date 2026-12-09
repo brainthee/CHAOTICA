@@ -243,6 +243,16 @@ urlpatterns = [
     path("job/create/", views.JobCreateView.as_view(), name="job_create"),
     path("job/<str:slug>/", views.JobDetailView.as_view(), name="job_detail"),
     path(
+        "job/<str:slug>/visibility/",
+        views.job_visibility_page,
+        name="job_visibility",
+    ),
+    path(
+        "job/<str:job_slug>/phase/<str:slug>/visibility/",
+        views.phase_visibility_page,
+        name="phase_visibility",
+    ),
+    path(
         "job/<str:slug>/update/workflow/<int:new_state>",
         views.job_update_workflow,
         name="job_update_workflow",
