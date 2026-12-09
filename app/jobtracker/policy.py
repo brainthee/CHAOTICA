@@ -120,6 +120,13 @@ class PolicyContext:
             "can_manage_users": u.has_perm("chaotica_utils.manage_user"),
         }
 
+    def explain(self, obj):
+        """Who can see ``obj`` (a Job / Phase) and why - see
+        :func:`jobtracker.explain.explain`."""
+        from .explain import explain
+
+        return explain(obj)
+
     def capabilities(self, obj):
         from .models import Job, Phase
 

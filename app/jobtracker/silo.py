@@ -1,0 +1,179 @@
+"""The silo policy: the only place the rules of docs/planning/unit_silos.md
+live (Phase 4). Nothing here decides who may open a job - that's
+:mod:`jobtracker.job_visibility`. This decides what a booking *shows*.
+
+Keys
+    Every unit has a **silo key**: ``OPEN`` unless it's (effectively) siloed,
+    then its category's key (or a key of its own when it has no category).
+    A viewer holds the keys of their current units; a viewer in no unit holds
+    ``OPEN``.
+
+Detail rule (for work: phase and project bookings)
+    The viewer sees what a booking is when any of these hold:
+
+    - it's their own booking;
+    - they're a superuser;
+    - they may open the booking's job (the job gate);
+    - the booking's key is one of theirs, or they may see all silos
+      (``jobtracker.view_all_silos``) - and the job's client isn't restricted.
+
+    Otherwise it's **Busy**. Person-level time (internal, leave,
+    unavailability) has no key: it isn't redacted by silo (D4).
+
+Comments
+    A comment's key is the key of the unit it was written under (D15); an
+    older comment without one takes the person's siloed key if they have one,
+    else ``OPEN``. Hidden comments are left out, not shown as Busy.
+
+With the ``UNIT_SILOS_ENABLED`` setting off every check here passes, so
+behaviour is exactly as before.
+"""
+
+from constance import config
+
+OPEN = "open"
+VIEW_ALL_SILOS = "jobtracker.view_all_silos"
+
+
+def silos_enabled():
+    return bool(getattr(config, "UNIT_SILOS_ENABLED", False))
+
+
+def unit_silo_key(unit):
+    """``OPEN`` or the silo ``unit`` belongs to."""
+    if unit is None or not unit.effective_is_siloed:
+        return OPEN
+    if unit.category_id:
+        return "category:{}".format(unit.category_id)
+    return "unit:{}".format(unit.pk)
+
+
+def user_silo_keys(user):
+    """The silo keys ``user`` holds (their current units'; ``OPEN`` if none)."""
+    from .models import OrganisationalUnit
+
+    units = OrganisationalUnit.objects.filter(
+        members__member=user, members__left_date__isnull=True
+    ).select_related("category")
+    keys = {unit_silo_key(u) for u in units}
+    return keys or {OPEN}
+
+
+def can_see_all_silos(user):
+    if not user or not user.is_authenticated:
+        return False
+    if user.is_superuser and user.is_active:
+        return True
+    return user.has_perm(VIEW_ALL_SILOS)
+
+
+class SiloViewer:
+    """One viewer's silo checks, memoised (build one per request)."""
+
+    def __init__(self, viewer, enabled=None):
+        self.viewer = viewer
+        self.enabled = silos_enabled() if enabled is None else enabled
+        self._keys = None
+        self._cross = None
+        self._unit_keys = {}
+        self._person_keys = {}
+
+    # -- what the viewer holds ---------------------------------------------
+
+    @property
+    def keys(self):
+        if self._keys is None:
+            self._keys = user_silo_keys(self.viewer)
+        return self._keys
+
+    @property
+    def cross_silo(self):
+        if self._cross is None:
+            self._cross = can_see_all_silos(self.viewer)
+        return self._cross
+
+    @property
+    def is_superuser(self):
+        return bool(self.viewer.is_superuser and self.viewer.is_active)
+
+    # -- keys of things ----------------------------------------------------
+
+    def unit_key(self, unit):
+        if unit is None:
+            return OPEN
+        if unit.pk not in self._unit_keys:
+            self._unit_keys[unit.pk] = unit_silo_key(unit)
+        return self._unit_keys[unit.pk]
+
+    def person_key(self, user_id):
+        """A person's own siloed key (for legacy comments), else ``OPEN``."""
+        if user_id not in self._person_keys:
+            from .models import OrganisationalUnit
+
+            key = OPEN
+            for unit in OrganisationalUnit.objects.filter(
+                members__member_id=user_id, members__left_date__isnull=True
+            ).select_related("category"):
+                k = unit_silo_key(unit)
+                if k != OPEN:
+                    key = k
+                    break
+            self._person_keys[user_id] = key
+        return self._person_keys[user_id]
+
+    @staticmethod
+    def work_unit(slot):
+        """The unit that owns a work booking, or ``None`` (person-level)."""
+        if slot.phase_id:
+            return slot.phase.job.unit
+        if slot.project_id:
+            return slot.project.unit
+        return None
+
+    @staticmethod
+    def work_client(slot):
+        if slot.phase_id:
+            return slot.phase.job.client
+        return None
+
+    # -- decisions ---------------------------------------------------------
+
+    def key_ok(self, key, restricted=False):
+        """The silo part of the detail rule, for a booking with ``key``.
+        (The job gate and own-booking clauses are the caller's: see
+        ``SlotDetailVisibility``.)"""
+        if not self.enabled:
+            return True
+        if self.is_superuser:
+            return True
+        if restricted:
+            return False  # needs the job gate (D12)
+        if self.cross_silo:
+            return True
+        return key in self.keys
+
+    def work_ok(self, slot):
+        """Whether the silo rule lets the viewer see ``slot``'s details,
+        before the job gate. Person-level slots always pass."""
+        if not self.enabled:
+            return True
+        if slot.user_id == self.viewer.pk:
+            return True
+        unit = self.work_unit(slot)
+        if unit is None and not slot.phase_id and not slot.project_id:
+            return True
+        client = self.work_client(slot)
+        restricted = bool(client is not None and client.is_restricted)
+        return self.key_ok(self.unit_key(unit), restricted=restricted)
+
+    def comment_key(self, comment):
+        if comment.unit_id:
+            return self.unit_key(comment.unit)
+        return self.person_key(comment.user_id)
+
+    def comment_ok(self, comment):
+        if not self.enabled:
+            return True
+        if comment.user_id == self.viewer.pk or comment.created_by_id == self.viewer.pk:
+            return True
+        return self.key_ok(self.comment_key(comment))
