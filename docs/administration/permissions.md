@@ -656,7 +656,9 @@ scheduling rights. Managers and Schedulers can grant the Scheduler role.
 
 Endpoints that aren't tied to one object (e.g. "create a slot") first check that
 **any** of the user's current unit memberships grants the permission — not just the
-first one — and then verify the specific unit, job or person being changed. The rule applies to the role-edit
+first one — and then verify the specific unit, job or person being changed. A
+site-wide (global) grant of a unit permission doesn't pass this check unless
+the endpoint explicitly accepts global permissions. The rule applies to the role-edit
 modal, single pre-load and CSV import. When editing a member, any roles they
 already hold above the editor's ceiling are kept rather than stripped. Nobody
 (except superusers) can edit their own unit roles or pre-load/import themselves.

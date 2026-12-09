@@ -644,3 +644,18 @@ class UnitPermissionMatrix(AccessMatrixBase):
         for role, perms in GlobalRoles.PERMISSIONS:
             self.assertNotIn("jobtracker.manage_members", perms, role)
             self.assertNotIn("jobtracker.can_manage_framework_job", perms, role)
+
+    def test_unit_check_without_an_object_ignores_global_grants(self):
+        from django.contrib.auth.models import Permission
+        from jobtracker.utils import user_has_unit_perms
+
+        outsider = User.objects.create_user(email="outsider@test.com", password="pw12345")
+        outsider.user_permissions.add(
+            Permission.objects.get(codename="can_schedule_job", content_type__app_label="jobtracker")
+        )
+        outsider = User.objects.get(pk=outsider.pk)
+        self.assertTrue(outsider.has_perm("jobtracker.can_schedule_job"))
+        self.assertFalse(user_has_unit_perms(outsider, "jobtracker.can_schedule_job"))
+        self.assertTrue(user_has_unit_perms(outsider, "jobtracker.can_schedule_job", accept_global_perms=True))
+        self.assertTrue(user_has_unit_perms(self.a_scheduler, "jobtracker.can_schedule_job"))
+        self.assertTrue(user_has_unit_perms(User.objects.get(pk=self.root.pk), "jobtracker.can_schedule_job"))

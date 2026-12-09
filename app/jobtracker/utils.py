@@ -203,16 +203,21 @@ def user_has_unit_perms(user, perms, obj=None, accept_global_perms=False, any_pe
     ``obj``, or the perm on the governing unit (a Job / Phase's job unit / the
     unit itself). With no ``obj`` it passes if ANY of the user's current
     memberships grants the perms (not just the first) - endpoints like that
-    still verify the specific unit/object afterwards. Also used by pages to
-    decide whether to offer the edit UI, so the UI and the server agree."""
+    still verify the specific unit/object afterwards. A global grant only
+    counts when ``accept_global_perms``. Also used by pages to decide whether
+    to offer the edit UI, so the UI and the server agree."""
     if not user.is_authenticated:
         return False
     if isinstance(perms, str):
         perms = [perms]
     check = any if any_perm else all
+    if user.is_superuser and user.is_active:
+        return True
     if accept_global_perms and all(user.has_perm(perm) for perm in perms):
         return True
-    if check(user.has_perm(perm, obj) for perm in perms):
+    # Only with an object: has_perm(perm, None) is the *global* check, which
+    # would let a global grant through despite accept_global_perms=False (P8).
+    if obj is not None and check(user.has_perm(perm, obj) for perm in perms):
         return True
     units = []
     if obj:
