@@ -12,7 +12,7 @@ from django.db import transaction
 from django.core.exceptions import PermissionDenied
 from django.views.decorators.http import require_http_methods
 from django.conf import settings
-import csv, io, re
+import csv, functools, io, re
 from django.views.generic.list import ListView
 from django.views.generic.detail import DetailView
 from django.views.generic.edit import CreateView, UpdateView, DeleteView
@@ -61,6 +61,29 @@ from qa_reviews.models import QAReview
 
 
 logger = logging.getLogger(__name__)
+
+
+# Any of these on a unit makes someone part of it for its stats (utilisation,
+# member table). Roles like TQA / Scheduler don't carry view_organisationalunit
+# but are still the unit's own people (P3).
+UNIT_STATS_PERMS = {"view_organisationalunit", "can_view_jobs", "view_users_schedule"}
+
+
+def can_view_unit_stats(user, unit):
+    from guardian.shortcuts import get_perms
+
+    return user.is_superuser or bool(UNIT_STATS_PERMS & set(get_perms(user, unit)))
+
+
+def unit_stats_gate(view_func):
+    @functools.wraps(view_func)
+    def wrapped(request, slug, *args, **kwargs):
+        unit = get_object_or_404(OrganisationalUnit, slug=slug)
+        if not can_view_unit_stats(request.user, unit):
+            raise PermissionDenied
+        return view_func(request, slug, *args, **kwargs)
+
+    return wrapped
 
 
 class OrganisationalUnitBaseView(ChaoticaBaseView):
@@ -179,6 +202,7 @@ class OrganisationalUnitDetailView(
             "manage_members", unit
         ) or self.request.user.has_perm("jobtracker.manage_members")
         context["can_view_unit_permissions"] = can_view_roles
+        context["can_view_unit_stats"] = can_view_unit_stats(self.request.user, unit)
         if can_view_roles:
             roles = list(
                 OrganisationalUnitRole.objects.prefetch_related(
@@ -223,10 +247,7 @@ class OrganisationalUnitDetailView(
 
 
 @login_required
-@permission_required_or_403(
-    "jobtracker.view_organisationalunit",
-    (OrganisationalUnit, "slug", "slug"),
-)
+@unit_stats_gate
 def orgunit_stats_partial(request, slug):
     from .helpers import _stats_range
 
@@ -268,10 +289,7 @@ def orgunit_stats_partial(request, slug):
 
 
 @login_required
-@permission_required_or_403(
-    "jobtracker.view_organisationalunit",
-    (OrganisationalUnit, "slug", "slug"),
-)
+@unit_stats_gate
 def orgunit_header_stats_partial(request, slug):
     """Lightweight JSON endpoint for the header 'Team utilisation' tile.
 
@@ -288,7 +306,7 @@ def orgunit_header_stats_partial(request, slug):
 
 @login_required
 @permission_required_or_403(
-    "jobtracker.view_organisationalunit",
+    "jobtracker.can_view_jobs",
     (OrganisationalUnit, "slug", "slug"),
 )
 def orgunit_jobs_partial(request, slug):
@@ -370,7 +388,7 @@ KANBAN_EXCLUDED_STATUSES = [
 
 @login_required
 @permission_required_or_403(
-    "jobtracker.view_organisationalunit",
+    "jobtracker.can_view_jobs",
     (OrganisationalUnit, "slug", "slug"),
 )
 def orgunit_board_partial(request, slug):

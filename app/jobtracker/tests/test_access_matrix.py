@@ -590,3 +590,29 @@ class UnitPermissionMatrix(AccessMatrixBase):
         self.alpha.leads.add(self.a_consultant)
         self.alpha.leads.clear()
         self.assertFalse(self._fresh(self.a_consultant).has_perm("manage_members", self.alpha))
+
+    def _tqa(self):
+        u = User.objects.create_user(email="a.tqa@test.com", password="pw12345")
+        m = OrganisationalUnitMember.objects.create(unit=self.alpha, member=u)
+        m.roles.add(_role("Tech QA'er"))
+        return User.objects.get(pk=u.pk)
+
+    def test_unit_partials_load_for_roles_without_view_organisationalunit(self):
+        client = self.http(self._tqa())
+        for name in ("orgunit_stats_partial", "orgunit_header_stats_partial",
+                     "orgunit_jobs_partial", "orgunit_board_partial"):
+            resp = client.get(reverse(name, kwargs={"slug": self.alpha.slug}))
+            self.assertEqual(resp.status_code, 200, name)
+
+    def test_unit_partials_refused_to_other_units(self):
+        client = self.http(self.b_consultant)
+        for name in ("orgunit_stats_partial", "orgunit_header_stats_partial",
+                     "orgunit_jobs_partial", "orgunit_board_partial"):
+            resp = client.get(reverse(name, kwargs={"slug": self.alpha.slug}))
+            self.assertEqual(resp.status_code, 403, name)
+
+    def test_unit_jobs_need_can_view_jobs(self):
+        # A Scheduler sees the unit's stats (its people) but not its job list.
+        client = self.http(self.a_scheduler)
+        self.assertEqual(client.get(reverse("orgunit_stats_partial", kwargs={"slug": self.alpha.slug})).status_code, 200)
+        self.assertEqual(client.get(reverse("orgunit_jobs_partial", kwargs={"slug": self.alpha.slug})).status_code, 403)

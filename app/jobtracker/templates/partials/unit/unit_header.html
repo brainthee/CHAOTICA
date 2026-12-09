@@ -75,6 +75,7 @@
             <div class="fs-7 fw-semibold">{{ phases_in_flight_count }}</div>
           </div>
         </div>
+        {% if can_view_unit_stats %}
         <div class="col-6 col-md-3">
           <div class="border border-translucent rounded-3 p-2 h-100">
             <div class="fs-10 text-body-tertiary">Utilisation{% include 'partials/_util_info_icon.html' %} <span class="text-body-quaternary">(consultants, next 4 weeks)</span></div>
@@ -83,6 +84,7 @@
             </div>
           </div>
         </div>
+        {% endif %}
       </div>
 
       {% if organisationalunit.special_requirements %}
