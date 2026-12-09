@@ -14,6 +14,7 @@ from simple_history.models import HistoricalRecords
 from guardian.shortcuts import (
     assign_perm,
     remove_perm,
+    get_perms,
     get_user_perms,
     get_users_with_perms,
 )
@@ -205,7 +206,9 @@ class OrganisationalUnit(SoftDeleteModel):
         roles = OrganisationalUnitRole.objects.all()
         if user.is_superuser:
             return roles
-        lacking = self.PRIVILEGED_PERMS - set(get_user_perms(user, self))
+        # get_perms (not get_user_perms): a grant via a group's object perms
+        # counts, as it does for has_perm.
+        lacking = self.PRIVILEGED_PERMS - set(get_perms(user, self))
         return roles.exclude(permissions__codename__in=lacking).distinct()
 
     def sync_permissions(self, users=None):

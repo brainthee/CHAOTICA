@@ -63,8 +63,7 @@ object permissions granted by their roles in that unit.
 ### Per-unit roles & permissions
 
 A **Roles & Permissions** tab on each organisational unit's detail page, visible
-to anyone who can `manage_members` on that unit (or holds the global
-`manage_members` permission). It shows a members × roles grid plus a legend of the
+to anyone who can `manage_members` on that unit. It shows a members × roles grid plus a legend of the
 permissions each unit role grants.
 
 The shared `group_permissions()` helper (`chaotica_utils/utils`) powers the
@@ -101,7 +100,7 @@ User management, site settings, and activity logs. (Impersonation is **superuser
 | Teams | View, Add, Change, Delete |
 | Skill Categories | View, Add, Change, Delete |
 | Skills | View, Add, Change, Delete, View Users |
-| Organisational Units | View, Add, Change, Delete, Manage Members, View User Schedules |
+| Organisational Units | View, Add, Change, Delete, View User Schedules (managing a unit's members is a unit role: Manager or Service Delivery) |
 | Scheduling | Revert Any Schedule Change (`revert_any_scheduleaction`) |
 | Qualifications | View, Add, Change, Delete, View Users |
 | Workflow Tasks | View, Add, Change, Delete |
@@ -280,6 +279,7 @@ Job viewing and creation with point-of-contact assignment.
 | `view_users_schedule` | View member schedules |
 | `can_add_job` | Can add jobs |
 | `can_assign_poc_job` | Can assign a Point of Contact to jobs |
+| `can_manage_framework_job` | Can assign a framework agreement to jobs |
 
 ### Service Delivery
 
@@ -319,6 +319,7 @@ Full unit management — the most privileged unit-level role. Includes scoping s
 | `manage_members` | Assign members |
 | `can_scope_jobs` | Can scope jobs |
 | `can_assign_poc_job` | Can assign a Point of Contact to jobs |
+| `can_manage_framework_job` | Can assign a framework agreement to jobs |
 | `can_signoff_scopes` | Can signoff scopes |
 | `can_signoff_own_scopes` | Can signoff own scopes |
 | `can_add_job` | Can add jobs |
@@ -632,6 +633,14 @@ shell or a data fix):
   them as lead.
 
 ### Assigning Unit Roles (role ceiling)
+
+Unit member management and framework assignment are **unit** permissions
+only: no global role grants `manage_members` or `can_manage_framework_job`
+(a global grant was ignored by most checks, so it's no longer handed out).
+Assigning a framework agreement to a job needs `can_manage_framework_job` on
+the job's unit (Sales and Manager roles). Changes to the default roles reach
+existing installs with the daily role reset
+(`task_sync_role_permissions_to_default`, 07:30).
 
 Anyone with `manage_members` on a unit can assign roles there. However, a role
 that carries a **privileged** unit permission can only be granted by someone who

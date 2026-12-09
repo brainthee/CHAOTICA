@@ -197,10 +197,8 @@ class OrganisationalUnitDetailView(
             )
 
         # Roles & permissions grid - visible to those who can manage members
-        # (or hold the global manage_members permission). Read-only.
-        can_view_roles = self.request.user.has_perm(
-            "manage_members", unit
-        ) or self.request.user.has_perm("jobtracker.manage_members")
+        # of this unit. Read-only.
+        can_view_roles = self.request.user.has_perm("manage_members", unit)
         context["can_view_unit_permissions"] = can_view_roles
         context["can_view_unit_stats"] = can_view_unit_stats(self.request.user, unit)
         if can_view_roles:

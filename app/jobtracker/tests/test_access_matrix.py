@@ -627,3 +627,20 @@ class UnitPermissionMatrix(AccessMatrixBase):
         m.roles.add(_role("Manager"))
         resp = self.http(User.objects.get(pk=self.a_consultant.pk)).get(url)
         self.assertTrue(resp.context["can_view_financials"])
+
+    def test_unit_sales_can_assign_a_framework_to_their_units_jobs(self):
+        m = OrganisationalUnitMember.objects.get(unit=self.alpha, member=self.a_consultant)
+        m.roles.add(_role("Sales"))
+        client = self.http(User.objects.get(pk=self.a_consultant.pk))
+        url = reverse("assign_job_framework", kwargs={"slug": self.job_a.slug})
+        self.assertEqual(client.get(url).status_code, 200)
+        # ...not another unit's.
+        url = reverse("assign_job_framework", kwargs={"slug": self.job_b.slug})
+        self.assertEqual(client.get(url).status_code, 403)
+
+    def test_no_global_role_grants_unit_member_management(self):
+        from chaotica_utils.enums import GlobalRoles
+
+        for role, perms in GlobalRoles.PERMISSIONS:
+            self.assertNotIn("jobtracker.manage_members", perms, role)
+            self.assertNotIn("jobtracker.can_manage_framework_job", perms, role)
