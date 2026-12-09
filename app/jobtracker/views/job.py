@@ -785,15 +785,10 @@ class JobListView(JobBaseView, UserPassesTestMixin, ListView):
         # - isn't deleted
         # - isn't archived
         # get our units
-        units = get_objects_for_user(
-            self.request.user, "jobtracker.can_view_jobs", klass=OrganisationalUnit
-        )
-        jobs = (
-            Job.objects.filter(Q(unit__in=units))
-            .exclude(status=JobStatuses.DELETED)
-            .exclude(status=JobStatuses.ARCHIVED)
-        )
-        return jobs
+        # (the one job rule, so jobs someone's a guest on are listed too)
+        from ..job_visibility import visible_jobs
+
+        return visible_jobs(self.request.user).exclude(status=JobStatuses.ARCHIVED)
 
 
 class JobDetailView(
@@ -1021,7 +1016,7 @@ def job_clone(request, slug):
     return JsonResponse(data)
 
 
-class JobScheduleView(UnitPermissionRequiredMixin, JobBaseView, DetailView):
+class JobScheduleView(JobPermissionRequiredMixin, JobBaseView, DetailView):
     permission_required = "jobtracker.view_job_schedule"
     return_403 = True
     """ Renders the schedule for the job """

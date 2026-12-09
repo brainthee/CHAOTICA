@@ -1,8 +1,8 @@
 """Global site search and the "type an ID, jump to it" lookup.
 
 Shared by the header search box (``views/autocomplete.py``) and
-``/api/v1/search/``. Scoping is the search box's: jobs and phases by
-``can_view_jobs`` on the unit, catalogue items by their ``view_*`` perms, and
+``/api/v1/search/``. Scoping is the search box's: jobs and phases by the one
+job rule (``jobtracker.job_visibility``), catalogue items by their ``view_*`` perms, and
 active users for everyone (identity only — see the API debt register).
 """
 
@@ -22,26 +22,15 @@ DEFAULT_LIMIT = 100
 PHASE_ID_RE = re.compile(r"^\d+-\d+$")
 
 
-def _job_units(user, policy=None):
-    from jobtracker.models import OrganisationalUnit
-
-    if policy is not None:
-        return policy.units("jobtracker.can_view_jobs")
-    return get_objects_for_user(user, "jobtracker.can_view_jobs", OrganisationalUnit)
-
-
 def site_search(user, q, limit=DEFAULT_LIMIT, policy=None):
     """``{group: [objects]}`` matching ``q`` (case-insensitive contains).
 
     Returns ``{}`` for queries shorter than :data:`MIN_QUERY_LENGTH`. Each list
     is evaluated, at most ``limit`` long, with the relations the results render.
     """
-    from jobtracker.enums import JobStatuses, PhaseStatuses
     from jobtracker.models import (
         BillingCode,
         Client,
-        Job,
-        Phase,
         Project,
         Qualification,
         Service,
@@ -51,7 +40,7 @@ def site_search(user, q, limit=DEFAULT_LIMIT, policy=None):
     q = (q or "").strip().lower()
     if len(q) < MIN_QUERY_LENGTH:
         return {}
-    units = _job_units(user, policy)
+    from jobtracker.job_visibility import visible_jobs, visible_phases
 
     def by_name(model, perm, field="name"):
         return (
@@ -62,8 +51,7 @@ def site_search(user, q, limit=DEFAULT_LIMIT, policy=None):
 
     return {
         "jobs": list(
-            Job.objects.filter(unit__in=units)
-            .exclude(status=JobStatuses.DELETED)
+            visible_jobs(user)
             .select_related("client")
             .annotate(
                 lower_title=Lower("title"),
@@ -79,9 +67,7 @@ def site_search(user, q, limit=DEFAULT_LIMIT, policy=None):
             )[:limit]
         ),
         "phases": list(
-            Phase.objects.filter(job__unit__in=units)
-            .exclude(status=PhaseStatuses.DELETED)
-            .exclude(job__status=JobStatuses.DELETED)
+            visible_phases(user)
             .select_related("job", "job__client")
             .annotate(
                 lower_title=Lower("title"),
@@ -143,18 +129,13 @@ def site_search(user, q, limit=DEFAULT_LIMIT, policy=None):
 def resolve_goto(user, q, policy=None):
     """The job (``"1234"``) or phase (``"1234-1"``) ``q`` names, if the user
     can see it via the search scope; else ``None``."""
-    from jobtracker.models import Job, Phase
-
     q = (q or "").strip()
     if not q:
         return None
-    units = _job_units(user, policy)
+    from jobtracker.job_visibility import visible_jobs, visible_phases
+
     if PHASE_ID_RE.match(q):
-        return (
-            Phase.objects.filter(job__unit__in=units, phase_id=q)
-            .select_related("job")
-            .first()
-        )
+        return visible_phases(user).filter(phase_id=q).select_related("job").first()
     if q.isdigit():
-        return Job.objects.filter(unit__in=units, id=int(q)).first()
+        return visible_jobs(user).filter(id=int(q)).first()
     return None

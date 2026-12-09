@@ -417,7 +417,7 @@ def phase_schedule_export(request, job_slug, slug):
     )
 
 
-class PhaseScheduleView(UnitPermissionRequiredMixin, PhaseBaseView, DetailView):
+class PhaseScheduleView(JobPermissionRequiredMixin, PhaseBaseView, DetailView):
     """Renders the schedule for the job"""
 
     template_name = "jobtracker/phase_schedule.html"

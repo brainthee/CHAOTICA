@@ -206,42 +206,16 @@ _CAN = {
 
 
 def _scope_jobs(p, qs):
-    # As the job pages (JobPermissionRequiredMixin): can_view_jobs on the
-    # job's unit, or on the team (people booked on it or holding a role) —
-    # at any status but deleted. (This used the dashboard managers, which
-    # only cover live statuses, so completed / lost jobs were unreachable.)
-    from .enums import JobStatuses
-    from .selectors.involvement import job_involvement_q
+    # The job pages' rule (jobtracker.job_visibility), any status but deleted.
+    from .job_visibility import visible_jobs
 
-    u = p.user
-    visible = Q(unit__in=p.units("jobtracker.can_view_jobs")) | job_involvement_q(u)
-    visible |= Q(created_by=u)
-    # ...or view_job granted on the job itself (as phases_visible_to).
-    visible |= Q(
-        pk__in=get_objects_for_user(
-            u, "jobtracker.view_job", klass=qs.model, accept_global_perms=False
-        ).values("pk")
-    )
-    ids = (
-        qs.model.objects.filter(visible)
-        .exclude(status=JobStatuses.DELETED)
-        .values("pk")
-    )
-    return qs.filter(pk__in=ids)
+    return visible_jobs(p.user, qs)
 
 
 def _scope_phases(p, qs):
-    from .enums import JobStatuses, PhaseStatuses
-    from .models import Job, Phase
+    from .job_visibility import visible_phases
 
-    jobs = _scope_jobs(p, Job.objects.all()).values("pk")
-    ids = (
-        Phase.objects.filter(job__in=jobs)
-        .exclude(status=PhaseStatuses.DELETED)
-        .exclude(job__status=JobStatuses.DELETED)
-        .values("pk")
-    )
-    return qs.filter(pk__in=ids)
+    return visible_phases(p.user, qs)
 
 
 def _scope_projects(p, qs):

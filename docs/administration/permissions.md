@@ -508,6 +508,23 @@ Being booked on a job, or having created it, doesn't grant edit rights:
 `can_update_job` gates workflow transitions, field/role assignment, cloning,
 links, billing codes and dates. Edit rights otherwise come from a unit role.
 
+### Who can see a job: one rule
+
+Every place that decides whether someone can see a job or its phases uses one
+rule (`jobtracker/job_visibility.py`): the job and phase pages and schedules,
+the job list, the job / phase pickers, site search and "go to ID", the API's
+job and phase endpoints, service pages and notifications. A user sees a job
+when they:
+
+- are a superuser;
+- hold `can_view_jobs` on the job's unit (a global grant doesn't count);
+- were granted `view_job` on that job; or
+- are on the job's team (above), as a guest.
+
+Guests therefore find the job they're on in lists, pickers and search, not
+just by following a link. Lists leave out deleted jobs, and the phases of
+deleted jobs.
+
 ---
 
 ## Phase-Level Assignments

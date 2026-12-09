@@ -8,7 +8,7 @@ from django_select2.views import AutoResponseView
 from django.contrib.auth.mixins import LoginRequiredMixin
 from guardian.shortcuts import get_objects_for_user
 
-from ..models import Skill, Team, Service, OrganisationalUnit, OrganisationalUnitRole, Client, Project, Job, BillingCode, Phase
+from ..models import Skill, Team, Service, OrganisationalUnit, OrganisationalUnitRole, Client, Project, Job, BillingCode
 
 
 SEARCH_REGEX = r'.*{}.*'
@@ -38,13 +38,11 @@ class JobBillingCodeAutocomplete(AutoResponseView):
         except Job.DoesNotExist:
             return JsonResponse({'results': [], 'pagination': {'more': False}})
 
-        # Only expose codes if the user can actually view this job (its unit).
-        if not request.user.is_superuser:
-            units = get_objects_for_user(
-                request.user, "jobtracker.can_view_jobs", klass=OrganisationalUnit
-            )
-            if job.unit_id not in set(units.values_list("id", flat=True)):
-                return JsonResponse({'results': [], 'pagination': {'more': False}})
+        # Only expose codes if the user can actually view this job.
+        from ..job_visibility import can_view_job
+
+        if not can_view_job(request.user, job):
+            return JsonResponse({'results': [], 'pagination': {'more': False}})
 
         qs = BillingCode.objects.filter(
             Q(client=job.client) | Q(client__isnull=True)
@@ -121,13 +119,9 @@ class JobAutocomplete(AutoResponseView):
         self.page_size = int(request.GET.get('page_size', 20))
         self.page = int(request.GET.get('page', 1))
 
-        units_with_job_perms = get_objects_for_user(
-            request.user, "jobtracker.can_view_jobs", OrganisationalUnit
-        )
+        from ..job_visibility import visible_jobs
 
-        qs = Job.objects.filter(
-            unit__in=units_with_job_perms,
-        )
+        qs = visible_jobs(request.user)
         if self.term:
             qs = qs.filter(
                 Q(title__iregex=SEARCH_REGEX.format(re.escape(self.term)))
@@ -165,9 +159,9 @@ class PhaseAutocomplete(AutoResponseView):
         self.page_size = int(request.GET.get('page_size', 20))
         self.page = int(request.GET.get('page', 1))
 
-        qs = Phase.objects.phases_with_unit_permission(
-            request.user, "jobtracker.can_view_jobs"
-        )
+        from ..job_visibility import visible_phases
+
+        qs = visible_phases(request.user)
         if self.term:
             qs = qs.filter(
                 Q(title__iregex=SEARCH_REGEX.format(re.escape(self.term)))

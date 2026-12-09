@@ -62,33 +62,20 @@ def can_view_job_schedule(user, job):
 
 def phases_visible_to(user, phases):
     """``phases`` narrowed to those on jobs ``user`` can view, with the
-    relations the phase list tables render.
+    relations the phase list tables render (the one job rule:
+    :mod:`jobtracker.job_visibility`)."""
+    from .job_visibility import visible_phases
 
-    Same gate as the job list / ``can_view_job``: ``can_view_jobs`` on the
-    job's unit (a unit-level perm; global holders see everything), plus any
-    jobs granted directly with ``view_job``."""
-    units = get_objects_for_user(user, "jobtracker.can_view_jobs", OrganisationalUnit)
-    jobs = get_objects_for_user(user, "jobtracker.view_job", Job)
-    # Both conditions follow the phase's single job FK, so no duplicates.
-    return phases.filter(Q(job__unit__in=units) | Q(job__in=jobs)).select_related(
+    return visible_phases(user, phases).select_related(
         "job__client", "job__unit", "service", "project_lead", "report_author"
     )
 
 
 def can_view_job(user, job):
-    """Whether ``user`` may view ``job`` - the same gate as JobDetailView /
-    PhaseDetailView (can_view_jobs on the job or its unit, else the job team's
-    guest perms)."""
-    from .enums import JobGuestPermissions
+    """Whether ``user`` may view ``job`` - see :mod:`jobtracker.job_visibility`."""
+    from .job_visibility import can_view_job as _can_view_job
 
-    perm = "jobtracker.can_view_jobs"
-    if not user or not user.is_authenticated:
-        return False
-    if user.has_perm(perm, job):
-        return True
-    if job.unit and user.has_perm(perm, job.unit):
-        return True
-    return JobGuestPermissions.permits(user, job, [perm])
+    return _can_view_job(user, job)
 
 
 def viewable_schedule_user_pks(user):
