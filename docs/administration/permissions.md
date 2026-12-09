@@ -478,6 +478,15 @@ When a user is set as the **owner** of a service, they are granted `change_servi
 | `manage_site_settings` | Can change site settings (also gates the site-data import on the Settings page) |
 | `view_activity_logs` | Can review the activity logs |
 
+### Access to all silos
+
+`jobtracker.view_all_silos` lets someone see what people are working on in
+every [silo](../user_guide/organisational_units/categories_and_silos.md). It
+is **never part of a role** (global or unit): it's granted per user from
+**Manage → Access to all silos**, by superusers or by user managers who hold
+it themselves, and each change is a `SECURITY` audit event. It doesn't grant
+access to any job.
+
 ### Impersonation
 
 Impersonation ([django-impersonate](https://pypi.org/project/django-impersonate/))

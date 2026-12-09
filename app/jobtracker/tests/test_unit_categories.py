@@ -4,10 +4,11 @@ yet - that's Phases 5 and 7)."""
 
 import json
 from django.conf import settings
+from django.contrib.auth.models import Permission
 from django.urls import reverse
 
 from chaotica_utils.enums import GlobalRoles
-from chaotica_utils.models import Group, User
+from chaotica_utils.models import AuditEvent, Group, User
 from jobtracker.forms import OrganisationalUnitForm
 from jobtracker.models import InheritMode, OrganisationalUnitMember, UnitCategory
 
@@ -103,3 +104,38 @@ class UnitCategoryPagesTests(AccessMatrixBase):
         unit = json.loads(c.get("/api/v1/org-units/{}/".format(self.alpha.pk)).content)
         self.assertEqual(unit["category"]["id"], self.cat.pk)
         self.assertTrue(unit["is_siloed"])
+
+
+class SiloAccessGrantTests(AccessMatrixBase):
+    def setUp(self):
+        super().setUp()
+        self.admin = User.objects.create_user(email="admin@test.com", password="pw12345")
+        self.admin.groups.add(_global_group(GlobalRoles.ADMIN))
+        self.admin = User.objects.get(pk=self.admin.pk)
+        self.url = reverse("user_silo_access", kwargs={"email": self.a_consultant.email})
+
+    def test_no_role_carries_it(self):
+        for role, perms in GlobalRoles.PERMISSIONS:
+            self.assertNotIn("jobtracker.view_all_silos", perms)
+        from chaotica_utils.enums import UnitRoles
+
+        for role, perms in UnitRoles.PERMISSIONS:
+            self.assertNotIn("jobtracker.view_all_silos", perms)
+
+    def test_user_managers_without_it_cant_grant_it(self):
+        self.assertEqual(self.http(self.admin).post(self.url, {"grant": "1"}).status_code, 403)
+        self.assertEqual(self.http(self.a_consultant).get(self.url).status_code, 403)
+
+    def test_grant_and_revoke_are_audited(self):
+        root = User.objects.get(pk=self.root.pk)
+        c = self.http(root)
+        self.assertEqual(c.post(self.url, {"grant": ["0", "1"]}).status_code, 200)
+        self.assertTrue(User.objects.get(pk=self.a_consultant.pk).has_perm("jobtracker.view_all_silos"))
+        # A holder who manages users may pass it on.
+        self.admin.user_permissions.add(Permission.objects.get(codename="view_all_silos"))
+        c2 = self.http(User.objects.get(pk=self.admin.pk))
+        self.assertEqual(c2.post(self.url, {"grant": "0"}).status_code, 200)
+        self.assertFalse(User.objects.get(pk=self.a_consultant.pk).has_perm("jobtracker.view_all_silos"))
+        self.assertEqual(
+            AuditEvent.objects.filter(message__icontains="access to all silos").count(), 2
+        )

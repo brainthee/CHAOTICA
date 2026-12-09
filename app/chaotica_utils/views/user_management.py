@@ -1167,6 +1167,65 @@ def user_assign_global_role(request, email):
     return JsonResponse(data)
 
 
+VIEW_ALL_SILOS = "jobtracker.view_all_silos"
+
+
+def can_grant_silo_access(granter):
+    """Who may give someone ``view_all_silos``: user managers who hold it
+    themselves (a ceiling, like unit roles), or superusers."""
+    return granter.is_superuser or (
+        granter.has_perm("chaotica_utils.manage_user")
+        and granter.has_perm(VIEW_ALL_SILOS)
+    )
+
+
+@require_http_methods(["GET", "POST"])
+def user_silo_access(request, email):
+    """Grant / revoke ``view_all_silos`` for one person (D3: per user, never
+    via a role). Recorded as a SECURITY audit event."""
+    from django.contrib.auth.models import Permission
+    from chaotica_utils.audit import record_audit
+    from chaotica_utils.models import AuditCategory, AuditVerb
+
+    if not can_grant_silo_access(request.user):
+        raise PermissionDenied
+    person = get_object_or_404(User, email=email)
+    perm = Permission.objects.get(
+        codename="view_all_silos", content_type__app_label="jobtracker"
+    )
+    has_direct = person.user_permissions.filter(pk=perm.pk).exists()
+    data = {}
+    if request.method == "POST":
+        grant = request.POST.get("grant") == "1"
+        if grant != has_direct:
+            if grant:
+                person.user_permissions.add(perm)
+            else:
+                person.user_permissions.remove(perm)
+            has_direct = grant
+            record_audit(
+                person,
+                AuditVerb.PERMISSION_CHANGE,
+                message="{} access to all silos for {}".format(
+                    "Granted" if grant else "Revoked", person
+                ),
+                category=AuditCategory.SECURITY,
+                changes={"view_all_silos": [not grant, grant]},
+                request=request,
+            )
+        data["form_is_valid"] = True
+    context = {
+        "u": person,
+        "has_direct": has_direct,
+        # Superusers see everything regardless.
+        "via_superuser": person.is_superuser,
+    }
+    data["html_form"] = loader.render_to_string(
+        "modals/user_silo_access.html", context, request=request
+    )
+    return JsonResponse(data)
+
+
 def can_view_feedback_summary(viewer, person):
     """QA feedback on someone's reports is for them, their (acting) manager
     and user managers - not everyone who can open their profile."""

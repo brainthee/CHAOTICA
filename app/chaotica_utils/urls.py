@@ -211,6 +211,11 @@ urlpatterns = [
         name="user_support_auto_draw",
     ),
     path(
+        "profile/<str:email>/silo_access/",
+        views.user_silo_access,
+        name="user_silo_access",
+    ),
+    path(
         "profile/<str:email>/assign_role/",
         views.user_assign_global_role,
         name="user_assign_global_role",
