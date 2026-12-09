@@ -387,6 +387,24 @@ class ScheduleMatrix(AccessMatrixBase):
         self.assertEqual(labels[2:], [str(self.b_slot), BUSY_LABEL, UNAVAILABLE_LABEL])
 
 
+    def test_creating_a_comment_succeeds_and_is_undoable(self):
+        # Bug #114: the comment was saved, then the history snapshot treated it
+        # as a booking and the request failed with a server error.
+        start = self.start + timedelta(days=2)
+        resp = self.http(self.a_scheduler).post(
+            reverse("create_scheduler_comment") + "?resource_id={}".format(self.a_consultant.pk),
+            {"user": self.a_consultant.pk, "comment": "Client call",
+             "start": start.strftime("%Y-%m-%d %H:%M:%S"),
+             "end": (start + timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(json.loads(resp.content)["form_is_valid"])
+        from jobtracker.models import ScheduleAction
+
+        action = ScheduleAction.objects.latest("pk")
+        self.assertEqual(action.payload[0]["model"], "timeslotcomment")
+
+
 class FilterAndLookupMatrix(AccessMatrixBase):
     def test_scheduler_filter_ignores_jobs_the_viewer_cant_see(self):
         from jobtracker.forms import SchedulerFilter

@@ -1147,7 +1147,12 @@ def _record_created(request, data):
             request.user,
             ScheduleActionType.BATCH if cleared else ScheduleActionType.CREATE,
             cleared,
-            [schedule_history.snapshot(s) for s in slots],
+            [
+                schedule_history.snapshot_comment(s)
+                if isinstance(s, TimeSlotComment)
+                else schedule_history.snapshot(s)
+                for s in slots
+            ],
             forced=bool(overrides),
             overridden="; ".join(overrides),
             override_reason=_override_reason(request),
