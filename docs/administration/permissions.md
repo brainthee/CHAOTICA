@@ -617,6 +617,20 @@ This ensures permissions always reflect the user's current roles.
 nothing on the unit: the sync removes the permissions, and the job forms
 don't offer that unit when creating a job or changing a job's unit.
 
+The sync runs however the change is made (the member pages, the API, the
+shell or a data fix):
+
+- adding, removing or clearing a member's roles (from either side of the
+  relation) resyncs that member;
+- deleting a membership outright revokes everything it granted;
+- a full sync (`sync_permissions()` with no arguments, as the nightly job
+  runs it) also revokes permissions on the unit held by anyone who no longer
+  has a membership there;
+- removing someone as a **lead** removes the management role that being a
+  lead gave them, so it doesn't linger or come back if they rejoin. If they
+  should stay a manager, give them the Manager role again after removing
+  them as lead.
+
 ### Assigning Unit Roles (role ceiling)
 
 Anyone with `manage_members` on a unit can assign roles there. However, a role

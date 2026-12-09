@@ -544,3 +544,49 @@ class UnitPermissionMatrix(AccessMatrixBase):
         m.roles.add(_role("Sales"))
         form = JobForm(user=User.objects.get(pk=self.a_consultant.pk))
         self.assertIn(self.alpha, form.fields["unit"].queryset)
+
+    def _fresh(self, user):
+        return User.objects.get(pk=user.pk)  # guardian caches perms per instance
+
+    def test_deleting_a_membership_revokes_its_permissions(self):
+        self.assertTrue(self._fresh(self.a_scheduler).has_perm("can_schedule_job", self.alpha))
+        OrganisationalUnitMember.objects.filter(unit=self.alpha, member=self.a_scheduler).delete()
+        self.assertFalse(self._fresh(self.a_scheduler).has_perm("can_schedule_job", self.alpha))
+
+    def test_role_changes_resync_however_theyre_made(self):
+        m = OrganisationalUnitMember.objects.get(unit=self.alpha, member=self.a_consultant)
+        m.roles.add(_role("Scheduler"))  # no explicit sync_permissions call
+        self.assertTrue(self._fresh(self.a_consultant).has_perm("can_schedule_job", self.alpha))
+        m.roles.clear()
+        self.assertFalse(self._fresh(self.a_consultant).has_perm("can_schedule_job", self.alpha))
+        # From the role's side too.
+        scheduler = _role("Scheduler")
+        scheduler.organisationalunitmember_set.add(m)
+        self.assertTrue(self._fresh(self.a_consultant).has_perm("can_schedule_job", self.alpha))
+        scheduler.organisationalunitmember_set.remove(m)
+        self.assertFalse(self._fresh(self.a_consultant).has_perm("can_schedule_job", self.alpha))
+
+    def test_full_sync_revokes_permissions_without_a_membership(self):
+        from guardian.shortcuts import assign_perm
+
+        # A stray grant (e.g. left by a membership deleted before the signal existed).
+        assign_perm("can_schedule_job", self.b_consultant, self.alpha)
+        self.assertTrue(self._fresh(self.b_consultant).has_perm("can_schedule_job", self.alpha))
+        self.alpha.sync_permissions()
+        self.assertFalse(self._fresh(self.b_consultant).has_perm("can_schedule_job", self.alpha))
+
+    def test_removing_a_lead_removes_the_management_rights_it_gave(self):
+        manager = OrganisationalUnitRole.objects.filter(manage_role=True).first() or _role("Manager")
+        if not manager.manage_role:
+            manager.manage_role = True
+            manager.save()
+        self.alpha.leads.add(self.a_consultant)
+        self.assertTrue(self._fresh(self.a_consultant).has_perm("manage_members", self.alpha))
+        self.alpha.leads.remove(self.a_consultant)
+        self.assertFalse(self._fresh(self.a_consultant).has_perm("manage_members", self.alpha))
+        m = OrganisationalUnitMember.objects.get(unit=self.alpha, member=self.a_consultant)
+        self.assertFalse(m.roles.filter(manage_role=True).exists())
+        # ...and via clear().
+        self.alpha.leads.add(self.a_consultant)
+        self.alpha.leads.clear()
+        self.assertFalse(self._fresh(self.a_consultant).has_perm("manage_members", self.alpha))

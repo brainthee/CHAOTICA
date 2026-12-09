@@ -32,7 +32,7 @@ import logging
 from django.templatetags.static import static
 from django_bleach.models import BleachField
 from django.db.models.functions import Lower
-from django.db.models.signals import m2m_changed
+from django.db.models.signals import m2m_changed, post_delete
 from django.dispatch import receiver
 from django.contrib.auth.models import Permission
 from collections import defaultdict
@@ -221,10 +221,22 @@ class OrganisationalUnit(SoftDeleteModel):
         full sync is a handful of queries regardless of member count.
         """
         # Target member pks. ``self.members.all()`` (not filtered on left_date)
-        # matches the old behaviour so members who have left still get their
-        # stale permissions cleared.
+        # so members who have left get their stale permissions cleared. A full
+        # sync also targets anyone still holding a permission on the unit
+        # without a membership (e.g. one deleted outright), so it's revoked.
         if users is None:
             target_ids = set(self.members.all().values_list("member__pk", flat=True))
+            from django.contrib.contenttypes.models import ContentType
+            from guardian.utils import get_user_obj_perms_model
+
+            target_ids |= set(
+                get_user_obj_perms_model()
+                .objects.filter(
+                    content_type=ContentType.objects.get_for_model(self),
+                    object_pk=str(self.pk),
+                )
+                .values_list("user_id", flat=True)
+            )
         else:
             target_ids = {getattr(u, "pk", u) for u in users}
         if not target_ids:
@@ -1273,11 +1285,35 @@ class OrganisationalUnitSupportTemplateMember(models.Model):
     dispatch_uid="sync_lead_memberships",
 )
 def sync_lead_memberships(sender, instance, action, **kwargs):
-    """Grant manager rights to leads whenever the ``leads`` M2M changes.
+    """Grant manager rights to leads whenever the ``leads`` M2M changes, and
+    take them back when someone stops being a lead.
 
     Covers every path that assigns a lead (edit form, setup wizard, admin,
     demo data, shell) - not just unit creation.
     """
+    if action == "pre_clear":
+        # pk_set is None on clear: note who's losing the lead so post_clear
+        # can revoke it.
+        if isinstance(instance, OrganisationalUnit):
+            instance._cleared_leads = [
+                (instance.pk, uid) for uid in instance.leads.values_list("pk", flat=True)
+            ]
+        else:
+            instance._cleared_leads = [
+                (unit_pk, instance.pk)
+                for unit_pk in instance.units_lead.values_list("pk", flat=True)
+            ]
+        return
+    if action in ("post_remove", "post_clear"):
+        if action == "post_clear":
+            pairs = getattr(instance, "_cleared_leads", [])
+        elif isinstance(instance, OrganisationalUnit):
+            pairs = [(instance.pk, uid) for uid in kwargs.get("pk_set") or []]
+        else:
+            pairs = [(unit_pk, instance.pk) for unit_pk in kwargs.get("pk_set") or []]
+        for unit_pk, user_pk in pairs:
+            revoke_lead_management_role(unit_pk, user_pk)
+        return
     if action != "post_add":
         return
     if isinstance(instance, OrganisationalUnit):
@@ -1288,3 +1324,58 @@ def sync_lead_memberships(sender, instance, action, **kwargs):
             pk__in=kwargs.get("pk_set") or []
         ):
             unit.ensure_lead_memberships()
+
+
+def revoke_lead_management_role(unit_pk, user_pk):
+    """Someone stopped being a lead: drop the management role being a lead
+    gave them (P2), so it doesn't linger or come back when they rejoin."""
+    membership = OrganisationalUnitMember.objects.filter(
+        unit_id=unit_pk, member_id=user_pk
+    ).first()
+    if membership is None:
+        return
+    management_roles = OrganisationalUnitRole.objects.filter(manage_role=True)
+    # roles.remove() resyncs via sync_membership_roles below.
+    membership.roles.remove(*management_roles)
+
+
+@receiver(
+    m2m_changed,
+    sender=OrganisationalUnitMember.roles.through,
+    dispatch_uid="sync_membership_roles",
+)
+def sync_membership_roles(sender, instance, action, reverse, **kwargs):
+    """Resync permissions whenever a membership's roles change, however they
+    were changed (views, API, admin, shell) - not only where a view
+    remembered to call ``sync_permissions`` (P2)."""
+    if action == "pre_clear" and reverse:
+        # ``instance`` is a role; remember its memberships before they go.
+        instance._cleared_memberships = list(
+            instance.organisationalunitmember_set.values_list("pk", flat=True)
+        )
+        return
+    if action not in ("post_add", "post_remove", "post_clear"):
+        return
+    if not reverse:
+        instance.unit.sync_permissions(users=[instance.member_id])
+        return
+    if action == "post_clear":
+        membership_pks = getattr(instance, "_cleared_memberships", [])
+    else:
+        membership_pks = kwargs.get("pk_set") or []
+    for unit_id, member_id in OrganisationalUnitMember.objects.filter(
+        pk__in=membership_pks
+    ).values_list("unit_id", "member_id"):
+        OrganisationalUnit.objects.get(pk=unit_id).sync_permissions(users=[member_id])
+
+
+@receiver(
+    post_delete,
+    sender=OrganisationalUnitMember,
+    dispatch_uid="revoke_deleted_membership_perms",
+)
+def revoke_deleted_membership_perms(sender, instance, **kwargs):
+    """A membership deleted outright (not just left) loses its permissions."""
+    unit = OrganisationalUnit.objects.filter(pk=instance.unit_id).first()
+    if unit is not None:
+        unit.sync_permissions(users=[instance.member_id])
