@@ -145,6 +145,7 @@ OPEN_TO_ANY_USER = {
     "scoping-template-list",
     "search",
     "service-category-list",
+    "unit-category-list",
     "service-list",
     "skill-category-list",
     "skill-list",
