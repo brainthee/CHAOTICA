@@ -523,14 +523,24 @@ class ClientAndProfileMatrix(AccessMatrixBase):
 
 
 class UnitPermissionMatrix(AccessMatrixBase):
-    @expectedFailure_L("P1")
     def test_leaver_cant_create_jobs_in_their_old_unit(self):
-        from jobtracker.forms import JobForm
+        from jobtracker.forms import JobDetailsSectionForm, JobForm
 
         sales = _role("Sales")
         m = OrganisationalUnitMember.objects.get(unit=self.alpha, member=self.a_consultant)
         m.roles.add(sales)
         m.left_date = timezone.now().date()
         m.save()
+        leaver = User.objects.get(pk=self.a_consultant.pk)
+        self.assertNotIn(self.alpha, JobForm(user=leaver).fields["unit"].queryset)
+        # Nor move a job into it.
+        section = JobDetailsSectionForm(instance=self.job_a, user=leaver)
+        self.assertNotIn(self.alpha, section.fields["unit"].queryset)
+
+    def test_current_member_can_create_jobs_in_their_unit(self):
+        from jobtracker.forms import JobForm
+
+        m = OrganisationalUnitMember.objects.get(unit=self.alpha, member=self.a_consultant)
+        m.roles.add(_role("Sales"))
         form = JobForm(user=User.objects.get(pk=self.a_consultant.pk))
-        self.assertNotIn(self.alpha, form.fields["unit"].queryset)
+        self.assertIn(self.alpha, form.fields["unit"].queryset)

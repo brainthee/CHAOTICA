@@ -613,6 +613,10 @@ When a user's membership changes (join, leave, role change), `OrganisationalUnit
 
 This ensures permissions always reflect the user's current roles.
 
+**Leavers hold nothing.** Once a membership has a leave date, its roles grant
+nothing on the unit: the sync removes the permissions, and the job forms
+don't offer that unit when creating a job or changing a job's unit.
+
 ### Assigning Unit Roles (role ceiling)
 
 Anyone with `manage_members` on a unit can assign roles there. However, a role

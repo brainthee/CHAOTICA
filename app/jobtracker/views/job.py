@@ -882,14 +882,10 @@ class JobCreateView(UnitPermissionRequiredMixin, JobBaseView, CreateView):
     fields = None
 
     def get_permission_object(self):
-        orgs = OrganisationalUnit.objects.filter(
-            pk__in=self.request.user.unit_memberships.filter(
-                roles__permissions__codename="can_add_job"
-            )
-            .values_list("unit")
-            .distinct()
-        ).first()  # return any - it doesn't matter here!
-        return orgs
+        from ..forms import units_user_can_add_jobs_to
+
+        # Any unit will do: the form limits the choice to these.
+        return units_user_can_add_jobs_to(self.request.user).first()
 
     def get_initial(self):
         self.initial.update({"created_by": self.request.user})

@@ -2069,6 +2069,18 @@ def apply_status_lock(form, changeable_fields):
             form.fields[name].disabled = True
 
 
+def units_user_can_add_jobs_to(user):
+    """Units where ``user`` is a current member (not a leaver) with a role
+    granting ``can_add_job`` (P1: leavers keep no say over their old unit)."""
+    return OrganisationalUnit.objects.filter(
+        pk__in=user.unit_memberships.filter(
+            left_date__isnull=True, roles__permissions__codename="can_add_job"
+        )
+        .values_list("unit")
+        .distinct()
+    )
+
+
 class JobForm(forms.ModelForm):
     account_manager = forms.ModelChoiceField(
         queryset=User.objects.filter(is_active=True),
@@ -2172,13 +2184,7 @@ class JobForm(forms.ModelForm):
         # Set fields not in CHANGEABLE_FIELDS to readonly
         apply_status_lock(self, JobStatuses.CHANGEABLE_FIELDS[self.instance.status][1])
 
-        self.fields["unit"].queryset = OrganisationalUnit.objects.filter(
-            pk__in=self.user.unit_memberships.filter(
-                roles__permissions__codename="can_add_job"
-            )
-            .values_list("unit")
-            .distinct()
-        )
+        self.fields["unit"].queryset = units_user_can_add_jobs_to(self.user)
 
     def clean(self):
         cleaned = super().clean()
@@ -2687,13 +2693,7 @@ class JobDetailsSectionForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.helper = FormHelper(self)
         self.helper.form_tag = False
-        self.fields["unit"].queryset = OrganisationalUnit.objects.filter(
-            pk__in=self.user.unit_memberships.filter(
-                roles__permissions__codename="can_add_job"
-            )
-            .values_list("unit")
-            .distinct()
-        )
+        self.fields["unit"].queryset = units_user_can_add_jobs_to(self.user)
         apply_status_lock(self, JobStatuses.CHANGEABLE_FIELDS[self.instance.status][1])
         self.helper.layout = Layout(
             Row(Div(Field("title"), css_class="col-12"), css_class="g-3"),
