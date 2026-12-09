@@ -91,7 +91,14 @@ class ClientDetailView(ObjectActivityMixin, ClientBaseView, DetailView):
         return context
 
 
-class ClientCreateView(ClientBaseView, CreateView):
+class ClientFormKwargsMixin:
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+
+class ClientCreateView(ClientFormKwargsMixin, ClientBaseView, CreateView):
     form_class = ClientForm
     fields = None
 
@@ -104,7 +111,7 @@ class ClientCreateView(ClientBaseView, CreateView):
         return super().form_valid(form)
 
 
-class ClientUpdateView(ClientBaseView, UpdateView):
+class ClientUpdateView(ClientFormKwargsMixin, ClientBaseView, UpdateView):
     form_class = ClientForm
     fields = None
 

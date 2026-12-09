@@ -3059,9 +3059,22 @@ class ClientForm(forms.ModelForm):
         ),
     )
 
+    #: Lifting a restriction exposes the client to everyone: only people who
+    #: can assign its account managers (or superusers) may. Anyone editing a
+    #: client may restrict it.
+    UNRESTRICT_PERM = "jobtracker.assign_account_managers_client"
+
     def __init__(self, *args, **kwargs):
+        self.user = kwargs.pop("user", None)
         super(ClientForm, self).__init__(*args, **kwargs)
         self.helper = FormHelper(self)
+        self.can_unrestrict = bool(self.user and self.user.has_perm(self.UNRESTRICT_PERM))
+        if self.instance.pk and self.instance.is_restricted and not self.can_unrestrict:
+            self.fields["is_restricted"].disabled = True
+            self.fields["is_restricted"].help_text = (
+                "Only people who can assign this client's account managers can lift "
+                "the restriction."
+            )
         self.fields["name"].label = False
         self.fields["short_name"].label = False
         self.fields["specific_requirements"].label = False
@@ -3078,6 +3091,7 @@ class ClientForm(forms.ModelForm):
             "specific_requirements",
             "account_managers",
             "tech_account_managers",
+            "is_restricted",
         ]
 
 

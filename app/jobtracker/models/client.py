@@ -24,6 +24,12 @@ class Client(SoftDeleteModel):
         max_length=255, unique=True, help_text="Legal name of the client"
     )
     slug = models.SlugField(null=False, default="", unique=True)
+    is_restricted = models.BooleanField(
+        default=False,
+        verbose_name="Restricted",
+        help_text="Only people involved with this client (its account managers "
+        "and the teams of its jobs) or given access to it know it exists.",
+    )
     short_name = models.CharField(
         max_length=100,
         blank=True,

@@ -9,7 +9,7 @@ from django.urls import reverse
 
 from chaotica_utils.enums import GlobalRoles
 from chaotica_utils.models import AuditEvent, Group, User
-from jobtracker.forms import OrganisationalUnitForm
+from jobtracker.forms import ClientForm, OrganisationalUnitForm
 from jobtracker.models import InheritMode, OrganisationalUnitMember, UnitCategory
 
 from .test_access_matrix import AccessMatrixBase, _role
@@ -139,3 +139,32 @@ class SiloAccessGrantTests(AccessMatrixBase):
         self.assertEqual(
             AuditEvent.objects.filter(message__icontains="access to all silos").count(), 2
         )
+
+
+class RestrictedClientFieldTests(AccessMatrixBase):
+    def _data(self, restricted):
+        data = {"name": self.client_obj.name, "short_name": "", "specific_requirements": "",
+                "specific_reporting_requirements": "", "account_managers": [self.root.pk]}
+        if restricted:
+            data["is_restricted"] = "on"
+        return data
+
+    def test_anyone_editing_can_restrict_but_only_admins_lift_it(self):
+        editor = User.objects.get(pk=self.a_consultant.pk)
+        form = ClientForm(self._data(True), instance=self.client_obj, user=editor)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        self.client_obj.refresh_from_db()
+        self.assertTrue(self.client_obj.is_restricted)
+        form = ClientForm(self._data(False), instance=self.client_obj, user=editor)
+        self.assertTrue(form.fields["is_restricted"].disabled)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        self.client_obj.refresh_from_db()
+        self.assertTrue(self.client_obj.is_restricted)
+        root = User.objects.get(pk=self.root.pk)
+        form = ClientForm(self._data(False), instance=self.client_obj, user=root)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        self.client_obj.refresh_from_db()
+        self.assertFalse(self.client_obj.is_restricted)
