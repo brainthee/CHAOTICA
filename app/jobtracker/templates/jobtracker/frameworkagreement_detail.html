@@ -99,6 +99,17 @@
                 </tr>
                 <tr>
                   <td class="">
+                      <p class="fw-bold mb-0">WBS / Billing Code</p>
+                  </td>
+                  <td class=" d-none d-sm-block pe-sm-2">:</td>
+                  <td class="">
+                      <p class="ps-6 ps-sm-0 fw-semi-bold mb-0">
+                        {% if frameworkagreement.billing_code %}{{ frameworkagreement.billing_code.get_html_label }}{% else %}<span class="text-body-tertiary">None</span>{% endif %}
+                      </p>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="">
                       <p class="fw-bold mb-0">Used</p>
                   </td>
                   <td class=" d-none d-sm-block pe-sm-2">:</td>

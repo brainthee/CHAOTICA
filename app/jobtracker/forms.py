@@ -3409,6 +3409,33 @@ class ClientFrameworkForm(forms.ModelForm):
             client = kwargs.pop("client")
         super(ClientFrameworkForm, self).__init__(*args, **kwargs)
         self.helper = FormHelper(self)
+        if client is None and self.instance.pk:
+            client = self.instance.client
+        # Open codes for this client or client-less (internal WBS) codes; the
+        # current code stays valid even if it has since been closed.
+        codes = Q(is_closed=False) & (Q(client=client) | Q(client__isnull=True))
+        if self.instance.billing_code_id:
+            codes |= Q(pk=self.instance.billing_code_id)
+        code_qs = BillingCode.objects.filter(codes).select_related("client")
+        ac_url = reverse("billingcode-autocomplete")
+        if client is not None:
+            ac_url += "?client={}".format(client.pk)
+        self.fields["billing_code"].queryset = code_qs
+        self.fields["billing_code"].widget = s2forms.ModelSelect2Widget(
+            queryset=code_qs,
+            search_fields=["code__icontains"],
+            attrs={
+                "class": "select2-widget form-select",
+                "data-minimum-input-length": 0,
+                "data-ajax--url": ac_url,
+                "data-ajax--cache": "true",
+                "data-ajax--type": "GET",
+                "data-placeholder": "No WBS / billing code",
+                "data-allow-clear": "true",
+                "data-width": "100%",
+            },
+        )
+        self.fields["billing_code"].label = False
         self.fields["name"].required = True
         self.fields["start_date"].required = True
         self.fields["total_days"].required = True
@@ -3430,6 +3457,7 @@ class ClientFrameworkForm(forms.ModelForm):
             "total_days",
             "allow_over_allocation",
             "closed",
+            "billing_code",
         ]
 
 

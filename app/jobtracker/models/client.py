@@ -299,10 +299,47 @@ class FrameworkAgreement(models.Model):
     total_days = models.IntegerField("Total Days")
     allow_over_allocation = models.BooleanField("Allow Over Allocation", default=True)
     closed = models.BooleanField("Closed", default=False)
+    billing_code = models.ForeignKey(
+        "BillingCode",
+        verbose_name="WBS / Billing Code",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="framework_agreements",
+        help_text="Copied onto every job assigned to this framework.",
+    )
 
     class Meta:
         ordering = [Lower("name")]
         unique_together = ["client", "name"]
+
+    def apply_billing_code(self, job, user=None):
+        """Copy this framework's billing code onto ``job``.
+
+        Adds an undated :class:`BillingCodeAssignment` unless the job already
+        carries the code. Returns True when one was created.
+        """
+        from .financial import BillingCodeAssignment
+
+        if not self.billing_code_id:
+            return False
+        if job.billing_code_assignments.filter(code_id=self.billing_code_id).exists():
+            return False
+        BillingCodeAssignment.objects.create(
+            code_id=self.billing_code_id, job=job, created_by=user
+        )
+        return True
+
+    def apply_billing_code_to_jobs(self, user=None):
+        """Copy the billing code onto every live job on this framework.
+
+        Lost, deleted and archived jobs are left alone. Returns the number of
+        jobs that gained the code.
+        """
+        from ..enums import JobStatuses
+
+        jobs = self.associated_jobs.exclude(status__in=JobStatuses.CLOSED_STATUSES)
+        return sum(1 for job in jobs if self.apply_billing_code(job, user))
 
     @staticmethod
     def open_q(on_date=None):

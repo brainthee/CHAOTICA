@@ -552,6 +552,18 @@ class ClientFrameworkCreateView(
         log_system_activity(form.instance, "Created")
         return super(ClientFrameworkCreateView, self).form_valid(form)
 
+
+def _apply_framework_code(request, framework):
+    """Copy a framework's billing code onto its live jobs and say so."""
+    added = framework.apply_billing_code_to_jobs(request.user)
+    if added:
+        messages.info(
+            request,
+            "Added {} to {} job(s) on this framework.".format(
+                framework.billing_code.code, added
+            ),
+        )
+
     def get_form_kwargs(self):
         kwargs = super(ClientFrameworkCreateView, self).get_form_kwargs()
         if "client_slug" in self.kwargs:
@@ -570,6 +582,12 @@ class ClientFrameworkUpdateView(
     permission_required = "jobtracker.change_frameworkagreement"
     accept_global_perms = True
     return_403 = True
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        if "billing_code" in form.changed_data and self.object.billing_code_id:
+            _apply_framework_code(self.request, self.object)
+        return response
 
 
 class ClientFrameworkDeleteView(

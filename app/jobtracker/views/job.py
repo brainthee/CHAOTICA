@@ -82,7 +82,19 @@ def assign_job_framework(request, slug):
     if request.method == "POST":
         form = AssignJobFramework(request.POST, instance=job)
         if form.is_valid():
-            form.save()
+            job = form.save()
+            framework = job.associated_framework
+            if (
+                framework
+                and "associated_framework" in form.changed_data
+                and framework.apply_billing_code(job, request.user)
+            ):
+                messages.info(
+                    request,
+                    "Added the framework's billing code {} to this job.".format(
+                        framework.billing_code.code
+                    ),
+                )
             data["form_is_valid"] = True
         else:
             data["form_is_valid"] = False
