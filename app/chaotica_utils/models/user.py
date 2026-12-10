@@ -1054,7 +1054,16 @@ class User(AbstractUser):
         from django.utils import timezone
         from django.db import transaction
         from jobtracker.models import TimeSlotComment
-        from django.forms.models import model_to_dict
+
+        def _comment_fields(comment):
+            # The pieces keep everything but the dates. By attname, so the
+            # foreign keys (author, unit) copy as ids: model_to_dict gives
+            # them under the field name, which create() rejects.
+            return {
+                f.attname: getattr(comment, f.attname)
+                for f in comment._meta.concrete_fields
+                if not f.primary_key and f.name not in ("start", "end", "user")
+            }
 
         # Ensure we have datetime objects with proper timezone
         tz = timezone.get_current_timezone()
@@ -1090,9 +1099,7 @@ class User(AbstractUser):
                 # Case 1: Slot starts before range and ends after range (completely encompasses)
                 if slot.start < start_date and slot.end > end_date:
                     # Create two new slots: one before and one after the range
-                    slot_data = model_to_dict(
-                        slot, exclude=["id", "start", "end", "user"]
-                    )
+                    slot_data = _comment_fields(slot)
 
                     # For the "before" slot, adjust the end time to working hours if needed
                     adjusted_end = self.adjust_to_working_hours(
@@ -1133,9 +1140,7 @@ class User(AbstractUser):
                 # Case 2: Slot starts before range and ends within or at the end of range
                 elif slot.start < start_date and slot.end <= end_date:
                     # Create one new slot before the range
-                    slot_data = model_to_dict(
-                        slot, exclude=["id", "start", "end", "user"]
-                    )
+                    slot_data = _comment_fields(slot)
 
                     # Adjust the end time to working hours if needed
                     adjusted_end = self.adjust_to_working_hours(
@@ -1172,9 +1177,7 @@ class User(AbstractUser):
                         slot.delete()
                     else:
                         # Create one new slot after the range
-                        slot_data = model_to_dict(
-                            slot, exclude=["id", "start", "end", "user"]
-                        )
+                        slot_data = _comment_fields(slot)
 
                         after_slot = TimeSlotComment.objects.create(
                             user=slot.user,
