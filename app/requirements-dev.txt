@@ -19,6 +19,7 @@ vcversioner==2.16.0.0
 # Testing helpers
 pyfakefs==6.3.2
 responses==0.26.3
+tblib==3.2.2  # picklable tracebacks: `manage.py test --parallel` reports failures
 
 # Model/graph tooling
 graphviz==0.21

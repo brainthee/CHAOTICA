@@ -927,6 +927,9 @@ CHANNEL_LAYERS = {
         },
     },
 }
+if TESTING:
+    # Keep test broadcasts off the dev server's (and other runs') channels.
+    CHANNEL_LAYERS["default"]["CONFIG"]["prefix"] = f"asgi-test-{os.getpid()}"
 
 
 # Database
@@ -992,6 +995,11 @@ if TESTING:
     # db above; a per-run prefix keeps throttle counters, constance values and
     # cached flags from leaking between them.
     CACHES["default"]["KEY_PREFIX"] = f"test-{os.getpid()}"
+    # Tests create a lot of users; the real hasher is deliberately slow.
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+# Parallel runs (manage.py test --parallel N) keep each worker's cache apart.
+TEST_RUNNER = "chaotica.test_runner.ChaoticaTestRunner"
 CONSTANCE_DATABASE_CACHE_BACKEND = "default"
 
 
