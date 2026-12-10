@@ -64,7 +64,8 @@ class OrgUnitConsultantUtilisationTests(ScheduleHistoryBase):
         )
         manager_role, _ = OrganisationalUnitRole.objects.get_or_create(name="Manager")
 
-        self.consultant_ms = OrganisationalUnitMember.objects.create(
+        # The base setUp already made the actor a member.
+        self.consultant_ms, _ = OrganisationalUnitMember.objects.get_or_create(
             unit=self.unit, member=self.actor
         )
         self.consultant_ms.roles.add(consultant_role)
@@ -106,7 +107,8 @@ class OrgUnitGetManagersTests(ScheduleHistoryBase):
             name="Consultant"
         )
 
-        self.manager_ms = OrganisationalUnitMember.objects.create(
+        # The base setUp already made the actor a member.
+        self.manager_ms, _ = OrganisationalUnitMember.objects.get_or_create(
             unit=self.unit, member=self.actor
         )
         self.manager_ms.roles.add(self.manager_role)

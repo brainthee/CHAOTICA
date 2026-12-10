@@ -62,7 +62,8 @@ class SchedulerScopeBase(ScheduleHistoryBase):
         self.actor.groups.clear()
         self.other.first_name, self.other.last_name = "Olly", "Other"
         self.other.save()
-        OrganisationalUnitMember.objects.create(unit=self.unit, member=self.actor)
+        # The base setUp already made the actor a member (with can_schedule_job).
+        OrganisationalUnitMember.objects.get_or_create(unit=self.unit, member=self.actor)
         OrganisationalUnitMember.objects.create(unit=self.unit, member=self.other)
         # Someone in a unit the actor can't see the schedule of.
         self.hidden = User.objects.create_user(
