@@ -845,6 +845,8 @@ class PhaseStatuses:
         (ARCHIVED, []),
     )
 
+    # Finished for good: nobody can be assigned (POSTPONED can come back).
+    DEAD_END_STATUSES = [CANCELLED, DELETED, ARCHIVED]
     INACTIVE_STATUSES = [
         CANCELLED,
         POSTPONED,

@@ -542,6 +542,15 @@ class Phase(models.Model):
             or self.job.status in JobStatuses.CLOSED_STATUSES
         )
 
+    @property
+    def is_dead_end(self):
+        """The phase is finished with for good: cancelled, deleted or archived,
+        or its job is lost, deleted or archived. People can't be assigned to it.
+        (Postponed isn't a dead end: it can be rescheduled.)"""
+        return (
+            self.status in PhaseStatuses.DEAD_END_STATUSES or self.job.is_dead_end
+        )
+
     def revert_to_pending_if_unscheduled(self):
         """Move a Scheduled phase back to Pending Scheduling once it has no slots."""
         if self.timeslots.exists():

@@ -585,6 +585,11 @@ class Job(models.Model):
         )
         return my_slots
 
+    @property
+    def is_dead_end(self):
+        """Lost, deleted or archived: nobody can be assigned to the job."""
+        return self.status in JobStatuses.CLOSED_STATUSES
+
     def get_hours_in_day(self):
         # Priority is client
         hours = self.client.hours_in_day

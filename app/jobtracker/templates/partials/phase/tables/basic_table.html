@@ -51,7 +51,7 @@
         <td>
             {% if phase.project_lead %}
                 {% include 'partials/users/user_link.html' with user_profile=phase.project_lead %}
-            {% else %}
+            {% elif phase.is_dead_end %}<span class="text-body-tertiary">&mdash;</span>{% else %}
             <a href="#" data-url="{% url 'assign_phase_field' phase.job.slug phase.slug 'project_lead' %}"  
                 class="text-danger js-load-modal-form">
                 Assign
@@ -61,7 +61,7 @@
         <td>
             {% if phase.report_author %}
                 {% include 'partials/users/user_link.html' with user_profile=phase.report_author %}
-            {% else %}
+            {% elif phase.is_dead_end %}<span class="text-body-tertiary">&mdash;</span>{% else %}
             <a href="#" data-url="{% url 'assign_phase_field' phase.job.slug phase.slug 'report_author' %}" 
                 class="text-danger js-load-modal-form">
                 Assign
