@@ -92,7 +92,7 @@ Edits, drags and resizes run the **same overlap check as booking**: landing on s
 
 ## Clearing a range
 
-The right‑click **Clear range** (and the sidebar **Clear** tool on job/phase pages) shows a confirmation listing exactly what will be removed before anything is deleted. On job/phase pages you can also clear by **all / a specific user / a specific role**. Slots managed in RM are kept, and the confirmation says how many. Bookings on work you can't schedule (another unit's job someone is borrowed for) are kept too, and counted in the confirmation.
+The right‑click **Clear range** (and the sidebar **Clear** tool on job/phase pages) shows a confirmation listing exactly what will be removed before anything is deleted. On job/phase pages you can also clear by **all / a specific user / a specific role**. Slots managed in RM are kept, and the confirmation says how many. Bookings on work you can't schedule (another unit's job someone is borrowed for) are kept too, and counted in the confirmation. With unit silos on, so are comments written under another silo: they aren't listed, only counted ("comments from another team will be kept"). Slots and comments for someone in no unit, or on a project with no unit, need a site-wide scheduler.
 
 ## Management tools (job & phase schedules)
 

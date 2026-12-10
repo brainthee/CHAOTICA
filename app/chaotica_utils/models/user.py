@@ -1038,7 +1038,7 @@ class User(AbstractUser):
         return affected_timeslots, created_timeslots
 
     def clear_timeslot_comments_in_range(
-        self, start_date, end_date, respect_working_hours=True
+        self, start_date, end_date, respect_working_hours=True, exclude_pks=None
     ):
         """
         Clear timeslots in a date range for the user.
@@ -1090,6 +1090,9 @@ class User(AbstractUser):
 
         # Find timeslots that overlap with the range
         queryset = self.timeslot_comments.filter(start__lt=end_date, end__gt=start_date)
+        if exclude_pks:
+            # Comments the clearer can't see (another silo's) are left alone.
+            queryset = queryset.exclude(pk__in=exclude_pks)
 
         # Process each overlapping timeslot
         with transaction.atomic():

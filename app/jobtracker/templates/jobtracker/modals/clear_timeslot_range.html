@@ -52,6 +52,11 @@
             {% endfor %}
           </ul>
         </p>
+        {% if hidden_comment_count %}
+          <p class="text-body-secondary fs-9">
+            {{ hidden_comment_count }} comment{{ hidden_comment_count|pluralize }} from another team will be kept.
+          </p>
+        {% endif %}
       </div>
       <div class="modal-footer">
         <input type="hidden" name="user_action" value="" />

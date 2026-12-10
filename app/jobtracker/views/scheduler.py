@@ -82,10 +82,13 @@ def _slot_units(slot):
     if getattr(slot, "project", None):
         unit = getattr(slot.project, "unit", None)
         return [unit] if unit else []
-    # Comment / internal slot — governed by the slot user's unit memberships.
+    # Comment / internal slot — governed by the slot user's current units.
     user = getattr(slot, "user", None)
     if user is not None:
-        return [m.unit for m in user.unit_memberships.select_related("unit").all()]
+        return [
+            m.unit
+            for m in user.unit_memberships.filter(left_date__isnull=True).select_related("unit")
+        ]
     return []
 
 
@@ -100,9 +103,22 @@ def _verify_slot_unit_access(request, slot):
 
 
 def _can_schedule_slot(user, slot):
-    """Whether ``user`` may schedule the unit(s) governing ``slot``."""
+    """Whether ``user`` may schedule the unit(s) governing ``slot``.
+
+    Nothing governing it (a project with no unit, or someone in no unit) needs
+    a global scheduler. A comment must also be one the user may see: another
+    silo's comment is hidden from them (D15), so it can't be read, moved or
+    deleted by its pk either."""
     units = _slot_units(slot)
-    return not units or any(user.has_perm("jobtracker.can_schedule_job", u) for u in units)
+    if not units:
+        allowed = user.has_perm("jobtracker.can_schedule_job")
+    else:
+        allowed = any(user.has_perm("jobtracker.can_schedule_job", u) for u in units)
+    if allowed and isinstance(slot, TimeSlotComment):
+        from ..silo import SiloViewer
+
+        allowed = SiloViewer(user).comment_ok(slot)
+    return allowed
 
 
 def _verify_unit_schedulable(request, unit):
@@ -1672,10 +1688,18 @@ def clear_scheduler_range(request):
     timeslots = [s for s in timeslots if s.pk not in kept_pks]
     # Comments aren't job/phase-bound, so only clear them for an unscoped range clear
     comments = (
-        TimeSlotComment.objects.filter(user__in=users, start__lt=end, end__gt=start)
+        list(
+            TimeSlotComment.objects.filter(
+                user__in=users, start__lt=end, end__gt=start
+            ).select_related("unit__category", "user")
+        )
         if scope_phases is None
-        else TimeSlotComment.objects.none()
+        else []
     )
+    # Another silo's comments are neither shown nor cleared (D15).
+    hidden_comments = [c for c in comments if not _can_schedule_slot(request.user, c)]
+    hidden_comment_pks = {c.pk for c in hidden_comments}
+    comments = [c for c in comments if c.pk not in hidden_comment_pks]
 
     if request.method == "POST":
         if request.POST.get("user_action") == "approve_action":
@@ -1687,7 +1711,9 @@ def clear_scheduler_range(request):
                 # Per-user split-aware clear (also clears comments)
                 for resource in users:
                     resource.clear_timeslots_in_range(start, end, exclude_pks=kept_pks)
-                    resource.clear_timeslot_comments_in_range(start, end)
+                    resource.clear_timeslot_comments_in_range(
+                        start, end, exclude_pks=hidden_comment_pks
+                    )
             else:
                 # Per-row delete() so emptied phases revert to Pending
                 # Scheduling (bulk .delete() bypasses TimeSlot.delete()).
@@ -1710,6 +1736,7 @@ def clear_scheduler_range(request):
         "rm_managed_count": rm_managed.count(),
         "not_schedulable_count": len(kept),
         "comments": comments,
+        "hidden_comment_count": len(hidden_comments),
     }
     data["html_form"] = loader.render_to_string(
         "jobtracker/modals/clear_timeslot_range.html", context, request=request

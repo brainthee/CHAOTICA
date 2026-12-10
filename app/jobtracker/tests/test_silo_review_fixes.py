@@ -79,3 +79,54 @@ class BillingCodeEditScopeTests(AccessMatrixBase):
             self.assertEqual(c.get(reverse(name, kwargs={"code": hidden.code})).status_code, 404, name)
         self.assertEqual(c.post(reverse("billingcode_delete", kwargs={"code": hidden.code})).status_code, 404)
         self.assertTrue(BillingCode.objects.filter(pk=hidden.pk).exists())
+
+
+class OtherSiloCommentTests(AccessMatrixBase):
+    """borrowed (Alpha) is also in siloed Bravo; Bravo wrote a comment on them."""
+
+    def setUp(self):
+        super().setUp()
+        from jobtracker.models import OrganisationalUnitMember, UnitCategory
+
+        from .test_access_matrix import _role
+
+        cat = UnitCategory.objects.create(name="IR", is_siloed=True)
+        self.bravo.category = cat
+        self.bravo.save()
+        m = OrganisationalUnitMember.objects.create(unit=self.bravo, member=self.borrowed)
+        m.roles.add(_role("Consultant"))
+        self.note = TimeSlotComment.objects.create(
+            user=self.borrowed, start=self.start, end=self.end,
+            comment="Bravo incident bridge", created_by=self.b_consultant, unit=self.bravo,
+        )
+
+    def _clear_url(self):
+        from django.urls import reverse
+
+        return reverse("clear_scheduler_range") + "?start={}&end={}&resource_id={}".format(
+            self.start.strftime("%Y-%m-%d"), self.end.strftime("%Y-%m-%d"), self.borrowed.pk,
+        )
+
+    def test_not_reachable_by_pk(self):
+        from constance.test import override_config
+        from django.urls import reverse
+
+        c = self.http(self.a_scheduler)
+        with override_config(UNIT_SILOS_ENABLED=True):
+            for name in ("change_scheduler_slot_comment", "change_scheduler_slot_comment_date",
+                         "delete_scheduler_slot_comment"):
+                self.assertEqual(c.get(reverse(name, kwargs={"pk": self.note.pk})).status_code, 403, name)
+        with override_config(UNIT_SILOS_ENABLED=False):
+            url = reverse("change_scheduler_slot_comment", kwargs={"pk": self.note.pk})
+            self.assertEqual(c.get(url).status_code, 200)
+
+    def test_clear_range_neither_shows_nor_clears_it(self):
+        from constance.test import override_config
+
+        c = self.http(self.a_scheduler)
+        with override_config(UNIT_SILOS_ENABLED=True):
+            preview = c.get(self._clear_url()).json()["html_form"]
+            self.assertNotIn("Bravo incident bridge", preview)
+            self.assertIn("1 comment from another team will be kept", preview)
+            self.assertTrue(c.post(self._clear_url(), {"user_action": "approve_action"}).json()["form_is_valid"])
+        self.assertTrue(TimeSlotComment.objects.filter(pk=self.note.pk).exists())

@@ -40,8 +40,9 @@ With the **Unit silos** setting on:
 - **Leave and internal time** aren't siloed. Leave still shows as
   *Unavailable* wherever the person's schedule is visible.
 - **Comments** follow the unit whose scheduling rights they were written
-  under. Comments in another silo are left out (not shown as Busy). Older
-  comments with no unit follow the person's silo.
+  under. Comments in another silo are left out (not shown as Busy), can't
+  be opened, moved or deleted, and **Clear range** leaves them in place.
+  Older comments with no unit follow the person's silo.
 - **People.** Who appears on a scheduler doesn't change: units and their
   members are visible to everyone. With **Share schedules across the
   category** on, people who can see member schedules in one of the
