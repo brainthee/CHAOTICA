@@ -246,6 +246,44 @@ class SiloViewer:
         return self.key_ok(self.comment_key(comment))
 
 
+def comment_q(viewer):
+    """:meth:`SiloViewer.comment_ok` as a filter for a comment queryset, or
+    ``None`` when nothing is filtered (silos off, superusers, holders of
+    ``view_all_silos``)."""
+    from django.db.models import Q
+
+    from .models import OrganisationalUnit, OrganisationalUnitMember
+
+    silo = SiloViewer(viewer)
+    if not silo.enabled or silo.is_superuser or silo.cross_silo:
+        return None
+    keys = silo.keys
+    units = list(OrganisationalUnit.objects.select_related("category"))
+    held = [u.pk for u in units if unit_silo_key(u) in keys]
+    siloed = {u.pk: unit_silo_key(u) for u in units if unit_silo_key(u) != OPEN}
+    # A unit-less (older) comment takes its person's first siloed key (as
+    # person_key), else OPEN.
+    person_keys = {}
+    for member_id, unit_id in (
+        OrganisationalUnitMember.objects.filter(unit_id__in=siloed, left_date__isnull=True)
+        .order_by("unit_id")
+        .values_list("member_id", "unit_id")
+    ):
+        person_keys.setdefault(member_id, siloed[unit_id])
+    if OPEN in keys:
+        legacy = Q(unit__isnull=True) & ~Q(
+            user_id__in=[p for p, k in person_keys.items() if k not in keys]
+        )
+    else:
+        legacy = Q(unit__isnull=True, user_id__in=[p for p, k in person_keys.items() if k in keys])
+    return (
+        Q(user_id=viewer.pk)
+        | Q(created_by_id=viewer.pk)
+        | Q(unit_id__in=held)
+        | legacy
+    )
+
+
 # -- restricted clients (D7, D12) -------------------------------------------
 
 

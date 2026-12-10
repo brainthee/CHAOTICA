@@ -126,15 +126,11 @@ class TimeSlotCommentViewSet(BaseReadOnlyAPIViewSet):
 
     def scope_queryset(self, queryset, user):
         queryset = super().scope_queryset(queryset, user)
-        from ....silo import silos_enabled
+        from ....silo import comment_q
 
-        if not silos_enabled():
-            return queryset
-        # Comments in another silo are left out (D15).
-        vis = SlotDetailVisibility(user)
-        return queryset.filter(
-            pk__in=[c.pk for c in queryset if vis.sees_comment(c)]
-        )
+        # Comments in another silo are left out (D15), in SQL.
+        q = comment_q(user)
+        return queryset if q is None else queryset.filter(q)
 
 
 class _SingleObjectSchema(AutoSchema):

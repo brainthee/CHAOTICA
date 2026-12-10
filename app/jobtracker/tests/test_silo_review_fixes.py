@@ -279,3 +279,28 @@ class LeadRoleTests(AccessMatrixBase):
         self.assertTrue(m.roles.filter(pk=manager.pk).exists())
         self.alpha.leads.remove(self.a_consultant)
         self.assertFalse(m.roles.filter(pk=manager.pk).exists())
+
+
+class CommentFilterAgreesTests(OtherSiloCommentTests):
+    def test_sql_filter_matches_the_rule(self):
+        from constance.test import override_config
+
+        from chaotica_utils.models import User
+        from jobtracker.silo import SiloViewer, comment_q
+
+        TimeSlotComment.objects.create(user=self.borrowed, start=self.start, end=self.end, comment="legacy")
+        TimeSlotComment.objects.create(user=self.b_consultant, start=self.start, end=self.end, comment="legacy b")
+        TimeSlotComment.objects.create(
+            user=self.a_consultant, start=self.start, end=self.end, comment="alpha", unit=self.alpha,
+        )
+        with override_config(UNIT_SILOS_ENABLED=True):
+            for viewer in (self.a_scheduler, self.b_consultant, self.borrowed):
+                viewer = User.objects.get(pk=viewer.pk)
+                silo = SiloViewer(viewer)
+                expected = {c.pk for c in TimeSlotComment.objects.all() if silo.comment_ok(c)}
+                got = set(TimeSlotComment.objects.filter(comment_q(viewer)).values_list("pk", flat=True))
+                self.assertEqual(got, expected, viewer.email)
+            self.assertNotIn(
+                self.note.pk,
+                set(TimeSlotComment.objects.filter(comment_q(self.a_scheduler)).values_list("pk", flat=True)),
+            )
