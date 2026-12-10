@@ -33,6 +33,7 @@ from constance import config
 
 OPEN = "open"
 VIEW_ALL_SILOS = "jobtracker.view_all_silos"
+_INVOLVED_CACHE = "_silo_involved_client_ids"
 
 
 def silos_enabled():
@@ -141,9 +142,13 @@ class SiloViewer:
             from .models import OrganisationalUnit
 
             key = OPEN
-            for unit in OrganisationalUnit.objects.filter(
-                members__member_id=user_id, members__left_date__isnull=True
-            ).select_related("category"):
+            for unit in (
+                OrganisationalUnit.objects.filter(
+                    members__member_id=user_id, members__left_date__isnull=True
+                )
+                .select_related("category")
+                .order_by("pk")  # the same key every time for someone in two silos
+            ):
                 k = unit_silo_key(unit)
                 if k != OPEN:
                     key = k
@@ -264,7 +269,12 @@ def involved_client_ids(user):
     from .models import Client, Job
 
     if not user or not user.is_authenticated:
-        return set()
+        return frozenset()
+    # Asked many times a request (every list, queue and gate): computed once
+    # per user object, i.e. per request (a long-lived socket re-reads its user).
+    cached = user.__dict__.get(_INVOLVED_CACHE)
+    if cached is not None:
+        return cached
     ids = set(
         Client.objects.filter(
             Q(account_managers=user) | Q(tech_account_managers=user)
@@ -280,7 +290,15 @@ def involved_client_ids(user):
             "client_id", flat=True
         )
     )
+    ids = frozenset(ids)
+    user.__dict__[_INVOLVED_CACHE] = ids
     return ids
+
+
+def forget_involvement(user):
+    """Drop ``user``'s cached :func:`involved_client_ids` (after a change to
+    what they're involved with, within the same request)."""
+    user.__dict__.pop(_INVOLVED_CACHE, None)
 
 
 def visible_clients(user, queryset):

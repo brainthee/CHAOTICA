@@ -172,6 +172,8 @@ def build_schedule_payload(
     # Unavailable (e.g. a job team member's work for another unit).
     viewer = getattr(request, "user", None)
     vis = SlotDetailVisibility(viewer) if viewer is not None else None
+    if vis is not None:
+        vis.prime(slots)
     hidden = {s.pk for s in slots if vis is not None and not vis.sees(s)}
 
     # start_date/end_date are DateTimeFields — filter with the aware datetimes

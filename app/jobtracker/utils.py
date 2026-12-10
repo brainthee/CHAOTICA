@@ -147,6 +147,7 @@ class SlotDetailVisibility:
         self._job_objs = {}
         self._phase_jobs = {}
         self._projects = {}
+        self._whole = {}
 
     def sees_person(self, user_id):
         return user_id in self.people
@@ -169,14 +170,83 @@ class SlotDetailVisibility:
         """The job gate, phase by phase: a guest only sees what bookings on
         their own phases are (D13)."""
         if phase.pk not in self._phases:
-            from .job_visibility import guest_reaches_phase
+            from .job_visibility import (
+                _on_phase,
+                guests_limited_to_their_phases,
+                sees_whole_job,
+            )
 
             job = phase.job
             ok = self._sees_job(job)
-            if ok:
-                ok = guest_reaches_phase(self.viewer, job, phase)
+            if ok and guests_limited_to_their_phases():
+                # guest_reaches_phase, with the whole-job answer kept per job.
+                if job.pk not in self._whole:
+                    self._whole[job.pk] = sees_whole_job(self.viewer, job)
+                ok = self._whole[job.pk] or _on_phase(self.viewer, phase)
             self._phases[phase.pk] = ok
         return self._phases[phase.pk]
+
+    def prime(self, slots):
+        """Settle the job and phase gates for every booking in ``slots`` in a
+        few queries, instead of one check per job and per phase as
+        :meth:`sees` meets them. Same answers; call before a loop."""
+        from .job_visibility import (
+            _whole_job_q,
+            guests_limited_to_their_phases,
+            visible_jobs,
+        )
+
+        phases = {}
+        for slot in slots:
+            if slot.phase_id and slot.phase_id not in self._phases:
+                phases[slot.phase_id] = slot.phase
+        if not phases:
+            return
+        viewer = self.viewer
+        superuser = bool(viewer.is_superuser and viewer.is_active)
+        todo_jobs = {p.job_id for p in phases.values()} - set(self._jobs)
+        if todo_jobs:
+            if superuser:
+                seen = todo_jobs
+            else:
+                seen = set(
+                    visible_jobs(
+                        viewer, Job.objects.filter(pk__in=todo_jobs), include_deleted=True
+                    ).values_list("pk", flat=True)
+                )
+            for pk in todo_jobs:
+                self._jobs[pk] = pk in seen
+        if superuser or not guests_limited_to_their_phases():
+            for pk, phase in phases.items():
+                self._phases[pk] = self._jobs[phase.job_id]
+            return
+        open_jobs = {p.job_id for p in phases.values() if self._jobs[p.job_id]}
+        whole = set(
+            Job.objects.filter(_whole_job_q(viewer), pk__in=open_jobs).values_list(
+                "pk", flat=True
+            )
+        )
+        for pk in open_jobs:
+            self._whole[pk] = pk in whole
+        guest_phase_ids = [
+            pk for pk, p in phases.items() if p.job_id in open_jobs and p.job_id not in whole
+        ]
+        booked = set(
+            TimeSlot.objects.filter(user=viewer, phase_id__in=guest_phase_ids).values_list(
+                "phase_id", flat=True
+            )
+        ) if guest_phase_ids else set()
+        for pk, phase in phases.items():
+            ok = self._jobs[phase.job_id]
+            if ok and phase.job_id not in whole:
+                # A guest: only their own phases (as _on_phase).
+                ok = pk in booked or viewer.pk in (
+                    phase.project_lead_id,
+                    phase.report_author_id,
+                    phase.techqa_by_id,
+                    phase.presqa_by_id,
+                )
+            self._phases[pk] = ok
 
     def sees(self, slot):
         if self._is_own(slot.user_id):
@@ -309,6 +379,8 @@ def label_slots_for(viewer, slots):
             "project__unit__category",
         )
     vis = SlotDetailVisibility(viewer)
+    slots = list(slots)
+    vis.prime(slots)
     out = []
     for slot in slots:
         slot.viewer_label = str(slot) if vis.sees(slot) else vis.hidden_label(slot)

@@ -781,16 +781,23 @@ def build_scheduler_xlsx(
     hidden_count = 0
     cell_labels = defaultdict(list)
     cell_style = {}
+    if visibility is not None:
+        visibility.prime([s for s in dataset["timeslots"] if s.user_id in users])
     for slot in dataset["timeslots"]:
         if slot.user_id not in users:
             continue
-        unfocused = bool(focus and focus.is_unfocused(slot))
+        hidden_detail = visibility is not None and not visibility.sees(slot)
+        if hidden_detail:
+            # Busy is "other commitments" whatever it is (see the API).
+            unfocused = bool(focus and focus.active)
+        else:
+            unfocused = bool(focus and focus.is_unfocused(slot))
         if unfocused and hide_unfocused:
             hidden_count += 1
             hidden_days.update((slot.user_id, day) for day in slot_days(slot))
             continue
         slots.append(slot)
-        if visibility is not None and not visibility.sees(slot):
+        if hidden_detail:
             slot.export_hidden_label = visibility.hidden_label(slot)
         if getattr(slot, "export_hidden_label", None):
             from .utils import REDACTED_COLOUR

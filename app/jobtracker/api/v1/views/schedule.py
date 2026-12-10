@@ -468,6 +468,7 @@ class ScheduleViewSet(ApiV1Mixin, viewsets.ViewSet):
         # A scoped view draws the team's other work as Busy (same rule as the
         # schedule window): never send its details or their comments.
         vis = SlotDetailVisibility(request.user)
+        vis.prime([slot for delta in deltas for slot in delta["timeslots"]])
         hidden = {}
         for delta in deltas:
             for slot in delta["timeslots"]:
@@ -514,7 +515,10 @@ def _api_deltas(actions, viewable):
             "phase",
             "phase__job",
             "phase__job__client",
+            "phase__job__unit__category",
             "project",
+            "project__unit__category",
+            "project__client",
             "slot_type",
             "user",
             "leaverequest",
@@ -525,7 +529,7 @@ def _api_deltas(actions, viewable):
         c.pk: c
         for c in TimeSlotComment.objects.filter(
             pk__in=comment_ids, user_id__in=viewable
-        ).select_related("user")
+        ).select_related("user", "unit__category")
     }
     return [
         {

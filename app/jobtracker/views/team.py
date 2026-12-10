@@ -173,6 +173,7 @@ def team_debrief_partial(request, slug):
             end__date__gte=ws_date,
         ).select_related(
             'slot_type', 'phase', 'phase__job', 'phase__job__client', 'phase__service',
+            'phase__job__unit__category', 'project__unit__category', 'project__client',
         ).order_by('start')
     )
 
@@ -184,7 +185,7 @@ def team_debrief_partial(request, slug):
             end__date__gte=nws_date,
             phase__isnull=False,
         ).select_related(
-            'phase', 'phase__job', 'phase__job__client',
+            'phase', 'phase__job', 'phase__job__client', 'phase__job__unit__category',
         )
     )
 
@@ -214,6 +215,7 @@ def team_debrief_partial(request, slug):
     from ..utils import REDACTED_COLOUR, SlotDetailVisibility
 
     vis = SlotDetailVisibility(user)
+    vis.prime(all_this_week_slots + all_next_week_slots)
     for slot in all_this_week_slots:
         if not vis.sees(slot):
             slot.viewer_hidden = True

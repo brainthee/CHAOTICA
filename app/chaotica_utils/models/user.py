@@ -740,6 +740,9 @@ class User(AbstractUser):
             "slot_type",
             "rm_inbound__record",
         )
+        if vis is not None:
+            slots = list(slots)
+            vis.prime(slots)
         for slot in slots:
             slot_json = slot.get_schedule_json()
             if vis is not None and not vis.sees(slot):
