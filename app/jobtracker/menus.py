@@ -8,18 +8,33 @@ def _auth(request):
     return request.user.is_authenticated
 
 
-def _can_use_job_list(request):
+def _per_request(name, compute):
+    # Menus are built on every page and these checks query: once a request.
+    def check(request):
+        cached = request.__dict__.get(name)
+        if cached is None:
+            cached = request.__dict__[name] = bool(compute(request))
+        return cached
+
+    return check
+
+
+def _job_list_check(request):
     # Any site role, or a role in a unit.
     from .job_visibility import can_use_job_list
 
     return can_use_job_list(request.user)
 
 
-def _can_view_units(request):
+def _units_check(request):
     # A lead or member with no site role still reaches their own unit.
     from .views.orgunit import can_view_any_unit
 
     return request.user.is_authenticated and can_view_any_unit(request.user)
+
+
+_can_use_job_list = _per_request("_menu_job_list", _job_list_check)
+_can_view_units = _per_request("_menu_units", _units_check)
 
 
 Menu.add_item(

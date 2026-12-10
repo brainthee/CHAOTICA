@@ -96,6 +96,10 @@ def viewable_units(user):
 
 
 def can_view_any_unit(user):
+    if user.is_authenticated and (
+        user.is_superuser or user.has_perm("jobtracker.view_organisationalunit")
+    ):
+        return True  # no query: the global permission is enough
     return viewable_units(user).exists()
 
 
