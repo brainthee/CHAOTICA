@@ -44,8 +44,8 @@ FEATURE_FLAGS = {
     "easter_egg_games": "EASTEREGG_GAMES_ENABLED",
 }
 
-# Search groups the API returns, in display order. Billing codes are refs
-# without an API url (the API has no billing resource), for the header search.
+# Search groups the API returns, in display order. Billing codes link to their
+# /api/v1/billing-codes/ resource; the group needs view_billingcode.
 SEARCH_GROUPS = (
     ("jobs", "Jobs"),
     ("phases", "Phases"),

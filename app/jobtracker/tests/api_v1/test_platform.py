@@ -132,14 +132,16 @@ class SearchTests(ApiV1TestCase):
     def test_billing_codes_need_permission(self):
         from jobtracker.models import BillingCode
 
-        BillingCode.objects.create(code="DAYSTROM-1", client=self.job.client)
+        code = BillingCode.objects.create(code="DAYSTROM-1", client=self.job.client)
         su = (
             self.as_user(self.superuser)
             .get("/api/v1/search/", {"q": "daystrom"})
             .json()
         )
         codes = next(g for g in su["groups"] if g["type"] == "billing_codes")
-        self.assertIsNone(codes["results"][0]["url"])  # no API resource
+        self.assertTrue(
+            codes["results"][0]["url"].endswith("/api/v1/billing-codes/{}/".format(code.pk))
+        )
         viewer = (
             self.as_user(self.viewer).get("/api/v1/search/", {"q": "daystrom"}).json()
         )
