@@ -56,3 +56,26 @@ class GuestWholeJobTests(AccessMatrixBase):
             self.assertNotContains(resp, "Bulk Assign QA")
         with override_config(UNIT_SILOS_ENABLED=False):
             self.assertTrue(JobGuestPermissions.permits(self.borrowed, self.job_b, perm))
+
+
+class BillingCodeEditScopeTests(AccessMatrixBase):
+    def test_edit_and_delete_follow_the_detail_page(self):
+        from django.conf import settings
+        from django.urls import reverse
+
+        from chaotica_utils.enums import GlobalRoles
+        from chaotica_utils.models import Group, User
+        from jobtracker.models import BillingCode, Client
+
+        grp = Group.objects.get(name=settings.GLOBAL_GROUP_PREFIX + dict(GlobalRoles.CHOICES)[GlobalRoles.DELIVERY_MGR])
+        grp.sync_global_permissions()
+        manager = User.objects.create_user(email="gm@test.com", password="pw12345")
+        manager.groups.add(grp)
+        manager = User.objects.get(pk=manager.pk)
+        self.assertTrue(manager.has_perm("jobtracker.change_billingcode"))
+        hidden = BillingCode.objects.create(code="ELSEWHERE-1", client=Client.objects.create(name="Nobody's Client"))
+        c = self.http(manager)
+        for name in ("billingcode_detail", "billingcode_update", "billingcode_delete"):
+            self.assertEqual(c.get(reverse(name, kwargs={"code": hidden.code})).status_code, 404, name)
+        self.assertEqual(c.post(reverse("billingcode_delete", kwargs={"code": hidden.code})).status_code, 404)
+        self.assertTrue(BillingCode.objects.filter(pk=hidden.pk).exists())
