@@ -532,6 +532,12 @@ def create_support_draw(
 
         from jobtracker.models.job import SupportDrawDay
 
+        # Plan the days before the draw exists: once created (with no days
+        # yet) the allocation would spread it evenly over the period and the
+        # planner would see that as hours already used.
+        plan = None
+        if not is_burn:
+            plan = plan_draw_days(role.user, period_start, period_end, hours)
         draw = SupportBudgetDraw.objects.create(
             support_role=role,
             user=role.user,
@@ -544,10 +550,9 @@ def create_support_draw(
             is_burn=is_burn,
             note=note or "",
         )
-        if not is_burn:
+        if plan is not None:
             # A cash-out lays its hours across the period's weekdays so it reads
             # like a timesheet. A burn is budget-only and lays no days.
-            plan = plan_draw_days(role.user, period_start, period_end, hours)
             SupportDrawDay.objects.bulk_create(
                 SupportDrawDay(draw=draw, day=day, hours=h) for day, h in plan.items()
             )
