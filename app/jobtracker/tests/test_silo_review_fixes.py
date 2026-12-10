@@ -22,3 +22,37 @@ class ClearRangeCommentTests(AccessMatrixBase):
             self.assertEqual(piece.unit, self.alpha)
             self.assertEqual(piece.comment, "Away at a conference")
         self.assertEqual(TimeSlotComment.objects.filter(user=self.a_consultant).count(), 2)
+
+
+class GuestWholeJobTests(AccessMatrixBase):
+    """A guest with a role on one phase doesn't get the job-wide actions (D13)."""
+
+    def setUp(self):
+        super().setUp()
+        from jobtracker.enums import PhaseStatuses
+        from jobtracker.models import Phase
+
+        self.phase_b3 = Phase.objects.create(
+            job=self.job_b, title="Bravo Third Phase", status=PhaseStatuses.SCHEDULED_CONFIRMED
+        )
+        self.phase_b.report_author = self.borrowed
+        self.phase_b.save()
+
+    def test_job_wide_actions(self):
+        from constance.test import override_config
+        from django.urls import reverse
+
+        from jobtracker.enums import JobGuestPermissions
+
+        perm = ["jobtracker.can_update_job"]
+        with override_config(UNIT_SILOS_ENABLED=True):
+            self.assertFalse(JobGuestPermissions.permits(self.borrowed, self.job_b, perm))
+            self.assertTrue(JobGuestPermissions.permits(self.borrowed, self.job_b, perm, phase=self.phase_b))
+            c = self.http(self.borrowed)
+            self.assertEqual(c.post(reverse("job_clone", kwargs={"slug": self.job_b.slug})).status_code, 403)
+            self.assertEqual(c.get(reverse("phases_bulk_qa_modal", kwargs={"job_slug": self.job_b.slug})).status_code, 403)
+            resp = c.get(reverse("job_detail", kwargs={"slug": self.job_b.slug}))
+            self.assertFalse(resp.context["can_update_job"])
+            self.assertNotContains(resp, "Bulk Assign QA")
+        with override_config(UNIT_SILOS_ENABLED=False):
+            self.assertTrue(JobGuestPermissions.permits(self.borrowed, self.job_b, perm))

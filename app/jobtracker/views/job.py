@@ -877,6 +877,14 @@ class JobDetailView(
         from .visibility import can_audit_visibility
 
         context["can_audit_visibility"] = can_audit_visibility(self.request.user, job)
+        # The bulk phase actions and Add Phase need the job as a whole.
+        from ..enums import JobGuestPermissions
+
+        context["can_update_job"] = self.request.user.has_perm(
+            "jobtracker.can_update_job", job.unit
+        ) or JobGuestPermissions.permits(
+            self.request.user, job, ["jobtracker.can_update_job"]
+        )
         context["masked_phase_ids"] = set()
         if guests_limited_to_their_phases() and not sees_whole_job(self.request.user, job):
             mine = set(

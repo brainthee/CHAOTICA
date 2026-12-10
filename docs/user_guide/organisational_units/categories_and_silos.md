@@ -106,7 +106,10 @@ on, a guest sees the job and the phases they're on. The job's other phases
 are listed as *Not shared with you*, their pages are refused, and bookings on
 them show as Busy. The job-wide schedule views (the job's Schedule tab, its
 team and utilisation breakdowns and the schedule export) cover every phase,
-so a guest uses their phase's schedule instead. People with a job-level role (creator, account manager or
+so a guest uses their phase's schedule instead. Likewise a guest with a role
+on their phase edits that phase, not the job: editing or cloning the job,
+**Add Phase** and the bulk phase actions are for people who see the whole job
+(and are hidden from guests). People with a job-level role (creator, account manager or
 deputy, scoper, scope signer-off) see every phase.
 
 ## Visibility page
