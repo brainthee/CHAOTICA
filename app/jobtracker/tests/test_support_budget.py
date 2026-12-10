@@ -38,6 +38,19 @@ from jobtracker.models import (
 )
 
 
+
+def _auto(start, end):
+    """POST data for the auto cash-out modal (726631b2): the period, cash out
+    the full free amount, from jobs in any drawable status."""
+    from jobtracker.enums import JobStatuses
+
+    return {
+        "period_start": start,
+        "period_end": end,
+        "mode": "full",
+        "statuses": [str(st) for st in JobStatuses.SUPPORT_DRAWABLE_STATUSES],
+    }
+
 class SupportBudgetTestBase(TestCase):
     def setUp(self):
         self.root = User.objects.create_user(email="root@test.com", password="pw")
@@ -553,12 +566,12 @@ class SupportBudgetViewTests(SupportBudgetTestBase):
 
         self.http.force_login(self.owner)
         url = reverse("user_support_auto_draw", kwargs={"email": self.owner.email})
-        resp = self.http.post(url, {"start": "2026-09-01", "end": "2026-09-14"})
-        self.assertEqual(resp.status_code, 302)
+        resp = self.http.post(url, _auto("2026-09-01", "2026-09-14"))
+        self.assertTrue(resp.json()["form_is_valid"])
         # Lands back on the period that was cashed out (the page reads
         # start_date/end_date).
         self.assertTrue(
-            resp["Location"].endswith("?start_date=2026-09-01&end_date=2026-09-14")
+            resp.json()["next"].endswith("?start_date=2026-09-01&end_date=2026-09-14")
         )
         draws = SupportBudgetDraw.objects.filter(
             support_role__user=self.owner, period_start=date(2026, 9, 1)
@@ -566,14 +579,14 @@ class SupportBudgetViewTests(SupportBudgetTestBase):
         self.assertEqual(draws.count(), 1)
         self.assertEqual(draws.first().hours_drawn, Decimal("16.00"))  # 800/50
         # Idempotent: clicking again doesn't duplicate.
-        self.http.post(url, {"start": "2026-09-01", "end": "2026-09-14"})
+        self.http.post(url, _auto("2026-09-01", "2026-09-14"))
         self.assertEqual(draws.count(), 1)
 
     def test_auto_cash_out_forbidden_for_stranger(self):
         self.http.force_login(self.stranger)
         resp = self.http.post(
             reverse("user_support_auto_draw", kwargs={"email": self.owner.email}),
-            {"start": "2026-09-01", "end": "2026-09-14"},
+            _auto("2026-09-01", "2026-09-14"),
         )
         self.assertEqual(resp.status_code, 403)
 
@@ -652,8 +665,8 @@ class SupportBudgetViewTests(SupportBudgetTestBase):
     def test_auto_cash_out_never_exceeds_remaining(self):
         self.http.force_login(self.owner)
         url = reverse("user_support_auto_draw", kwargs={"email": self.owner.email})
-        self.http.post(url, {"start": "2026-09-01", "end": "2026-09-14"})
-        self.http.post(url, {"start": "2026-09-15", "end": "2026-09-30"})
+        self.http.post(url, _auto("2026-09-01", "2026-09-14"))
+        self.http.post(url, _auto("2026-09-15", "2026-09-30"))
         self.assertEqual(self.role.drawn_hours(), Decimal("16.00"))
 
     def test_job_page_draw_requires_schedule_perm_and_is_limited(self):
@@ -1173,7 +1186,7 @@ class CashOutRulesTests(SupportBudgetTestBase):
         self.http.force_login(self.member)
         self.http.post(
             reverse("user_support_auto_draw", kwargs={"email": self.member.email}),
-            {"start": "2026-09-08", "end": "2026-09-14"},
+            _auto("2026-09-08", "2026-09-14"),
         )
         self.assertEqual(self.role.drawn_hours(), Decimal("16"))
 
@@ -1212,7 +1225,7 @@ class CashOutRulesTests(SupportBudgetTestBase):
         self.assertFalse(body["form_is_valid"])
         self.http.post(
             reverse("user_support_auto_draw", kwargs={"email": self.member.email}),
-            {"start": start.isoformat(), "end": end.isoformat()},
+            _auto(start.isoformat(), end.isoformat()),
         )
         self.assertFalse(self.role.draws.exists())
 
@@ -1381,7 +1394,7 @@ class SupportAuditMessageTests(SupportBudgetTestBase):
         # Auto (tops up the remaining 10.5h).
         self.http.post(
             reverse("user_support_auto_draw", kwargs={"email": self.member.email}),
-            {"start": "2026-09-15", "end": "2026-09-21"},
+            _auto("2026-09-15", "2026-09-21"),
         )
         msgs = self._messages()
         for expected in (
@@ -1490,18 +1503,14 @@ class AutoCashOutFreeHoursTests(SupportBudgetTestBase):
         self.http = TestHttpClient(HTTP_HOST="localhost")
         self.http.force_login(self.u)
         url = reverse("user_support_auto_draw", kwargs={"email": self.u.email})
-        resp = self.http.post(
-            url, {"start": self.START.isoformat(), "end": self.END.isoformat()},
-            follow=True,
-        )
-        text = " ".join(str(m) for m in resp.context["messages"])
-        self.assertIn("across 1 job", text)
-        resp = self.http.post(
-            url, {"start": self.START.isoformat(), "end": self.END.isoformat()},
-            follow=True,
-        )
-        text = " ".join(str(m) for m in resp.context["messages"])
-        self.assertIn("No free hours left", text)
+        def messages_after_post():
+            # The modal answers JSON; its messages show on the page it sends you to.
+            body = self.http.post(url, _auto(self.START.isoformat(), self.END.isoformat())).json()
+            page = self.http.get(body["next"])
+            return " ".join(str(m) for m in page.context["messages"])
+
+        self.assertIn("across 1 job", messages_after_post())
+        self.assertIn("No free hours left", messages_after_post())
 
 
 class BugFixRegressionTests(SupportBudgetTestBase):
