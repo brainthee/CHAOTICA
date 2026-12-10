@@ -16,7 +16,7 @@
             <div class="modal-header">
                 <h6 class="modal-title" 
                     id="modal-title-default">
-                      {% if form.instance %}
+                      {% if form.instance.pk %}
                       Edit Comment
                       {% else %}
                         Add Comment
@@ -110,12 +110,12 @@
                     $("#mainModal").modal("hide");
                 },
                 resubmit: function (f, reason) {
-                    $('.js-submit-modal-timeslot-form').find('input[name="force"], input[name="override_reason"]').remove();
+                    $('#mainModal .js-submit-modal-form').find('input[name="force"], input[name="override_reason"]').remove();
                     $('<input>').attr({ type: 'hidden', id: 'force', name: 'force', value: '1' })
-                        .appendTo('.js-submit-modal-timeslot-form');
+                        .appendTo('#mainModal .js-submit-modal-form');
                     $('<input>').attr({ type: 'hidden', name: 'override_reason', value: reason || '' })
-                        .appendTo('.js-submit-modal-timeslot-form');
-                    $(".js-submit-modal-timeslot-form").submit();
+                        .appendTo('#mainModal .js-submit-modal-form');
+                    $("#mainModal .js-submit-modal-form").submit();
                 },
                 onFormError: function (d) { $("#mainModalContent").html(d.html_form); }
             });
@@ -124,7 +124,9 @@
       return false;
     };
 
-    $(".js-submit-modal-timeslot-form").submit(saveTimeslotForm);
+    // Bound on the form itself (returning false) so core.js's generic
+    // handler, which reloads the whole page, doesn't run as well.
+    $("#mainModal .js-submit-modal-form").submit(saveTimeslotForm);
 
   });
 </script>
