@@ -193,3 +193,31 @@ class FilterDoesntRevealBusyTests(AccessMatrixBase):
         for row in rows:
             if row.get("redacted"):
                 self.assertTrue(row["out_of_scope"], row)
+
+
+class SiloedProjectTests(AccessMatrixBase):
+    def test_other_silos_projects(self):
+        from constance.test import override_config
+        from django.urls import reverse
+
+        from jobtracker.models import Project, UnitCategory
+        from jobtracker.policy import PolicyContext
+
+        self.bravo.category = UnitCategory.objects.create(name="IR", is_siloed=True)
+        self.bravo.save()
+        project = Project.objects.create(title="Bravo retainer", unit=self.bravo, created_by=self.root)
+        mine = Project.objects.create(title="Alpha retainer", unit=self.alpha, created_by=self.root)
+        with override_config(UNIT_SILOS_ENABLED=True):
+            seen = set(PolicyContext(self.a_consultant).scope("project.view", Project.objects.all()))
+            if mine in seen:  # the viewer has the global view_project
+                self.assertNotIn(project, seen)
+                c = self.http(self.a_consultant)
+                self.assertNotContains(c.get(reverse("project_list")), "Bravo retainer")
+                self.assertEqual(c.get(reverse("project_detail", kwargs={"slug": project.slug})).status_code, 404)
+                bravo_seen = set(PolicyContext(self.b_consultant).scope("project.view", Project.objects.all()))
+                self.assertIn(project, bravo_seen)
+            else:
+                self.skipTest("the cast's site role doesn't hold view_project")
+        with override_config(UNIT_SILOS_ENABLED=False):
+            if mine in set(PolicyContext(self.a_consultant).scope("project.view", Project.objects.all())):
+                self.assertIn(project, set(PolicyContext(self.a_consultant).scope("project.view", Project.objects.all())))

@@ -167,8 +167,8 @@ class DataService:
         if restricted_clients_apply(user):
             from jobtracker.models import Client
 
-            hidden = Client.objects.exclude(
-                pk__in=visible_clients(user, Client.objects.all()).values('pk')
+            hidden = Client.all_objects.exclude(
+                pk__in=visible_clients(user, Client.all_objects.all()).values('pk')
             ).values('pk')
             if model_class is Client:
                 queryset = queryset.exclude(pk__in=hidden)

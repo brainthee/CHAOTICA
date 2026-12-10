@@ -248,6 +248,22 @@ def _scope_phases(p, qs):
     return visible_phases(p.user, qs)
 
 
+def closed_silo_unit_ids(user):
+    """Units in a silo ``user`` doesn't hold (empty with silos off, for
+    superusers and for holders of ``view_all_silos``)."""
+    from .models import OrganisationalUnit
+    from .silo import SiloViewer
+
+    viewer = SiloViewer(user)
+    if not viewer.enabled or viewer.is_superuser or viewer.cross_silo:
+        return set()
+    return {
+        u.pk
+        for u in OrganisationalUnit.objects.select_related("category")
+        if not viewer.key_ok(viewer.unit_key(u))
+    }
+
+
 def _scope_projects(p, qs):
     # view_project model perm (global or per object, as ProjectListView) plus
     # the team-membership bypass.
@@ -266,11 +282,18 @@ def _scope_projects(p, qs):
         # the project's own team).
         from .models import Client
 
-        hidden = Client.objects.exclude(
-            pk__in=visible_clients(p.user, Client.objects.all()).values("pk")
+        hidden = Client.all_objects.exclude(
+            pk__in=visible_clients(p.user, Client.all_objects.all()).values("pk")
         )
         ids -= set(
             Project.objects.filter(client__in=hidden).values_list("pk", flat=True)
+        )
+    closed = closed_silo_unit_ids(p.user)
+    if closed:
+        # Another silo's projects aren't listed or opened (their bookings are
+        # Busy to this viewer), unless they're on the project's team.
+        ids -= set(
+            Project.objects.filter(unit_id__in=closed).values_list("pk", flat=True)
         )
     ids.update(team)
     return qs.filter(pk__in=ids)
@@ -306,8 +329,8 @@ def _scope_client_owned(perm, klass_path, client_field):
         from .silo import visible_clients
 
         qs = by_perm(p, qs)
-        hidden = Client.objects.exclude(
-            pk__in=visible_clients(p.user, Client.objects.all()).values("pk")
+        hidden = Client.all_objects.exclude(
+            pk__in=visible_clients(p.user, Client.all_objects.all()).values("pk")
         ).values("pk")
         return qs.exclude(**{client_field + "__in": hidden})
 
