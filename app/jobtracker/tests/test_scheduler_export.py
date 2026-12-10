@@ -291,11 +291,11 @@ class SchedulerClientFilterTests(HiddenWorkBase):
     def test_form_offers_only_viewable_clients(self):
         from jobtracker.forms import SchedulerFilter
 
-        form = SchedulerFilter({}, user=self.actor)
+        form = SchedulerFilter({}, user=self.actor, offer_clients=True)
         self.assertNotIn(self.client_obj, form.fields["clients"].queryset)
         assign_perm("jobtracker.view_client", self.actor)
         self._reload_actor()
-        form = SchedulerFilter({}, user=self.actor)
+        form = SchedulerFilter({}, user=self.actor, offer_clients=True)
         self.assertIn(self.client_obj, form.fields["clients"].queryset)
 
 

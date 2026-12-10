@@ -424,6 +424,26 @@ class SchedulerFilter(forms.Form):
         ("projects", "project.view", "Project"),
     )
 
+    @staticmethod
+    def _schedule_viewable(user, model, ids):
+        from guardian.shortcuts import get_objects_for_user
+
+        from .models import OrganisationalUnit
+        from .utils import can_view_job_schedule
+
+        units = get_objects_for_user(
+            user, "jobtracker.view_job_schedule", klass=OrganisationalUnit,
+            accept_global_perms=False,
+        )
+        if model.__name__ == "Job":
+            rows = [(o.pk, o, None) for o in model.objects.filter(pk__in=ids, unit__in=units)]
+        else:
+            rows = [
+                (o.pk, o.job, o)
+                for o in model.objects.filter(pk__in=ids, job__unit__in=units).select_related("job")
+            ]
+        return [pk for pk, job, phase in rows if can_view_job_schedule(user, job, phase)]
+
     def _drop_unviewable_choices(self, user):
         """Only jobs / phases / projects the viewer may see survive, so a
         crafted ?jobs=<pk> can't echo (or filter by) someone else's work.
@@ -447,6 +467,10 @@ class SchedulerFilter(forms.Form):
                 str(pk)
                 for pk in policy.scope(action, model.objects.filter(pk__in=ids)).values_list("pk", flat=True)
             }
+            if field in ("jobs", "phases"):
+                # Also the work whose schedule they may see (view_job_schedule
+                # on its unit): the same gate as its Schedule tab.
+                allowed |= {str(pk) for pk in self._schedule_viewable(user, model, ids)}
             keep = [v for v in raw if str(v) in allowed]
             if len(keep) != len(raw):
                 changed = True
@@ -457,22 +481,24 @@ class SchedulerFilter(forms.Form):
         if changed:
             self.data = data
 
-    def __init__(self, *args, user=None, **kwargs):
+    def __init__(self, *args, user=None, offer_clients=False, **kwargs):
         super(SchedulerFilter, self).__init__(*args, **kwargs)
         if user is not None and self.is_bound:
             self._drop_unviewable_choices(user)
-        # When rendering for a user, only offer/echo clients they may view (the
-        # feeds bind without a user: there the field only narrows the people
-        # list, which is already clamped to the viewer's schedule scope).
+        # Restricted clients they aren't involved with are never a choice.
         if user is not None:
             from .silo import visible_clients
 
-            self.fields["clients"].queryset = visible_clients(
-                user,
-                get_objects_for_user(
+            if offer_clients:
+                # The scheduler page's dropdown: clients they may view.
+                clients = get_objects_for_user(
                     user, "jobtracker.view_client", Client, accept_global_perms=True
-                ),
-            )
+                )
+            else:
+                # A feed: the client only narrows people (by the jobs whose
+                # schedule they may see), so any client they can know of.
+                clients = Client.objects.all()
+            self.fields["clients"].queryset = visible_clients(user, clients)
             self.fields["onboarded_to"].queryset = visible_clients(
                 user, self.fields["onboarded_to"].queryset
             )

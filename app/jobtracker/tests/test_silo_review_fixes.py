@@ -183,14 +183,20 @@ class FilterDoesntRevealBusyTests(AccessMatrixBase):
         manager = User.objects.create_user(email="gm2@test.com", password="pw12345")
         manager.groups.add(grp)
         manager = User.objects.get(pk=manager.pk)
+        from constance.test import override_config
+
+        from jobtracker.models import UnitCategory
+
+        self.bravo.category = UnitCategory.objects.create(name="IR", is_siloed=True)
+        self.bravo.save()
         params = dict(self.window(), clients=self.client_obj.pk)
-        data = self.http(manager).get("/api/v1/schedule/", params).json()
+        with override_config(UNIT_SILOS_ENABLED=True):
+            data = self.http(manager).get("/api/v1/schedule/", params).json()
         people = {u["user"] for u in data["users"]}
-        # Bravo's people are on the client's work only in Bravo's jobs, which
-        # the manager can't open: the filter doesn't name them.
+        # Bravo's people are on the client's work only in Bravo's jobs, in a
+        # silo the manager isn't in: the filter doesn't name them.
         self.assertNotIn(self.b_consultant.pk, people)
-        rows = data["timeslots"]
-        for row in rows:
+        for row in data["timeslots"]:
             if row.get("redacted"):
                 self.assertTrue(row["out_of_scope"], row)
 
