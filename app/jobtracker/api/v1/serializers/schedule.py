@@ -319,10 +319,10 @@ class ScheduleActionSerializer(serializers.Serializer):
             from ....schedule_history import _summarise
 
             data["summary"] = _summarise(action.action_type, payload)
-        # Never name a job (or phase) the viewer can't open, whatever the
-        # payload kept.
+        # Anything stripped (a whole item, or one side of a change): don't
+        # name a job (or phase) the viewer can't open either.
         vis = self.context.get("slot_visibility")
-        if vis is not None:
+        if vis is not None and payload != (action.payload or []):
             if action.job_id and not vis.sees_job_id(action.job_id):
                 data["job"] = data["phase"] = None
             elif action.phase_id:
