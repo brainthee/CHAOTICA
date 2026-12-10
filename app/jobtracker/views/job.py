@@ -1241,10 +1241,22 @@ def job_update_workflow(request, slug, new_state):
     can_proceed = True
     # Reopening (Completed -> Scoping) needs a reason for the audit trail.
     reopening = new_state == JobStatuses.SCOPING and job.status == JobStatuses.COMPLETED
+    # Reinstating a lost job (Lost -> Scoping) needs a reason too.
+    reinstating = new_state == JobStatuses.SCOPING and job.status == JobStatuses.LOST
     reason = request.POST.get("reason", "").strip() if request.method == "POST" else ""
     reason_error = False
 
-    if reopening:
+    if reinstating:
+        new_state_str = "{} (reinstate)".format(new_state_str)
+        if job.can_to_reinstate(request):
+            if request.method == "POST":
+                if reason:
+                    job.to_reinstate(request.user, reason=reason)
+                else:
+                    reason_error = True
+        else:
+            can_proceed = False
+    elif reopening:
         new_state_str = "{} (reopen)".format(new_state_str)
         if job.can_to_reopen(request):
             if request.method == "POST":
@@ -1363,7 +1375,7 @@ def job_update_workflow(request, slug, new_state):
         "warn_clear_slots": warn_clear_slots,
         "slot_count": slot_count,
         "phase_count": phase_count,
-        "require_reason": reopening,
+        "require_reason": reopening or reinstating,
         "reason": reason,
         "reason_error": reason_error,
     }

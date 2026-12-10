@@ -22,6 +22,7 @@ from model_utils.fields import MonitorField
 from django.db.models import JSONField
 from django.contrib import messages
 import uuid
+from datetime import timedelta
 from chaotica_utils.models import AuditCategory, AuditVerb, Note, User, get_sentinel_user
 from notifications.utils import AppNotification, send_notifications
 from notifications.enums import NotificationTypes
@@ -1268,6 +1269,64 @@ class Job(models.Model):
             verb=AuditVerb.STATUS_CHANGE,
         )
         self.fire_status_notification(JobStatuses.IN_PROGRESS)
+
+    # REINSTATE (LOST -> SCOPING)
+    # Phases cancelled up to this long before the job was marked Lost count as
+    # cancelled *by* the loss (to_lost cancels them just before the job saves).
+    LOSS_CANCEL_WINDOW = timedelta(minutes=5)
+
+    def phases_cancelled_by_loss(self):
+        """The phases that were cancelled when this job was marked Lost."""
+        qs = self.phases.filter(status=PhaseStatuses.CANCELLED)
+        if self.status_changed_date:
+            qs = qs.filter(
+                cancellation_date__gte=self.status_changed_date - self.LOSS_CANCEL_WINDOW
+            )
+        return qs
+
+    @transition(field=status, source=JobStatuses.LOST, target=JobStatuses.SCOPING)
+    def to_reinstate(self, user=None, reason=""):
+        """Bring a lost job back. It returns to Scoping (its bookings were
+        cleared when it was lost, so the scope needs another look and sign-off),
+        and the phases cancelled by the loss come back as Draft. Phases that
+        were cancelled earlier, for their own reasons, stay cancelled."""
+        phases = list(self.phases_cancelled_by_loss())
+        log_system_activity(
+            self,
+            "Reinstated: moved from {} to {}, with {} phase(s) restored. Reason: {}".format(
+                JobStatuses.CHOICES[JobStatuses.LOST][1],
+                JobStatuses.CHOICES[JobStatuses.SCOPING][1],
+                len(phases),
+                reason or "none given",
+            ),
+            author=user,
+            category=AuditCategory.WORKFLOW,
+            verb=AuditVerb.STATUS_CHANGE,
+        )
+        for phase in phases:
+            phase.to_reinstate(user=user, reason="job reinstated: {}".format(reason))
+            phase.save()
+        self.fire_status_notification(JobStatuses.SCOPING)
+
+    def can_proceed_to_reinstate(self):
+        return can_proceed(self.to_reinstate)
+
+    def can_to_reinstate(self, notify_request=None):
+        _can_proceed = True
+        if notify_request:
+            count = self.phases_cancelled_by_loss().count()
+            messages.add_message(
+                notify_request,
+                messages.INFO,
+                "The job goes back to Scoping and {} phase(s) cancelled when it was "
+                "lost come back as Draft. Their bookings were removed, so they need "
+                "scheduling again once the scope is signed off.".format(count),
+            )
+        if not can_proceed(self.to_reinstate):
+            if notify_request:
+                messages.add_message(notify_request, messages.ERROR, self.STATE_ERROR)
+            _can_proceed = False
+        return _can_proceed
 
     # LOST
     @transition(

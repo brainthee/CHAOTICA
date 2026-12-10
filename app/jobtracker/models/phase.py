@@ -2459,6 +2459,65 @@ class Phase(models.Model):
         return _can_proceed
 
     #####################
+    ## REINSTATE (CANCELLED -> DRAFT)
+    #####################
+    @transition(field=status, source=PhaseStatuses.CANCELLED, target=PhaseStatuses.DRAFT)
+    def to_reinstate(self, user=None, reason=""):
+        """Bring a cancelled phase back as Draft. Its bookings were removed when
+        it was cancelled, so it needs scheduling again (see :meth:`reinstate`,
+        which moves it on to Pending Scheduling when the job is ready)."""
+        log_system_activity(
+            self,
+            "Reinstated: moved from {} to {}. Reason: {}".format(
+                PhaseStatuses.CHOICES[PhaseStatuses.CANCELLED][1],
+                PhaseStatuses.CHOICES[PhaseStatuses.DRAFT][1],
+                reason or "none given",
+            ),
+            author=user,
+            category=AuditCategory.WORKFLOW,
+            verb=AuditVerb.STATUS_CHANGE,
+        )
+        self.cancellation_date = None
+        self.fire_status_notification(PhaseStatuses.DRAFT)
+
+    def can_proceed_to_reinstate(self):
+        return can_proceed(self.to_reinstate)
+
+    def can_to_reinstate(self, notify_request=None):
+        _can_proceed = True
+        if self.job.status in JobStatuses.CLOSED_STATUSES:
+            if notify_request:
+                messages.add_message(
+                    notify_request,
+                    messages.ERROR,
+                    "The job is {}: reinstate the job instead.".format(
+                        self.job.get_status_display()
+                    ),
+                )
+            _can_proceed = False
+        elif notify_request:
+            messages.add_message(
+                notify_request,
+                messages.INFO,
+                "The phase's bookings were removed when it was cancelled, so it "
+                "will need scheduling again.",
+            )
+        if not can_proceed(self.to_reinstate):
+            if notify_request:
+                messages.add_message(notify_request, messages.ERROR, self.INVALID_STATE)
+            _can_proceed = False
+        return _can_proceed
+
+    def reinstate(self, user=None, reason=""):
+        """Reinstate this cancelled phase and save it. If the job's scope is
+        already signed off, it goes straight on to Pending Scheduling."""
+        self.to_reinstate(user=user, reason=reason)
+        self.save()
+        if self.job.status not in JobStatuses.SCOPING_STATUSES and self.can_to_pending_sched():
+            self.to_pending_sched(user)
+            self.save()
+
+    #####################
     ## CANCELLED
     #####################
     @transition(
