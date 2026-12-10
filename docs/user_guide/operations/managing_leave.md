@@ -21,6 +21,9 @@ The big number is **days left** (entitlement + carried over − taken − booked
 
 Leave is counted in **working days**: days your unit doesn't work (set in the unit's business hours, usually Saturday and Sunday) and **public holidays** aren't counted. The public holidays are the ones recorded under **Manage Holidays** for the person's country (set on their profile), plus any recorded for everyone. Regions aren't applied, so only record the days that should apply to everyone in that country. Balances are worked out live, so adding a holiday gives the day back on any leave already booked over it. Leave you're on right now counts its days before today as taken and the rest as booked, and leave that crosses into the next leave year counts each part against its own year.
 
+!!! tip "Adding a country's public holidays"
+    On **Manage Holidays**, **Auto-add Holidays** asks for a country and then shows a preview of its public holidays for this year and next. National holidays are ticked and regional ones (e.g. Scotland only) are not, because a holiday applies to everyone in the country. Ones already recorded are greyed out. Only the holidays you tick are added. The date column on the list sorts by date.
+
 The page also tells you **who your requests go to**, lists what's **coming up** (awaiting and approved), and your **history** with who decided each request.
 
 ## Requesting leave

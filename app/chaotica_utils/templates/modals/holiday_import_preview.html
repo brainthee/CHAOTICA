@@ -1,0 +1,82 @@
+<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
+    <div class="modal-content">
+        <form method="post" action="{% url 'holiday_import_lib' %}" class="js-submit-modal-form">
+            {% csrf_token %}
+            <input type="hidden" name="country" value="{{ country }}">
+            <input type="hidden" name="step" value="confirm">
+            <div class="modal-header">
+                <h6 class="modal-title" id="modal-title-default">
+                    Review holidays for {{ country_name }} ({{ years|first }}&ndash;{{ years|last }})
+                </h6>
+                <button type="button" class="btn-close text-body-emphasis"
+                    data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                {% if candidates %}
+                    <div class="alert alert-phoenix-warning fs-9">
+                        Only ticked holidays are added. National holidays are ticked for you. Regional ones are not:
+                        a holiday applies to <strong>everyone</strong> in {{ country_name }}, whatever their region.
+                        This data comes from the public <a href="https://holidays.readthedocs.io/en/latest/" target="_blank" rel="noopener">holidays</a> library, so check it.
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fs-9 text-body-tertiary">{{ new_count }} new, {{ candidates|length }} in total</span>
+                        <div>
+                            <button type="button" class="btn btn-sm btn-phoenix-secondary js-holiday-pick" data-pick="all">Tick all</button>
+                            <button type="button" class="btn btn-sm btn-phoenix-secondary js-holiday-pick" data-pick="national">National only</button>
+                            <button type="button" class="btn btn-sm btn-phoenix-secondary js-holiday-pick" data-pick="none">Untick all</button>
+                        </div>
+                    </div>
+                    <table class="table table-sm align-middle fs-9 mb-0">
+                        <thead>
+                            <tr class="text-body-secondary">
+                                <th style="width:2rem;"></th>
+                                <th>Date</th>
+                                <th>Holiday</th>
+                                <th>Applies to</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for c in candidates %}
+                                <tr{% if c.exists %} class="text-body-tertiary"{% endif %}>
+                                    <td>
+                                        <input class="form-check-input" type="checkbox" name="pick" value="{{ c.key }}"
+                                            data-national="{{ c.national|yesno:'1,0' }}"
+                                            {% if c.exists %}disabled checked{% elif c.national %}checked{% endif %}>
+                                    </td>
+                                    <td class="text-nowrap">{{ c.date|date:"D j M Y" }}</td>
+                                    <td>{{ c.reason }}</td>
+                                    <td>
+                                        {% if c.exists %}
+                                            <span class="badge badge-phoenix badge-phoenix-secondary fs-10">Already added</span>
+                                        {% elif c.national %}
+                                            <span class="badge badge-phoenix badge-phoenix-primary fs-10">National</span>
+                                        {% else %}
+                                            <span class="badge badge-phoenix badge-phoenix-warning fs-10">Regional</span>
+                                            <span class="fs-10 text-body-tertiary">{{ c.subdivs|join:", " }}</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% else %}
+                    <p class="mb-0">No holidays were found for {{ country_name }}.</p>
+                {% endif %}
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-link text-danger" type="button" data-bs-dismiss="modal">Cancel</button>
+                {% if new_count %}
+                    <button class="btn btn-sm btn-primary px-5" type="submit">Add ticked holidays</button>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    $(".js-holiday-pick").on("click", function () {
+        var mode = $(this).data("pick");
+        $(this).closest("form").find("input[name=pick]:not(:disabled)").each(function () {
+            this.checked = mode === "all" || (mode === "national" && $(this).data("national") === 1);
+        });
+    });
+</script>

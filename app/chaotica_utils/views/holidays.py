@@ -21,6 +21,7 @@ from django.http import (
     JsonResponse,
 )
 import holidays
+from django_countries import countries
 from django.utils import timezone
 from django.contrib import messages
 
@@ -139,49 +140,101 @@ def holiday_delete(request, pk):
     return JsonResponse(data)
 
 
+def _holiday_candidates(country, years):
+    """Public holidays the ``holidays`` library knows for ``country``.
+
+    Returns a list of dicts sorted by date: ``date``, ``reason``, ``subdivs``
+    (empty for a national holiday, else the regions it applies to),
+    ``national`` and ``exists`` (already stored for this country), plus a
+    stable ``key`` used by the preview checkboxes.
+    """
+    found = {}
+
+    def _add(dates, subdiv):
+        for day, reason in dates.items():
+            entry = found.setdefault(
+                (day, reason), {"date": day, "reason": reason, "subdivs": [], "national": False}
+            )
+            if subdiv is None:
+                entry["national"] = True
+            elif subdiv not in entry["subdivs"]:
+                entry["subdivs"].append(subdiv)
+
+    _add(holidays.country_holidays(country, years=years), None)
+    for subdiv in holidays.country_holidays(country).subdivisions:
+        _add(holidays.country_holidays(country, subdiv=subdiv, years=years), subdiv)
+
+    existing = set(
+        Holiday.objects.filter(country=country, date__year__in=years).values_list(
+            "date", "reason"
+        )
+    )
+    out = []
+    for entry in found.values():
+        if entry["national"]:
+            # A national holiday also shows under every region: not regional.
+            entry["subdivs"] = []
+        entry["subdivs"].sort()
+        entry["exists"] = (entry["date"], entry["reason"]) in existing
+        entry["key"] = "{}::{}".format(entry["date"].isoformat(), entry["reason"])
+        out.append(entry)
+    out.sort(key=lambda e: (e["date"], e["reason"]))
+    return out
+
+
 @permission_required_or_403("chaotica_utils.add_holiday")
 def holiday_import_lib(request):
-    data = dict()
-    now = timezone.now().today()
-    years = [now.year, now.year + 1]
-    if request.method == "POST":
-        form = HolidayImportLibForm(request.POST)
-        try:
-            holidays_created = 0
-            holidays_processed = 0
-            if form.is_valid():
-                holiday_days = holidays.CountryHoliday(form.cleaned_data["country"])
-                for subdiv in holiday_days.subdivisions:
-                    dates = holidays.CountryHoliday(
-                        country=form.cleaned_data["country"], subdiv=subdiv, years=years
-                    )
-                    for hol, desc in dates.items():
-                        db_date, db_holiday_created = Holiday.objects.get_or_create(
-                            date=hol,
-                            country=form.cleaned_data["country"],
-                            reason=desc,
-                        )
-                        if db_holiday_created:
-                            holidays_created += 1
-                        holidays_processed += 1
-                        if subdiv not in db_date.subdivs:
-                            db_date.subdivs.append(subdiv)
-                            db_date.save()
-                data["form_is_valid"] = True
-        except Exception as ex:
-            data["form_is_valid"] = True
-            messages.warning(request, "Error: {}".format(str(ex)))
-        else:
-            data["form_is_valid"] = False
-            data["form_errors"] = form.errors
-    else:
-        # Send the modal
-        form = HolidayImportLibForm()
+    """Auto-add a country's public holidays in two steps.
 
+    1. Pick a country -> a preview lists every holiday for this year and next,
+       with national ones ticked and regional ones (which would apply to the
+       whole country) unticked.
+    2. Confirm -> only the ticked holidays are created.
+    """
+    data = {"form_is_valid": False}
+    today = timezone.localdate()
+    years = [today.year, today.year + 1]
+    form = HolidayImportLibForm(request.POST or None)
+    template = "modals/holiday_import_lib.html"
     context = {"form": form}
-    data["html_form"] = loader.render_to_string(
-        "modals/holiday_import_lib.html", context, request=request
-    )
+
+    if request.method == "POST" and form.is_valid():
+        country = form.cleaned_data["country"]
+        try:
+            candidates = _holiday_candidates(country, years)
+        except (NotImplementedError, KeyError) as ex:
+            form.add_error("country", "No holiday data is available for this country.")
+            logger.info("Holiday import: no data for %s (%s)", country, ex)
+        else:
+            if request.POST.get("step") == "confirm":
+                picked = set(request.POST.getlist("pick"))
+                created = 0
+                for entry in candidates:
+                    if entry["key"] not in picked or entry["exists"]:
+                        continue
+                    Holiday.objects.create(
+                        date=entry["date"],
+                        country=country,
+                        reason=entry["reason"],
+                        subdivs=entry["subdivs"],
+                    )
+                    created += 1
+                messages.success(
+                    request,
+                    "Added {} holiday(s) for {}.".format(created, countries.name(country)),
+                )
+                data["form_is_valid"] = True
+                return JsonResponse(data)
+            template = "modals/holiday_import_preview.html"
+            context = {
+                "country": country,
+                "country_name": countries.name(country),
+                "candidates": candidates,
+                "years": years,
+                "new_count": sum(1 for c in candidates if not c["exists"]),
+            }
+
+    data["html_form"] = loader.render_to_string(template, context, request=request)
     return JsonResponse(data)
 
 
