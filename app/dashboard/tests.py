@@ -265,8 +265,10 @@ class DashboardLazyTabTests(DashboardScopingTests):
         client.get(url)  # warm caches (constance, session)
         with CaptureQueriesContext(connection) as before:
             client.get(url)
-        # 52 before the split for this fixture (all-roles user).
-        self.assertLessEqual(len(before.captured_queries), 52)
+        # 52 before the split for this fixture (all-roles user), +1 since the
+        # Organisational Units menu item checks for a unit role (so a lead with
+        # no site role sees it).
+        self.assertLessEqual(len(before.captured_queries), 53)
         for i in range(10):
             Phase.objects.create(
                 job=self.job, title="More {}".format(i),

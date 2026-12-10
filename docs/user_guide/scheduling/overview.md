@@ -36,6 +36,7 @@ Only **Schedulers** and **Managers** schedule. Everyone else — including **Ser
 - **Project** and **Internal** time have their own colours; **onsite** delivery is shaded differently to remote.
 - **Weekends and holidays** are lightly shaded; the current day is highlighted.
 - **Faded** blocks are out‑of‑scope context on a job/phase view (see the note above) and can't be edited from there.
+- **Busy** / **Unavailable** grey blocks are someone's time you aren't allowed to see the details of — for example, what a person borrowed from another unit is doing for that unit. You see *that* they're booked (so gaps can be trusted), not what on. The same applies in clash warnings, the change history, live updates, a team's debrief, a person's profile schedule, the schedule exports and the API. You see the details when the booking is yours, when you can open the job it's on, or when you can view that person's schedule — unless the work is in another [silo](../organisational_units/categories_and_silos.md), when it's Busy too.
 
 ## Getting around
 
@@ -91,7 +92,7 @@ Edits, drags and resizes run the **same overlap check as booking**: landing on s
 
 ## Clearing a range
 
-The right‑click **Clear range** (and the sidebar **Clear** tool on job/phase pages) shows a confirmation listing exactly what will be removed before anything is deleted. On job/phase pages you can also clear by **all / a specific user / a specific role**. Slots managed in RM are kept, and the confirmation says how many.
+The right‑click **Clear range** (and the sidebar **Clear** tool on job/phase pages) shows a confirmation listing exactly what will be removed before anything is deleted. On job/phase pages you can also clear by **all / a specific user / a specific role**. Slots managed in RM are kept, and the confirmation says how many. Bookings on work you can't schedule (another unit's job someone is borrowed for) are kept too, and counted in the confirmation. With unit silos on, so are comments written under another silo: they aren't listed, only counted ("comments from another team will be kept"). Slots and comments for someone in no unit, or on a project with no unit, need a site-wide scheduler.
 
 ## Management tools (job & phase schedules)
 

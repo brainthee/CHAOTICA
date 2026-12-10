@@ -15,6 +15,7 @@ from ....models import (
     ServiceCategory,
     Skill,
     SkillCategory,
+    UnitCategory,
     UserSkill,
 )
 from ....selectors.catalogue import (
@@ -38,6 +39,7 @@ from ..serializers import (
     SkillMatrixSerializer,
     ServiceSerializer,
     ServiceCategorySerializer,
+    UnitCategorySerializer,
     SkillCategorySerializer,
     SkillDetailSerializer,
     SkillSerializer,
@@ -74,6 +76,20 @@ class ServiceCategoryViewSet(BaseReadOnlyAPIViewSet):
 
     def get_base_queryset(self):
         return ServiceCategory.objects.all()
+
+
+class UnitCategoryViewSet(BaseReadOnlyAPIViewSet):
+    """Org-unit categories. Reference data: units (and so their grouping) are
+    visible to all authenticated users (D8)."""
+
+    serializer_class = UnitCategorySerializer
+    policy_scope = None  # reference data
+    ordering = ("order", "name", "pk")
+    ordering_fields = ("order", "name")
+    search_fields = ("name",)
+
+    def get_base_queryset(self):
+        return UnitCategory.objects.all()
 
 
 class SkillViewSet(BaseReadOnlyAPIViewSet):

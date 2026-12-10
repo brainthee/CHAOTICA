@@ -1,3 +1,4 @@
+from django.contrib.auth.decorators import login_not_required
 """
 Honeypot / canary "web shell" easter egg.
 
@@ -97,6 +98,8 @@ def _enabled():
     return bool(getattr(config, "FAKE_HONEYPOT_ENABLED", False))
 
 
+# Bait for scanners, so it must answer them.
+@login_not_required
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
 def fake_shell(request):

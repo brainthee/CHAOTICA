@@ -20,6 +20,11 @@
           <li>
             <button class="dropdown-item js-load-modal-form" data-url="{% url 'user_assign_global_role' u.email %}">Assign Global Role</button>
           </li>
+          {% if request.user.is_superuser or perms.chaotica_utils.manage_user and perms.jobtracker.view_all_silos %}
+            <li>
+              <button class="dropdown-item js-load-modal-form" data-url="{% url 'user_silo_access' u.email %}">Access to all silos</button>
+            </li>
+          {% endif %}
           <li>
             {% if u != request.user %}
               {% comment %}Don't enable disabling ourselves...{% endcomment %}

@@ -1,3 +1,5 @@
+import contextlib
+import contextvars
 from django.db import models
 from django.core.validators import MinValueValidator
 from django.db.models import F, Q, Count, Prefetch
@@ -14,6 +16,7 @@ from simple_history.models import HistoricalRecords
 from guardian.shortcuts import (
     assign_perm,
     remove_perm,
+    get_perms,
     get_user_perms,
     get_users_with_perms,
 )
@@ -32,7 +35,7 @@ import logging
 from django.templatetags.static import static
 from django_bleach.models import BleachField
 from django.db.models.functions import Lower
-from django.db.models.signals import m2m_changed
+from django.db.models.signals import m2m_changed, post_delete, pre_delete
 from django.dispatch import receiver
 from django.contrib.auth.models import Permission
 from collections import defaultdict
@@ -48,6 +51,70 @@ def get_media_image_file_path(instance, filename):
     ext = filename.split(".")[-1]
     filename = "%s.%s" % (uuid.uuid4(), ext)
     return os.path.join("media/images", filename)
+
+
+class UnitCategory(models.Model):
+    """A group of org units, e.g. "Incident Response" or "Pentest".
+
+    A category can be **siloed**: what its units' people are working on is
+    shown only inside the category (to everyone else it's Busy - see
+    docs/planning/unit_silos.md). Units inherit ``is_siloed`` and
+    ``share_schedules`` unless they override them
+    (``OrganisationalUnit.silo_mode`` / ``share_schedules_mode``).
+    """
+
+    name = models.CharField(max_length=100, unique=True)
+    slug = models.SlugField(null=False, default="", unique=True)
+    description = models.TextField(blank=True, default="")
+    order = models.PositiveIntegerField(
+        default=0, help_text="Lower numbers are listed first (ties sort by name)."
+    )
+    is_siloed = models.BooleanField(
+        default=False,
+        verbose_name="Is siloed",
+        help_text="Work booked in this category's units is shown only to people "
+        "in the category (and those allowed to see all silos). Everyone else "
+        "sees it as Busy.",
+    )
+    share_schedules = models.BooleanField(
+        default=False,
+        verbose_name="Share schedules across the category",
+        help_text="People who can see member schedules in one of this "
+        "category's units see the schedules of all its units.",
+    )
+    history = HistoricalRecords()
+
+    #: Slugs that would collide with the category routes.
+    RESERVED_SLUGS = {"create"}
+
+    class Meta:
+        verbose_name_plural = "Unit categories"
+        ordering = ["order", Lower("name")]
+        permissions = (
+            # Granted per user, never bundled into a role (D3).
+            ("view_all_silos", "Can see work across all silos"),
+        )
+
+    def __str__(self):
+        return self.name
+
+    def get_absolute_url(self):
+        return reverse("unitcategory_detail", kwargs={"slug": self.slug})
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = unique_slug_generator(self, self.name)
+            if self.slug in self.RESERVED_SLUGS:
+                self.slug = unique_slug_generator(self, "{} category".format(self.name))
+        return super().save(*args, **kwargs)
+
+
+class InheritMode(models.TextChoices):
+    """A unit setting that follows its category unless overridden."""
+
+    INHERIT = "inherit", "Inherit from category"
+    ON = "on", "On"
+    OFF = "off", "Off"
 
 
 class OrganisationalUnit(SoftDeleteModel):
@@ -98,6 +165,28 @@ class OrganisationalUnit(SoftDeleteModel):
         settings.AUTH_USER_MODEL,
         related_name="units_lead",
         blank=True,
+    )
+    category = models.ForeignKey(
+        UnitCategory,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="units",
+        help_text="Optional. Units are grouped by category, and a category's "
+        "visibility settings apply to its units.",
+    )
+    silo_mode = models.CharField(
+        max_length=8,
+        choices=InheritMode.choices,
+        default=InheritMode.INHERIT,
+        verbose_name="Siloed",
+        help_text="Whether this unit's work is shown only inside its silo.",
+    )
+    share_schedules_mode = models.CharField(
+        max_length=8,
+        choices=InheritMode.choices,
+        default=InheritMode.INHERIT,
+        verbose_name="Share schedules across the category",
     )
     service_categories = models.ManyToManyField(
         "jobtracker.ServiceCategory",
@@ -205,7 +294,9 @@ class OrganisationalUnit(SoftDeleteModel):
         roles = OrganisationalUnitRole.objects.all()
         if user.is_superuser:
             return roles
-        lacking = self.PRIVILEGED_PERMS - set(get_user_perms(user, self))
+        # get_perms (not get_user_perms): a grant via a group's object perms
+        # counts, as it does for has_perm.
+        lacking = self.PRIVILEGED_PERMS - set(get_perms(user, self))
         return roles.exclude(permissions__codename__in=lacking).distinct()
 
     def sync_permissions(self, users=None):
@@ -221,10 +312,22 @@ class OrganisationalUnit(SoftDeleteModel):
         full sync is a handful of queries regardless of member count.
         """
         # Target member pks. ``self.members.all()`` (not filtered on left_date)
-        # matches the old behaviour so members who have left still get their
-        # stale permissions cleared.
+        # so members who have left get their stale permissions cleared. A full
+        # sync also targets anyone still holding a permission on the unit
+        # without a membership (e.g. one deleted outright), so it's revoked.
         if users is None:
             target_ids = set(self.members.all().values_list("member__pk", flat=True))
+            from django.contrib.contenttypes.models import ContentType
+            from guardian.utils import get_user_obj_perms_model
+
+            target_ids |= set(
+                get_user_obj_perms_model()
+                .objects.filter(
+                    content_type=ContentType.objects.get_for_model(self),
+                    object_pk=str(self.pk),
+                )
+                .values_list("user_id", flat=True)
+            )
         else:
             target_ids = {getattr(u, "pk", u) for u in users}
         if not target_ids:
@@ -321,7 +424,13 @@ class OrganisationalUnit(SoftDeleteModel):
             )
             # A lead who'd left the unit rejoins it.
             membership.reopen()
-            membership.roles.add(management_role)
+            if not membership.roles.filter(pk=management_role.pk).exists():
+                # Remember it came with being a lead, so only it goes when
+                # they stop being one (a role given deliberately stays).
+                membership.roles.add(management_role)
+                OrganisationalUnitMember.objects.filter(pk=membership.pk).update(
+                    manage_role_from_lead=True
+                )
         # roles.add() doesn't trigger the member save() resync, so do it once here.
         self.sync_permissions()
 
@@ -483,6 +592,23 @@ class OrganisationalUnit(SoftDeleteModel):
             self.slug = unique_slug_generator(self, self.name)
             self.save()
         return reverse("organisationalunit_detail", kwargs={"slug": self.slug})
+
+    def _effective(self, mode, category_flag):
+        if mode == InheritMode.ON:
+            return True
+        if mode == InheritMode.OFF:
+            return False
+        return bool(self.category_id and getattr(self.category, category_flag))
+
+    @property
+    def effective_is_siloed(self):
+        """Whether this unit is siloed: its own setting, else its category's."""
+        return self._effective(self.silo_mode, "is_siloed")
+
+    @property
+    def effective_share_schedules(self):
+        """Whether schedules are shared across this unit's category."""
+        return self._effective(self.share_schedules_mode, "share_schedules")
 
     def get_avatar_url(self):
         if self.image:
@@ -1030,6 +1156,11 @@ class OrganisationalUnitMember(models.Model):
         null=True,
         blank=True,
     )
+    manage_role_from_lead = models.BooleanField(
+        default=False,
+        help_text="The management role was added because the member is a lead "
+        "(so it goes again when they stop being one).",
+    )
     history = HistoricalRecords()
 
     class Meta:
@@ -1273,11 +1404,35 @@ class OrganisationalUnitSupportTemplateMember(models.Model):
     dispatch_uid="sync_lead_memberships",
 )
 def sync_lead_memberships(sender, instance, action, **kwargs):
-    """Grant manager rights to leads whenever the ``leads`` M2M changes.
+    """Grant manager rights to leads whenever the ``leads`` M2M changes, and
+    take them back when someone stops being a lead.
 
     Covers every path that assigns a lead (edit form, setup wizard, admin,
     demo data, shell) - not just unit creation.
     """
+    if action == "pre_clear":
+        # pk_set is None on clear: note who's losing the lead so post_clear
+        # can revoke it.
+        if isinstance(instance, OrganisationalUnit):
+            instance._cleared_leads = [
+                (instance.pk, uid) for uid in instance.leads.values_list("pk", flat=True)
+            ]
+        else:
+            instance._cleared_leads = [
+                (unit_pk, instance.pk)
+                for unit_pk in instance.units_lead.values_list("pk", flat=True)
+            ]
+        return
+    if action in ("post_remove", "post_clear"):
+        if action == "post_clear":
+            pairs = getattr(instance, "_cleared_leads", [])
+        elif isinstance(instance, OrganisationalUnit):
+            pairs = [(instance.pk, uid) for uid in kwargs.get("pk_set") or []]
+        else:
+            pairs = [(unit_pk, instance.pk) for unit_pk in kwargs.get("pk_set") or []]
+        for unit_pk, user_pk in pairs:
+            revoke_lead_management_role(unit_pk, user_pk)
+        return
     if action != "post_add":
         return
     if isinstance(instance, OrganisationalUnit):
@@ -1288,3 +1443,97 @@ def sync_lead_memberships(sender, instance, action, **kwargs):
             pk__in=kwargs.get("pk_set") or []
         ):
             unit.ensure_lead_memberships()
+
+
+def revoke_lead_management_role(unit_pk, user_pk):
+    """Someone stopped being a lead: drop the management role being a lead
+    gave them (P2), so it doesn't linger or come back when they rejoin."""
+    membership = OrganisationalUnitMember.objects.filter(
+        unit_id=unit_pk, member_id=user_pk, manage_role_from_lead=True
+    ).first()
+    if membership is None:
+        return  # not a role being a lead gave them: it stays
+    OrganisationalUnitMember.objects.filter(pk=membership.pk).update(
+        manage_role_from_lead=False
+    )
+    management_roles = OrganisationalUnitRole.objects.filter(manage_role=True)
+    # roles.remove() resyncs via sync_membership_roles below.
+    membership.roles.remove(*management_roles)
+
+
+_role_sync_deferred = contextvars.ContextVar("unit_role_sync_deferred", default=False)
+
+
+@contextlib.contextmanager
+def deferred_role_sync():
+    """Skip the per-change resync below (a bulk import that calls
+    ``sync_permissions()`` once when it's done)."""
+    token = _role_sync_deferred.set(True)
+    try:
+        yield
+    finally:
+        _role_sync_deferred.reset(token)
+
+
+@receiver(
+    m2m_changed,
+    sender=OrganisationalUnitMember.roles.through,
+    dispatch_uid="sync_membership_roles",
+)
+def sync_membership_roles(sender, instance, action, reverse, **kwargs):
+    """Resync permissions whenever a membership's roles change, however they
+    were changed (views, API, admin, shell) - not only where a view
+    remembered to call ``sync_permissions`` (P2)."""
+    if _role_sync_deferred.get():
+        return
+    if action == "pre_clear" and reverse:
+        # ``instance`` is a role; remember its memberships before they go.
+        instance._cleared_memberships = list(
+            instance.organisationalunitmember_set.values_list("pk", flat=True)
+        )
+        return
+    if action not in ("post_add", "post_remove", "post_clear"):
+        return
+    if not reverse:
+        instance.unit.sync_permissions(users=[instance.member_id])
+        return
+    if action == "post_clear":
+        membership_pks = getattr(instance, "_cleared_memberships", [])
+    else:
+        membership_pks = kwargs.get("pk_set") or []
+    for unit_id, member_id in OrganisationalUnitMember.objects.filter(
+        pk__in=membership_pks
+    ).values_list("unit_id", "member_id"):
+        unit = OrganisationalUnit.objects.filter(pk=unit_id).first()
+        if unit is not None:  # not a soft-deleted unit
+            unit.sync_permissions(users=[member_id])
+
+
+@receiver(
+    post_delete,
+    sender=OrganisationalUnitMember,
+    dispatch_uid="revoke_deleted_membership_perms",
+)
+def revoke_deleted_membership_perms(sender, instance, **kwargs):
+    """A membership deleted outright (not just left) loses its permissions."""
+    unit = OrganisationalUnit.objects.filter(pk=instance.unit_id).first()
+    if unit is not None:
+        unit.sync_permissions(users=[instance.member_id])
+
+
+@receiver(pre_delete, sender=OrganisationalUnitRole, dispatch_uid="role_delete_note_holders")
+def _note_role_holders(sender, instance, **kwargs):
+    # Deleting a role drops its membership rows without m2m_changed: remember
+    # who held it so they can be resynced once it's gone.
+    instance._held_by = list(
+        instance.organisationalunitmember_set.values_list("unit_id", "member_id")
+    )
+
+
+@receiver(post_delete, sender=OrganisationalUnitRole, dispatch_uid="role_delete_resync")
+def _resync_after_role_delete(sender, instance, **kwargs):
+    by_unit = {}
+    for unit_id, member_id in getattr(instance, "_held_by", []):
+        by_unit.setdefault(unit_id, []).append(member_id)
+    for unit in OrganisationalUnit.objects.filter(pk__in=by_unit):
+        unit.sync_permissions(users=by_unit[unit.pk])

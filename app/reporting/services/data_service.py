@@ -160,9 +160,32 @@ class DataService:
                 # full-access roles above.
                 return queryset.none()
 
+        # Restricted clients (and their jobs / phases) only for people
+        # involved with them - cross-org reporting accounts included (D7).
+        from jobtracker.silo import restricted_clients_apply, visible_clients
+
+        if restricted_clients_apply(user):
+            from jobtracker.models import Client
+
+            hidden = Client.all_objects.exclude(
+                pk__in=visible_clients(user, Client.all_objects.all()).values('pk')
+            ).values('pk')
+            if model_class is Client:
+                queryset = queryset.exclude(pk__in=hidden)
+            elif 'client' in field_names:
+                queryset = queryset.exclude(client__in=hidden)
+            elif 'job' in field_names:
+                queryset = queryset.exclude(job__client__in=hidden)
+            elif 'phase' in field_names:
+                queryset = queryset.exclude(phase__job__client__in=hidden)
+
         # Always exclude restricted engagements for non-superusers (including
         # cross-org reporting accounts).
-        if 'is_restricted' in field_names:
+        # (Client.is_restricted is the client restriction, handled above;
+        # Job.is_restricted is protective marking.)
+        if model_class.__name__ == 'Client':
+            pass
+        elif 'is_restricted' in field_names:
             queryset = queryset.exclude(is_restricted=True)
         elif 'job' in field_names:
             queryset = queryset.exclude(job__is_restricted=True)

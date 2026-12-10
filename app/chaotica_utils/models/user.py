@@ -713,7 +713,16 @@ class User(AbstractUser):
             data.append(slot_json)
         return data
 
-    def get_timeslots(self, start=None, end=None, selected_phases=[]):
+    def get_timeslots(self, start=None, end=None, selected_phases=[], viewer=None):
+        """This person's bookings as scheduler JSON. With ``viewer`` (someone
+        else looking), bookings they may not see the details of are reduced
+        to Busy / Unavailable (``SlotDetailVisibility``)."""
+        from jobtracker.schedule_history import redact_schedule_json
+        from jobtracker.utils import SlotDetailVisibility
+
+        vis = None
+        if viewer is not None and viewer.pk != self.pk:
+            vis = SlotDetailVisibility(viewer, people=[self.pk])
         data = []
         today = timezone.now().today()
         start_of_week = today - timedelta(days=today.weekday())
@@ -723,10 +732,22 @@ class User(AbstractUser):
         end = end or end_of_week
 
         slots = self.timeslots.filter(end__gte=start, start__lte=end).prefetch_related(
-            "phase", "phase__job", "rm_inbound__record"
+            "phase",
+            "phase__job",
+            "phase__job__unit__category",
+            "phase__job__client",
+            "project__unit__category",
+            "slot_type",
+            "rm_inbound__record",
         )
+        if vis is not None:
+            slots = list(slots)
+            vis.prime(slots)
         for slot in slots:
             slot_json = slot.get_schedule_json()
+            if vis is not None and not vis.sees(slot):
+                data.append(redact_schedule_json(slot_json, vis.hidden_label(slot)))
+                continue
             if selected_phases:
                 if slot.phase and (
                     slot.phase not in selected_phases
@@ -805,7 +826,8 @@ class User(AbstractUser):
         return queryset
 
     def clear_timeslots_in_range(
-        self, start_date, end_date, respect_working_hours=True, slot_type_pks=None
+        self, start_date, end_date, respect_working_hours=True, slot_type_pks=None,
+        exclude_pks=None,
     ):
         """
         Clear timeslots in a date range for the user.
@@ -817,6 +839,8 @@ class User(AbstractUser):
             slot_type_pks (list|None): if given, only clear slots whose
                 slot_type is in this list (e.g. delivery/project only) — used
                 for the "destructive" schedule mode so leave/internal are kept.
+            exclude_pks (iterable|None): slots to leave alone (e.g. ones the
+                person clearing may not schedule).
 
         Returns:
             tuple: (affected_timeslots, created_timeslots) - Lists of affected and newly created timeslots
@@ -863,6 +887,8 @@ class User(AbstractUser):
         ).exclude(TimeSlot.rm_managed_q())
         if slot_type_pks is not None:
             queryset = queryset.filter(slot_type_id__in=slot_type_pks)
+        if exclude_pks:
+            queryset = queryset.exclude(pk__in=list(exclude_pks))
 
         # Process each overlapping timeslot
         with transaction.atomic():
@@ -1015,7 +1041,7 @@ class User(AbstractUser):
         return affected_timeslots, created_timeslots
 
     def clear_timeslot_comments_in_range(
-        self, start_date, end_date, respect_working_hours=True
+        self, start_date, end_date, respect_working_hours=True, exclude_pks=None
     ):
         """
         Clear timeslots in a date range for the user.
@@ -1031,7 +1057,16 @@ class User(AbstractUser):
         from django.utils import timezone
         from django.db import transaction
         from jobtracker.models import TimeSlotComment
-        from django.forms.models import model_to_dict
+
+        def _comment_fields(comment):
+            # The pieces keep everything but the dates. By attname, so the
+            # foreign keys (author, unit) copy as ids: model_to_dict gives
+            # them under the field name, which create() rejects.
+            return {
+                f.attname: getattr(comment, f.attname)
+                for f in comment._meta.concrete_fields
+                if not f.primary_key and f.name not in ("start", "end", "user")
+            }
 
         # Ensure we have datetime objects with proper timezone
         tz = timezone.get_current_timezone()
@@ -1058,6 +1093,9 @@ class User(AbstractUser):
 
         # Find timeslots that overlap with the range
         queryset = self.timeslot_comments.filter(start__lt=end_date, end__gt=start_date)
+        if exclude_pks:
+            # Comments the clearer can't see (another silo's) are left alone.
+            queryset = queryset.exclude(pk__in=exclude_pks)
 
         # Process each overlapping timeslot
         with transaction.atomic():
@@ -1067,9 +1105,7 @@ class User(AbstractUser):
                 # Case 1: Slot starts before range and ends after range (completely encompasses)
                 if slot.start < start_date and slot.end > end_date:
                     # Create two new slots: one before and one after the range
-                    slot_data = model_to_dict(
-                        slot, exclude=["id", "start", "end", "user"]
-                    )
+                    slot_data = _comment_fields(slot)
 
                     # For the "before" slot, adjust the end time to working hours if needed
                     adjusted_end = self.adjust_to_working_hours(
@@ -1110,9 +1146,7 @@ class User(AbstractUser):
                 # Case 2: Slot starts before range and ends within or at the end of range
                 elif slot.start < start_date and slot.end <= end_date:
                     # Create one new slot before the range
-                    slot_data = model_to_dict(
-                        slot, exclude=["id", "start", "end", "user"]
-                    )
+                    slot_data = _comment_fields(slot)
 
                     # Adjust the end time to working hours if needed
                     adjusted_end = self.adjust_to_working_hours(
@@ -1149,9 +1183,7 @@ class User(AbstractUser):
                         slot.delete()
                     else:
                         # Create one new slot after the range
-                        slot_data = model_to_dict(
-                            slot, exclude=["id", "start", "end", "user"]
-                        )
+                        slot_data = _comment_fields(slot)
 
                         after_slot = TimeSlotComment.objects.create(
                             user=slot.user,

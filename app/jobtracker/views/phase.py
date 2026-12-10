@@ -4,6 +4,8 @@ from django.urls import reverse
 from django.http import HttpResponseRedirect, HttpResponseBadRequest, JsonResponse
 from django.template import loader
 from django.views import View
+from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_http_methods
 from django.db.models import Q
 from django.contrib import messages
 from django.views.generic.detail import DetailView
@@ -113,6 +115,11 @@ class PhaseDetailView(
     def get_context_data(self, **kwargs):
         context = super(PhaseDetailView, self).get_context_data(**kwargs)
 
+        from .visibility import can_audit_visibility
+
+        context["can_audit_visibility"] = can_audit_visibility(
+            self.request.user, context["phase"].job
+        )
         context["entity_type"] = "Phase"
         context["entity_id"] = context["phase"].id
 
@@ -415,7 +422,7 @@ def phase_schedule_export(request, job_slug, slug):
     )
 
 
-class PhaseScheduleView(UnitPermissionRequiredMixin, PhaseBaseView, DetailView):
+class PhaseScheduleView(JobPermissionRequiredMixin, PhaseBaseView, DetailView):
     """Renders the schedule for the job"""
 
     template_name = "jobtracker/phase_schedule.html"
@@ -745,8 +752,13 @@ def phase_edit_delivery(request, job_slug, slug):
     return HttpResponseRedirect(back)
 
 
+@login_required
+@require_http_methods(["GET", "POST"])
 def phase_feedback_edit(request, job_slug, slug, pk):
-    feedback = get_object_or_404(Feedback, pk=pk, phase__slug=slug, author=request.user)
+    # Only the author may change their own feedback.
+    feedback = get_object_or_404(
+        Feedback, pk=pk, phase__slug=slug, phase__job__slug=job_slug, author=request.user
+    )
 
     data = dict()
     if request.method == "POST":
@@ -766,8 +778,13 @@ def phase_feedback_edit(request, job_slug, slug, pk):
     return JsonResponse(data)
 
 
+@login_required
+@require_http_methods(["GET", "POST"])
 def phase_feedback_delete(request, job_slug, slug, pk):
-    feedback = get_object_or_404(Feedback, pk=pk, phase__slug=slug, author=request.user)
+    # Only the author may change their own feedback.
+    feedback = get_object_or_404(
+        Feedback, pk=pk, phase__slug=slug, phase__job__slug=job_slug, author=request.user
+    )
     context = {}
 
     data = dict()
@@ -1580,7 +1597,7 @@ def _assistant_scoped_pool(request):
     from ..utils import _filter_users_on_query
     from ..forms import SchedulerFilter
 
-    filter_form = SchedulerFilter(request.GET)
+    filter_form = SchedulerFilter(request.GET, user=request.user)
     filter_form.is_valid()  # populates cleaned_data; all fields are optional
     cleaned = filter_form.cleaned_data or {}
     return _filter_users_on_query(request, cleaned), filter_form

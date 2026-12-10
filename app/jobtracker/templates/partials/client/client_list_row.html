@@ -1,6 +1,7 @@
 <tr>
   <td class="align-middle time white-space-nowrap ps-0 name">
     <a class="fw-bold name fs-8" href="{{ client.get_absolute_url }}">{{ client }}</a>
+    {% if client.is_restricted %}<span class="badge badge-phoenix badge-phoenix-danger fs-10 ms-1" title="Restricted client" aria-label="Restricted client"><span class="fa-solid fa-lock"></span></span>{% endif %}
   </td>
 
   <td class="align-middle white-space-nowrap client ps-3 ams">

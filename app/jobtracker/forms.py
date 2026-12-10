@@ -5,6 +5,7 @@ from django.utils import timezone
 from django.urls import reverse
 from django.template.defaultfilters import floatformat
 from .models import (
+    UnitCategory,
     Contact,
     ServiceCategory,
     FrameworkAgreement,
@@ -415,14 +416,65 @@ class SchedulerFilter(forms.Form):
         required=False,
     )
 
+    # Filter fields naming work, and the policy rule that decides which of a
+    # submitted selection the viewer may use.
+    _SCOPED_CHOICES = (
+        ("jobs", "job.view", "Job"),
+        ("phases", "phase.view", "Phase"),
+        ("projects", "project.view", "Project"),
+    )
+
+    def _drop_unviewable_choices(self, user):
+        """Only jobs / phases / projects the viewer may see survive, so a
+        crafted ?jobs=<pk> can't echo (or filter by) someone else's work.
+
+        Done on the submitted values rather than the field querysets: the
+        policy querysets can't be pickled, and django-select2 caches fields."""
+        from .policy import PolicyContext
+
+        policy = PolicyContext(user)
+        data = self.data.copy()
+        changed = False
+        for field, action, model_name in self._SCOPED_CHOICES:
+            raw = data.getlist(field) if hasattr(data, "getlist") else data.get(field) or []
+            if not isinstance(raw, (list, tuple)):
+                raw = [raw]
+            ids = [v for v in raw if str(v).strip().isdigit()]
+            if not raw:
+                continue
+            model = self.fields[field].queryset.model
+            allowed = {
+                str(pk)
+                for pk in policy.scope(action, model.objects.filter(pk__in=ids)).values_list("pk", flat=True)
+            }
+            keep = [v for v in raw if str(v) in allowed]
+            if len(keep) != len(raw):
+                changed = True
+                if hasattr(data, "setlist"):
+                    data.setlist(field, keep)
+                else:
+                    data[field] = keep
+        if changed:
+            self.data = data
+
     def __init__(self, *args, user=None, **kwargs):
         super(SchedulerFilter, self).__init__(*args, **kwargs)
+        if user is not None and self.is_bound:
+            self._drop_unviewable_choices(user)
         # When rendering for a user, only offer/echo clients they may view (the
         # feeds bind without a user: there the field only narrows the people
         # list, which is already clamped to the viewer's schedule scope).
         if user is not None:
-            self.fields["clients"].queryset = get_objects_for_user(
-                user, "jobtracker.view_client", Client, accept_global_perms=True
+            from .silo import visible_clients
+
+            self.fields["clients"].queryset = visible_clients(
+                user,
+                get_objects_for_user(
+                    user, "jobtracker.view_client", Client, accept_global_perms=True
+                ),
+            )
+            self.fields["onboarded_to"].queryset = visible_clients(
+                user, self.fields["onboarded_to"].queryset
             )
         self.helper = FormHelper(self)
         self.helper.form_method = "get"
@@ -793,8 +845,10 @@ class InlineBillingCodeForm(forms.ModelForm):
     def clean_client(self):
         client = self.cleaned_data.get("client")
         if client and self.user is not None and not self.user.is_superuser:
-            allowed = get_objects_for_user(
-                self.user, "jobtracker.view_client", Client
+            from .silo import visible_clients
+
+            allowed = visible_clients(
+                self.user, get_objects_for_user(self.user, "jobtracker.view_client", Client)
             )
             if not allowed.filter(pk=client.pk).exists():
                 raise forms.ValidationError(
@@ -2026,6 +2080,39 @@ def apply_status_lock(form, changeable_fields):
             form.fields[name].disabled = True
 
 
+def limit_client_choices(form, user=None, field="client"):
+    """Only clients ``user`` (default: the current request's user) may see
+    are valid choices - a restricted client's pk is refused, not accepted
+    as if it were any other (D7)."""
+    from chaotica_utils.middleware.common import get_current_user
+    from .silo import visible_clients
+
+    user = user or get_current_user()
+    if field in form.fields and user is not None:
+        qs = form.fields[field].queryset
+        allowed = visible_clients(user, qs)
+        current = getattr(getattr(form, "instance", None), field + "_id", None)
+        if current:
+            # The record's own client stays valid: someone who may open it
+            # (e.g. a direct grant on the job) can save it unchanged.
+            from django.db.models import Q
+
+            allowed = qs.filter(Q(pk__in=allowed.values("pk")) | Q(pk=current))
+        form.fields[field].queryset = allowed
+
+
+def units_user_can_add_jobs_to(user):
+    """Units where ``user`` is a current member (not a leaver) with a role
+    granting ``can_add_job`` (P1: leavers keep no say over their old unit)."""
+    return OrganisationalUnit.objects.filter(
+        pk__in=user.unit_memberships.filter(
+            left_date__isnull=True, roles__permissions__codename="can_add_job"
+        )
+        .values_list("unit")
+        .distinct()
+    )
+
+
 class JobForm(forms.ModelForm):
     account_manager = forms.ModelChoiceField(
         queryset=User.objects.filter(is_active=True),
@@ -2129,13 +2216,13 @@ class JobForm(forms.ModelForm):
         # Set fields not in CHANGEABLE_FIELDS to readonly
         apply_status_lock(self, JobStatuses.CHANGEABLE_FIELDS[self.instance.status][1])
 
-        self.fields["unit"].queryset = OrganisationalUnit.objects.filter(
-            pk__in=self.user.unit_memberships.filter(
-                roles__permissions__codename="can_add_job"
+        self.fields["unit"].queryset = units_user_can_add_jobs_to(self.user)
+        if "client" in self.fields:
+            from .silo import visible_clients
+
+            self.fields["client"].queryset = visible_clients(
+                self.user, self.fields["client"].queryset
             )
-            .values_list("unit")
-            .distinct()
-        )
 
     def clean(self):
         cleaned = super().clean()
@@ -2644,13 +2731,13 @@ class JobDetailsSectionForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.helper = FormHelper(self)
         self.helper.form_tag = False
-        self.fields["unit"].queryset = OrganisationalUnit.objects.filter(
-            pk__in=self.user.unit_memberships.filter(
-                roles__permissions__codename="can_add_job"
+        self.fields["unit"].queryset = units_user_can_add_jobs_to(self.user)
+        if "client" in self.fields:
+            from .silo import visible_clients
+
+            self.fields["client"].queryset = visible_clients(
+                self.user, self.fields["client"].queryset
             )
-            .values_list("unit")
-            .distinct()
-        )
         apply_status_lock(self, JobStatuses.CHANGEABLE_FIELDS[self.instance.status][1])
         self.helper.layout = Layout(
             Row(Div(Field("title"), css_class="col-12"), css_class="g-3"),
@@ -2736,6 +2823,7 @@ class JobContactsSectionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         self.user = kwargs.pop("user")
         super().__init__(*args, **kwargs)
+        limit_client_choices(self, self.user)
         self.helper = FormHelper(self)
         self.helper.form_tag = False
         # POCs belong to the job's client.
@@ -2964,8 +3052,10 @@ class MergeClientForm(forms.Form):
             # Restrict validatable choices to clients the user can see (matching
             # the autocomplete's view_client scope). The view still re-checks
             # change/delete perms on the target and reports a friendly error.
-            self.fields["client_to_merge"].queryset = get_objects_for_user(
-                user, "jobtracker.view_client", Client
+            from .silo import visible_clients
+
+            self.fields["client_to_merge"].queryset = visible_clients(
+                user, get_objects_for_user(user, "jobtracker.view_client", Client)
             )
         self.helper = FormHelper(self)
         self.helper.form_tag = False
@@ -3015,15 +3105,56 @@ class ClientForm(forms.ModelForm):
         ),
     )
 
+    #: Lifting a restriction exposes the client to everyone: only people who
+    #: can assign its account managers (or superusers) may. Anyone editing a
+    #: client may restrict it.
+    UNRESTRICT_PERM = "jobtracker.assign_account_managers_client"
+
     def __init__(self, *args, **kwargs):
+        self.user = kwargs.pop("user", None)
         super(ClientForm, self).__init__(*args, **kwargs)
         self.helper = FormHelper(self)
+        self.can_unrestrict = bool(self.user and self.user.has_perm(self.UNRESTRICT_PERM))
+        if self.instance.pk and self.instance.is_restricted and not self.can_unrestrict:
+            self.fields["is_restricted"].disabled = True
+            self.fields["is_restricted"].help_text = (
+                "Only people who can assign this client's account managers can lift "
+                "the restriction."
+            )
         self.fields["name"].label = False
         self.fields["short_name"].label = False
         self.fields["specific_requirements"].label = False
         self.fields["specific_reporting_requirements"].label = False
         self.fields["account_managers"].label = False
         self.fields["tech_account_managers"].label = False
+        # Not "Restricted": that's a job's protective marking.
+        self.fields["is_restricted"].label = "Restricted client"
+
+    def clean(self):
+        cleaned = super().clean()
+        if (
+            cleaned.get("is_restricted")
+            and not (self.instance.pk and self.instance.is_restricted)
+            and self.user is not None
+        ):
+            from .silo import involved_client_ids, restricted_clients_apply
+
+            if not restricted_clients_apply(self.user):
+                return cleaned  # silos off (nothing is hidden) or a superuser
+
+            managers = set(cleaned.get("account_managers") or ()) | set(
+                cleaned.get("tech_account_managers") or ()
+            )
+            involved = self.instance.pk and self.instance.pk in involved_client_ids(self.user)
+            if self.user not in managers and not involved:
+                # Restricting hides the client from everyone not involved with
+                # it: the person doing it would lose it straight away.
+                self.add_error(
+                    "is_restricted",
+                    "Add yourself as an account manager (or tech account manager) to "
+                    "restrict this client, or you won't be able to see it afterwards.",
+                )
+        return cleaned
 
     class Meta:
         model = Client
@@ -3034,6 +3165,7 @@ class ClientForm(forms.ModelForm):
             "specific_requirements",
             "account_managers",
             "tech_account_managers",
+            "is_restricted",
         ]
 
 
@@ -3776,6 +3908,18 @@ class ImportUnitMembersForm(forms.Form):
         return csv_file
 
 
+class UnitCategoryForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.helper = FormHelper(self)
+        self.helper.form_tag = False
+
+    class Meta:
+        model = UnitCategory
+        fields = ["name", "description", "order", "is_siloed", "share_schedules"]
+        widgets = {"description": forms.Textarea(attrs={"rows": 3})}
+
+
 class OrganisationalUnitForm(forms.ModelForm):
     description = forms.CharField(
         required=False,
@@ -3831,8 +3975,22 @@ class OrganisationalUnitForm(forms.ModelForm):
         ),
     )
 
+    #: Who sees the unit's work (silos) is a site decision, not the unit's:
+    #: these need change_unitcategory (a unit Manager can't un-silo their unit).
+    VISIBILITY_FIELDS = ("category", "silo_mode", "share_schedules_mode")
+
     def __init__(self, *args, **kwargs):
+        user = kwargs.pop("user", None)
         super(OrganisationalUnitForm, self).__init__(*args, **kwargs)
+        self.can_edit_visibility = bool(
+            user and user.has_perm("jobtracker.change_unitcategory")
+        )
+        if not self.can_edit_visibility:
+            for name in self.VISIBILITY_FIELDS:
+                self.fields[name].disabled = True
+                self.fields[name].help_text = (
+                    "Only people who manage unit categories can change this."
+                )
 
         if getattr(settings, "CLAMAV_ENABLED", True):
             self.fields["image"].validators.append(validate_file_infection)
@@ -3852,6 +4010,9 @@ class OrganisationalUnitForm(forms.ModelForm):
             "image",
             "special_requirements",
             "service_categories",
+            "category",
+            "silo_mode",
+            "share_schedules_mode",
             "targetProfit",
             "businessHours_startTime",
             "businessHours_endTime",
@@ -4162,6 +4323,7 @@ class BillingCodeForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super(BillingCodeForm, self).__init__(*args, **kwargs)
+        limit_client_choices(self)
         self.helper = FormHelper(self)
         self.fields["code"].label = False
         self.fields["client"].label = False
@@ -4243,6 +4405,7 @@ class ProjectForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super(ProjectForm, self).__init__(*args, **kwargs)
+        limit_client_choices(self)
         self.helper = FormHelper(self)
         self.fields["title"].label = False
         self.fields["overview"].label = False

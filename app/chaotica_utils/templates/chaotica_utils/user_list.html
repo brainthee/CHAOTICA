@@ -23,7 +23,7 @@
         Import Managers
       </a>
     {% endif %}
-    {% if config.INVITE_ENABLED %}
+    {% if config.INVITE_ENABLED and perms.chaotica_utils.manage_user %}
       <button data-url="{% url 'user_invite' %}" 
         class="btn btn-phoenix-primary js-load-modal-form">
         <i class="fa-solid fa-plus me-2"></i>

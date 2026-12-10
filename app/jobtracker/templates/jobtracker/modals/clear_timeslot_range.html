@@ -36,6 +36,11 @@
             {{ rm_managed_count }} slot{{ rm_managed_count|pluralize }} from Resource Manager will be kept &ndash; change {{ rm_managed_count|pluralize:"it,them" }} in RM.
           </p>
         {% endif %}
+        {% if not_schedulable_count %}
+          <p class="text-body-secondary fs-9">
+            {{ not_schedulable_count }} booking{{ not_schedulable_count|pluralize }} on work you can't schedule will be kept.
+          </p>
+        {% endif %}
 
         <p>
           This will modify the overlapping comments:
@@ -47,6 +52,11 @@
             {% endfor %}
           </ul>
         </p>
+        {% if hidden_comment_count %}
+          <p class="text-body-secondary fs-9">
+            {{ hidden_comment_count }} comment{{ hidden_comment_count|pluralize }} from another team will be kept.
+          </p>
+        {% endif %}
       </div>
       <div class="modal-footer">
         <input type="hidden" name="user_action" value="" />

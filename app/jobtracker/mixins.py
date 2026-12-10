@@ -81,17 +81,27 @@ class JobPermissionRequiredMixin(PermissionRequiredMixin):
             any_perm=self.any_perm,
         )
 
-        if forbidden:
-            from .models import Job, Phase
-            job = None
-            if isinstance(obj, Job):
-                job = obj
-            elif isinstance(obj, Phase):
-                job = obj.job
+        from .models import Job, Phase
+        job = None
+        if isinstance(obj, Job):
+            job = obj
+        elif isinstance(obj, Phase):
+            job = obj.job
 
+        if not forbidden and job is not None and request.user.is_authenticated:
+            from .job_visibility import hidden_by_restricted_client
+
+            if hidden_by_restricted_client(request.user, job):
+                # A restricted client's job, and not involved (D7).
+                from django.http import Http404
+
+                raise Http404
+
+        if forbidden:
             # Forbidden by unit perms - fall back to the job team's guest perms.
             if job is not None and request.user.is_authenticated:
-                if JobGuestPermissions.permits(request.user, job, perms):
+                phase = obj if isinstance(obj, Phase) else None
+                if JobGuestPermissions.permits(request.user, job, perms, phase=phase):
                     forbidden = False
 
         if forbidden:

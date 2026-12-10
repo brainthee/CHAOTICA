@@ -23,6 +23,7 @@ from ....schedule_history import build_label_maps, collect_payload_refs
 from ....selectors.schedule import schedule_history
 from ....utils import (
     SchedulerFocus,
+    SlotDetailVisibility,
     _filter_users_on_query,
     scheduler_member_rows,
     viewable_schedule_user_pks,
@@ -32,6 +33,7 @@ from ..base import ApiV1Mixin, BaseReadOnlyAPIViewSet
 from ..fields import make_ref
 from ..schedule import (
     SCHEDULE_QUERY_PARAMS,
+    redact_slot_row,
     build_schedule_payload,
     parse_int_param,
     parse_schedule_window,
@@ -97,8 +99,18 @@ class TimeSlotViewSet(BaseReadOnlyAPIViewSet):
 
     def get_base_queryset(self):
         return TimeSlot.objects.select_related(
-            "slot_type", "phase__job", "project", "user"
+            "slot_type",
+            "phase__job__unit__category",
+            "phase__job__client",
+            "project__unit__category",
+            "user",
         )
+
+    def get_serializer_context(self):
+        # What each booking is follows the job / silo rule (Busy otherwise).
+        context = super().get_serializer_context()
+        context["slot_visibility"] = SlotDetailVisibility(self.request.user)
+        return context
 
 
 class TimeSlotCommentViewSet(BaseReadOnlyAPIViewSet):
@@ -110,7 +122,15 @@ class TimeSlotCommentViewSet(BaseReadOnlyAPIViewSet):
     ordering_fields = ("start", "end")
 
     def get_base_queryset(self):
-        return TimeSlotComment.objects.all()
+        return TimeSlotComment.objects.select_related("unit__category")
+
+    def scope_queryset(self, queryset, user):
+        queryset = super().scope_queryset(queryset, user)
+        from ....silo import comment_q
+
+        # Comments in another silo are left out (D15), in SQL.
+        q = comment_q(user)
+        return queryset if q is None else queryset.filter(q)
 
 
 class _SingleObjectSchema(AutoSchema):
@@ -132,7 +152,7 @@ def filtered_schedule_users(request, with_focus=False):
     params = request.query_params
     focus = None
     if _has_filter_params(params):
-        form = SchedulerFilter(params)
+        form = SchedulerFilter(params, user=request.user)
         cleaned = form.clean() if form.is_valid() else None
         users = _filter_users_on_query(SimpleNamespace(user=request.user), cleaned)
         focus = SchedulerFocus(cleaned)
@@ -168,13 +188,20 @@ def scoped_schedule(request, policy):
             continue
         obj = model.objects.filter(pk=pk).first()
         if kind == "project":
-            if obj is None or not request.user.has_perm("jobtracker.view_project"):
+            if obj is None or not policy.can("project.view", obj):
                 raise NotFound()
             return kind, obj
         job = obj.job if kind == "phase" and obj else obj
         if obj is None or not policy.can("job.view", job):
             raise NotFound()
-        if not policy.can("job.view_schedule", job):
+        if kind == "phase" and not policy.can("phase.view", obj):
+            raise NotFound()
+        allowed = (
+            policy.can("phase.view_schedule", obj)
+            if kind == "phase"
+            else policy.can("job.view_schedule", job)
+        )
+        if not allowed:
             raise PermissionDenied("You can't view this job's schedule.")
         return kind, obj
     return None, None
@@ -352,22 +379,37 @@ class ScheduleViewSet(ApiV1Mixin, viewsets.ViewSet):
         # Inclusive of the whole "to" day: bound is the start of the next day.
         to_day = _parse_day_start(request.query_params.get("to"))
         created_to = (to_day + timedelta(days=1)) if to_day else None
+        job_id = parse_int_param(request, "job")
+        phase_id = parse_int_param(request, "phase")
         history = schedule_history(
             request.user,
-            job_id=parse_int_param(request, "job"),
-            phase_id=parse_int_param(request, "phase"),
+            job_id=job_id,
+            phase_id=phase_id,
             user_id=parse_int_param(request, "user"),
             created_from=created_from,
             created_to=created_to,
         )
         # Resolve all referenced ids to labels in one batch so the serializer's
         # per-action detail lines don't run a query each.
-        labels = build_label_maps(collect_payload_refs(history))
+        refs = collect_payload_refs(history)
+        labels = build_label_maps(refs)
+        # Each item of an action is shown only if the viewer may see it (an
+        # action can touch several people and jobs). A job / phase scope has
+        # already been checked by schedule_history.
+        scoped_jobs = [job_id] if job_id else []
+        if phase_id and history:
+            scoped_jobs.append(history[0].job_id)
+        vis = SlotDetailVisibility(request.user, jobs=scoped_jobs)
+        vis.load_phases(refs["phase"])
         return Response(
             ScheduleActionSerializer(
                 history,
                 many=True,
-                context={"request": request, "schedule_labels": labels},
+                context={
+                    "request": request,
+                    "schedule_labels": labels,
+                    "slot_visibility": vis,
+                },
             ).data
         )
 
@@ -419,9 +461,23 @@ class ScheduleViewSet(ApiV1Mixin, viewsets.ViewSet):
             if job is not None:
                 viewable |= set(job.team_scheduled().values_list("pk", flat=True))
         deltas = _api_deltas(list(reversed(history)), viewable)
-        return Response(
-            ScheduleDeltasSerializer({"deltas": deltas, "now": now}).data
-        )
+        # A scoped view draws the team's other work as Busy (same rule as the
+        # schedule window): never send its details or their comments.
+        vis = SlotDetailVisibility(request.user)
+        vis.prime([slot for delta in deltas for slot in delta["timeslots"]])
+        hidden = {}
+        for delta in deltas:
+            for slot in delta["timeslots"]:
+                if not vis.sees(slot):
+                    hidden[slot.pk] = SlotDetailVisibility.hidden_label(slot)
+            delta["comments"] = [c for c in delta["comments"] if vis.sees_comment(c)]
+        data = ScheduleDeltasSerializer({"deltas": deltas, "now": now}).data
+        for delta in data["deltas"]:
+            for row in delta["timeslots"]:
+                row["redacted"] = row["id"] in hidden
+                if row["id"] in hidden:
+                    redact_slot_row(row, hidden[row["id"]])
+        return Response(data)
 
 
 def _api_deltas(actions, viewable):
@@ -455,7 +511,10 @@ def _api_deltas(actions, viewable):
             "phase",
             "phase__job",
             "phase__job__client",
+            "phase__job__unit__category",
             "project",
+            "project__unit__category",
+            "project__client",
             "slot_type",
             "user",
             "leaverequest",
@@ -466,7 +525,7 @@ def _api_deltas(actions, viewable):
         c.pk: c
         for c in TimeSlotComment.objects.filter(
             pk__in=comment_ids, user_id__in=viewable
-        ).select_related("user")
+        ).select_related("user", "unit__category")
     }
     return [
         {

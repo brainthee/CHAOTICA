@@ -369,7 +369,7 @@ def schedule_history(
         qs = qs.filter(created__gt=since).order_by("created")
     if phase_id:
         phase = Phase.objects.select_related("job__unit").filter(pk=phase_id).first()
-        if not phase or not can_view_job_schedule(user, phase.job):
+        if not phase or not can_view_job_schedule(user, phase.job, phase):
             return []
         out = list(qs.filter(phase_id=phase_id)[:limit])
     elif job_id:

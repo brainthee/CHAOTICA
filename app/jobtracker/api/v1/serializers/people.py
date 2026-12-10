@@ -151,10 +151,19 @@ class UserCostUpdateSerializer(serializers.Serializer):
 
 class OrganisationalUnitSerializer(serializers.ModelSerializer):
     web_url = WebUrlField()
+    category = RefField()
+    is_siloed = serializers.BooleanField(
+        source="effective_is_siloed",
+        read_only=True,
+        help_text="The unit's own setting, else its category's.",
+    )
+    share_schedules = serializers.BooleanField(
+        source="effective_share_schedules", read_only=True
+    )
 
     class Meta:
         model = OrganisationalUnit
-        fields = ["id", "name", "slug", "web_url"]
+        fields = ["id", "name", "slug", "category", "is_siloed", "share_schedules", "web_url"]
 
 
 class OrganisationalUnitMemberSerializer(serializers.Serializer):

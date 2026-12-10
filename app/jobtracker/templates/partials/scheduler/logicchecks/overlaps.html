@@ -3,7 +3,7 @@
     <ul class="list-group list-group-flush mb-2">
         {% for oSlot in overlapping_slots %}
         <li class="list-group-item px-0 py-1 fs-9">
-            {{ oSlot }}<br>
+            {{ oSlot.viewer_label }}<br>
             <span class="text-body-secondary">{{ oSlot.start }} &ndash; {{ oSlot.end }}</span>
         </li>
         {% endfor %}

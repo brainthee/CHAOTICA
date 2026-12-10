@@ -3,7 +3,7 @@
     <ul class="list-group list-group-flush mb-2">
         {% for oSlot in clashes %}
         <li class="list-group-item px-0 py-1 fs-9">
-            {{ oSlot.user }} &middot; {{ oSlot }}{% if not oSlot.slot_type.is_working %} <span class="badge badge-phoenix badge-phoenix-danger">unavailable</span>{% endif %}<br>
+            {{ oSlot.user }} &middot; {{ oSlot.viewer_label }}{% if not oSlot.slot_type.is_working %} <span class="badge badge-phoenix badge-phoenix-danger">unavailable</span>{% endif %}<br>
             <span class="text-body-secondary">{{ oSlot.start }} &ndash; {{ oSlot.end }}</span>
         </li>
         {% endfor %}

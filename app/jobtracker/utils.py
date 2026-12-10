@@ -39,56 +39,48 @@ abspath = lambda *p: os.path.abspath(os.path.join(*p))
 VIEW_JOB_SCHEDULE_PERM = "jobtracker.view_job_schedule"
 
 
-def can_view_job_schedule(user, job):
-    """Whether ``user`` may view ``job``'s schedule.
+def can_view_job_schedule(user, job, phase=None):
+    """Whether ``user`` may view ``job``'s schedule (``phase``'s, when given).
 
     Single source of truth for the ``view_job_schedule`` object gate, shared by
     the HTTP schedule views/history/delta endpoints and the WebSocket consumer so
-    the live and polled paths can't drift apart. Mirrors the global → object →
-    unit → job-team cascade used elsewhere."""
+    the live and polled paths can't drift apart: an object grant, the unit
+    role, or the job team. A global grant doesn't cross units (P8). With unit
+    silos on, a guest only on some phases sees those phases' schedules, not
+    the whole job's (D13); a restricted client's job needs involvement."""
     if not user or not user.is_authenticated:
         return False
-    if user.has_perm(VIEW_JOB_SCHEDULE_PERM):
+    if user.is_superuser and user.is_active:
         return True
+    from .job_visibility import guest_reaches_phase, hidden_by_restricted_client
+
+    if hidden_by_restricted_client(user, job):
+        return False
     if user.has_perm(VIEW_JOB_SCHEDULE_PERM, job):
         return True
     if job.unit and user.has_perm(VIEW_JOB_SCHEDULE_PERM, job.unit):
         return True
-    try:
-        return user in job.team()
-    except Exception:
+    if not job.team().filter(pk=user.pk).exists():
         return False
+    return guest_reaches_phase(user, job, phase, whole_job_needed=phase is None)
 
 
 def phases_visible_to(user, phases):
     """``phases`` narrowed to those on jobs ``user`` can view, with the
-    relations the phase list tables render.
+    relations the phase list tables render (the one job rule:
+    :mod:`jobtracker.job_visibility`)."""
+    from .job_visibility import visible_phases
 
-    Same gate as the job list / ``can_view_job``: ``can_view_jobs`` on the
-    job's unit (a unit-level perm; global holders see everything), plus any
-    jobs granted directly with ``view_job``."""
-    units = get_objects_for_user(user, "jobtracker.can_view_jobs", OrganisationalUnit)
-    jobs = get_objects_for_user(user, "jobtracker.view_job", Job)
-    # Both conditions follow the phase's single job FK, so no duplicates.
-    return phases.filter(Q(job__unit__in=units) | Q(job__in=jobs)).select_related(
+    return visible_phases(user, phases).select_related(
         "job__client", "job__unit", "service", "project_lead", "report_author"
     )
 
 
 def can_view_job(user, job):
-    """Whether ``user`` may view ``job`` - the same gate as JobDetailView /
-    PhaseDetailView (can_view_jobs on the job or its unit, else the job team's
-    guest perms)."""
-    from .enums import JobGuestPermissions
+    """Whether ``user`` may view ``job`` - see :mod:`jobtracker.job_visibility`."""
+    from .job_visibility import can_view_job as _can_view_job
 
-    perm = "jobtracker.can_view_jobs"
-    if not user or not user.is_authenticated:
-        return False
-    if user.has_perm(perm, job):
-        return True
-    if job.unit and user.has_perm(perm, job.unit):
-        return True
-    return JobGuestPermissions.permits(user, job, [perm])
+    return _can_view_job(user, job)
 
 
 def viewable_schedule_user_pks(user):
@@ -101,16 +93,299 @@ def viewable_schedule_user_pks(user):
 
     Excludes people who left the unit but are still active elsewhere (moved
     on); deactivated accounts stay visible so ``show_inactive_users`` still works."""
-    pks = set(
-        OrganisationalUnitMember.objects.filter(
-            unit__in=get_objects_for_user(user, "jobtracker.view_users_schedule"),
+    from .silo import sharing_units
+
+    unit_pks = set(
+        get_objects_for_user(user, "jobtracker.view_users_schedule").values_list(
+            "pk", flat=True
         )
+    )
+    # A unit sharing schedules across its category opens up the category's
+    # other sharing units (with unit silos on).
+    unit_pks |= sharing_units(unit_pks)
+    pks = set(
+        OrganisationalUnitMember.objects.filter(unit_id__in=unit_pks)
         .filter(Q(left_date__isnull=True) | Q(member__is_active=False))
         .values_list("member_id", flat=True)
     )
     if getattr(user, "pk", None):
         pks.add(user.pk)
     return pks
+
+
+BUSY_LABEL = "Busy"
+REDACTED_COLOUR = "#5f6878"  # 5.6:1 with white text (WCAG AA)
+UNAVAILABLE_LABEL = "Unavailable"
+
+
+class SlotDetailVisibility:
+    """Whether ``viewer`` may see what a booking is (its phase / project /
+    leave type), or only that the person is busy.
+
+    They may when it's their own booking, when they can open the booking's
+    job, or when they can see that person's schedule (the global scheduler's
+    people rule) *and* the silo rule allows it (:mod:`jobtracker.silo`: with
+    unit silos on, work in another silo is Busy). Everything else someone
+    could learn about another person's time - clash warnings, the "other
+    commitments" on a job / phase schedule - is reduced to Busy /
+    Unavailable. One instance per request: it caches per job."""
+
+    def __init__(self, viewer, jobs=None, people=None, silos=None):
+        """``jobs``: job pks the caller has already cleared (e.g. the job
+        whose schedule is being viewed). ``people``: extra people whose
+        schedule the caller has already cleared (e.g. a manager on a
+        report's profile). ``silos``: force unit silos on / off (default:
+        the ``UNIT_SILOS_ENABLED`` setting)."""
+        from .silo import SiloViewer
+
+        self.viewer = viewer
+        self.people = viewable_schedule_user_pks(viewer) | set(people or ())
+        self.silo = SiloViewer(viewer, enabled=silos)
+        self._jobs = {pk: True for pk in (jobs or ())}
+        self._phases = {}
+        self._phase_objs = {}
+        self._job_objs = {}
+        self._phase_jobs = {}
+        self._projects = {}
+        self._whole = {}
+
+    def sees_person(self, user_id):
+        return user_id in self.people
+
+    def _is_own(self, user_id):
+        return user_id is not None and user_id == getattr(self.viewer, "pk", None)
+
+    def _sees_job(self, job):
+        if job.pk not in self._jobs:
+            self._jobs[job.pk] = can_view_job(self.viewer, job)
+        return self._jobs[job.pk]
+
+    def _job_silo_ok(self, job):
+        return self.silo.key_ok(
+            self.silo.unit_key(job.unit),
+            restricted=bool(job.client_id and job.client.is_restricted),
+        )
+
+    def _sees_phase(self, phase):
+        """The job gate, phase by phase: a guest only sees what bookings on
+        their own phases are (D13)."""
+        if phase.pk not in self._phases:
+            from .job_visibility import (
+                _on_phase,
+                guests_limited_to_their_phases,
+                sees_whole_job,
+            )
+
+            job = phase.job
+            ok = self._sees_job(job)
+            if ok and guests_limited_to_their_phases():
+                # guest_reaches_phase, with the whole-job answer kept per job.
+                if job.pk not in self._whole:
+                    self._whole[job.pk] = sees_whole_job(self.viewer, job)
+                ok = self._whole[job.pk] or _on_phase(self.viewer, phase)
+            self._phases[phase.pk] = ok
+        return self._phases[phase.pk]
+
+    def prime(self, slots):
+        """Settle the job and phase gates for every booking in ``slots`` in a
+        few queries, instead of one check per job and per phase as
+        :meth:`sees` meets them. Same answers; call before a loop."""
+        from .job_visibility import (
+            _whole_job_q,
+            guests_limited_to_their_phases,
+            visible_jobs,
+        )
+
+        phases = {}
+        for slot in slots:
+            if slot.phase_id and slot.phase_id not in self._phases:
+                phases[slot.phase_id] = slot.phase
+        if not phases:
+            return
+        viewer = self.viewer
+        superuser = bool(viewer.is_superuser and viewer.is_active)
+        todo_jobs = {p.job_id for p in phases.values()} - set(self._jobs)
+        if todo_jobs:
+            if superuser:
+                seen = todo_jobs
+            else:
+                seen = set(
+                    visible_jobs(
+                        viewer, Job.objects.filter(pk__in=todo_jobs), include_deleted=True
+                    ).values_list("pk", flat=True)
+                )
+            for pk in todo_jobs:
+                self._jobs[pk] = pk in seen
+        if superuser or not guests_limited_to_their_phases():
+            for pk, phase in phases.items():
+                self._phases[pk] = self._jobs[phase.job_id]
+            return
+        open_jobs = {p.job_id for p in phases.values() if self._jobs[p.job_id]}
+        whole = set(
+            Job.objects.filter(_whole_job_q(viewer), pk__in=open_jobs).values_list(
+                "pk", flat=True
+            )
+        )
+        for pk in open_jobs:
+            self._whole[pk] = pk in whole
+        guest_phase_ids = [
+            pk for pk, p in phases.items() if p.job_id in open_jobs and p.job_id not in whole
+        ]
+        booked = set(
+            TimeSlot.objects.filter(user=viewer, phase_id__in=guest_phase_ids).values_list(
+                "phase_id", flat=True
+            )
+        ) if guest_phase_ids else set()
+        for pk, phase in phases.items():
+            ok = self._jobs[phase.job_id]
+            if ok and phase.job_id not in whole:
+                # A guest: only their own phases (as _on_phase).
+                ok = pk in booked or viewer.pk in (
+                    phase.project_lead_id,
+                    phase.report_author_id,
+                    phase.techqa_by_id,
+                    phase.presqa_by_id,
+                )
+            self._phases[pk] = ok
+
+    def sees(self, slot):
+        if self._is_own(slot.user_id):
+            return True
+        if slot.phase_id and self._sees_phase(slot.phase):
+            return True
+        if slot.user_id not in self.people:
+            return False
+        return self.silo.work_ok(slot)
+
+    def _job(self, job_id):
+        if job_id not in self._job_objs:
+            self._job_objs[job_id] = (
+                Job.objects.select_related("unit__category", "client")
+                .filter(pk=job_id)
+                .first()
+            )
+        return self._job_objs[job_id]
+
+    def sees_job_id(self, job_id):
+        if job_id not in self._jobs:
+            job = self._job(job_id)
+            self._jobs[job_id] = job is not None and can_view_job(self.viewer, job)
+        return self._jobs[job_id]
+
+    def _phase(self, phase_id):
+        if phase_id not in self._phase_objs:
+            from .models import Phase
+
+            self._phase_objs[phase_id] = (
+                Phase.objects.filter(pk=phase_id)
+                .select_related("job__unit__category", "job__client")
+                .first()
+            )
+        return self._phase_objs[phase_id]
+
+    def load_phases(self, phase_ids):
+        """Fetch the jobs of ``phase_ids`` in one query (for :meth:`sees_ids`)."""
+        from .models import Phase
+
+        todo = set(phase_ids) - set(self._phase_jobs)
+        for phase in Phase.objects.filter(pk__in=todo).select_related(
+            "job__unit__category", "job__client"
+        ):
+            self._phase_jobs[phase.pk] = phase.job
+            self._phase_objs[phase.pk] = phase
+            self._job_objs.setdefault(phase.job.pk, phase.job)
+
+    def sees_work_ids(self, user_id, job_id=None, project_id=None, phase_id=None):
+        """:meth:`sees` from ids (a stored snapshot or a live-update row)."""
+        if self._is_own(user_id):
+            return True
+        job = self._job(job_id) if job_id else None
+        if job is not None and self.sees_job_id(job_id):
+            if phase_id is None:
+                return True
+            phase = self._phase(phase_id)
+            if phase is None or self._sees_phase(phase):
+                return True
+        if user_id not in self.people:
+            return False
+        if not self.silo.enabled:
+            return True
+        if job is not None:
+            return self._job_silo_ok(job)
+        if phase_id:
+            # Work whose phase has since been deleted: no unit to judge by,
+            # so it stays Busy (it isn't person-level time).
+            return False
+        if project_id:
+            if project_id not in self._projects:
+                from .models import Project
+
+                self._projects[project_id] = (
+                    Project.objects.select_related("unit__category", "client")
+                    .filter(pk=project_id)
+                    .first()
+                )
+            project = self._projects[project_id]
+            if project is None:
+                return False
+            return self.silo.key_ok(
+                self.silo.unit_key(project.unit),
+                restricted=self.silo.client_hidden(project.client),
+            )
+        return True  # person-level time
+
+    def sees_ids(self, user_id, phase_id=None, project_id=None):
+        """:meth:`sees` for a stored snapshot (ids, not a slot)."""
+        job_id = None
+        if phase_id:
+            if phase_id not in self._phase_jobs:
+                self.load_phases([phase_id])
+            job = self._phase_jobs.get(phase_id)
+            job_id = job.pk if job is not None else None
+        return self.sees_work_ids(
+            user_id, job_id=job_id, project_id=project_id, phase_id=phase_id
+        )
+
+    def sees_comment(self, comment):
+        """A comment shows when the viewer sees the person's schedule and the
+        silo rule allows the comment (its writer's unit, D15)."""
+        if self._is_own(comment.user_id) or self._is_own(comment.created_by_id):
+            return True
+        return comment.user_id in self.people and self.silo.comment_ok(comment)
+
+    def sees_comment_ids(self, user_id, unit_id=None, created_by_id=None):
+        """:meth:`sees_comment` from ids."""
+        from .models import TimeSlotComment
+
+        return self.sees_comment(
+            TimeSlotComment(user_id=user_id, unit_id=unit_id, created_by_id=created_by_id)
+        )
+
+    @staticmethod
+    def hidden_label(slot):
+        return BUSY_LABEL if slot.slot_type.is_working else UNAVAILABLE_LABEL
+
+
+def label_slots_for(viewer, slots):
+    """``slots`` as a list, each with ``viewer_label``: the booking's name if
+    ``viewer`` may see it (:class:`SlotDetailVisibility`), else Busy /
+    Unavailable. Used by clash warnings, so a scheduler can book a borrowed
+    person without learning what they're doing for another unit."""
+    if hasattr(slots, "select_related"):
+        slots = slots.select_related(
+            "slot_type",
+            "phase__job__unit__category",
+            "phase__job__client",
+            "project__unit__category",
+        )
+    vis = SlotDetailVisibility(viewer)
+    slots = list(slots)
+    vis.prime(slots)
+    out = []
+    for slot in slots:
+        slot.viewer_label = str(slot) if vis.sees(slot) else vis.hidden_label(slot)
+        out.append(slot)
+    return out
 
 
 def user_has_unit_perms(user, perms, obj=None, accept_global_perms=False, any_perm=False):
@@ -120,16 +395,21 @@ def user_has_unit_perms(user, perms, obj=None, accept_global_perms=False, any_pe
     ``obj``, or the perm on the governing unit (a Job / Phase's job unit / the
     unit itself). With no ``obj`` it passes if ANY of the user's current
     memberships grants the perms (not just the first) - endpoints like that
-    still verify the specific unit/object afterwards. Also used by pages to
-    decide whether to offer the edit UI, so the UI and the server agree."""
+    still verify the specific unit/object afterwards. A global grant only
+    counts when ``accept_global_perms``. Also used by pages to decide whether
+    to offer the edit UI, so the UI and the server agree."""
     if not user.is_authenticated:
         return False
     if isinstance(perms, str):
         perms = [perms]
     check = any if any_perm else all
+    if user.is_superuser and user.is_active:
+        return True
     if accept_global_perms and all(user.has_perm(perm) for perm in perms):
         return True
-    if check(user.has_perm(perm, obj) for perm in perms):
+    # Only with an object: has_perm(perm, None) is the *global* check, which
+    # would let a global grant through despite accept_global_perms=False (P8).
+    if obj is not None and check(user.has_perm(perm, obj) for perm in perms):
         return True
     units = []
     if obj:
@@ -261,7 +541,7 @@ def _filter_users_on_query(request, cleaned_data=None):
         for phase in phases:
             team = phase.team()
             query.add(Q(pk__in=team), Q.AND)
-            if can_view_job_schedule(request.user, phase.job):
+            if can_view_job_schedule(request.user, phase.job, phase):
                 allowed_pks.update(u.pk for u in team)
 
     # Clients: people booked on any (non-deleted) job for the client. Widens scope
@@ -269,8 +549,14 @@ def _filter_users_on_query(request, cleaned_data=None):
     # perm / unit perm / jobs they're booked on) rather than a check per job.
     clients = cleaned_data.get("clients")
     if clients:
+        from .job_visibility import visible_jobs
+
+        # Only jobs the viewer may open narrow the people: work for the
+        # client they can't see (another silo's, another unit's) mustn't
+        # reveal who did it.
         client_slots = TimeSlot.objects.filter(
-            phase__job__client__in=clients
+            phase__job__client__in=clients,
+            phase__job__in=visible_jobs(request.user).values("pk"),
         ).exclude(phase__job__status=JobStatuses.DELETED)
         query.add(Q(pk__in=client_slots.values("user_id")), Q.AND)
         viewer = request.user
@@ -568,7 +854,10 @@ def collect_schedule_slots(
         "phase__service",
         "phase__job",
         "phase__job__client",
+        # (the silo rule reads the owning unit and its category)
+        "phase__job__unit__category",
         "project",
+        "project__unit__category",
         "slot_type",
         "user",
         "leaverequest",
@@ -579,7 +868,7 @@ def collect_schedule_slots(
 
     comments = TimeSlotComment.objects.filter(
         user__in=users, end__gte=start, start__lte=end
-    ).select_related("user")
+    ).select_related("user", "unit__category")
 
     return {
         "timeslots": slot_qs,
@@ -647,7 +936,7 @@ def scheduler_member_rows(
     cleaned_data = None
 
     if use_filter_form:
-        filter_form = SchedulerFilter(request.GET)
+        filter_form = SchedulerFilter(request.GET, user=request.user)
         if filter_form.is_valid():
             cleaned_data = filter_form.clean()
 

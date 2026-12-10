@@ -58,6 +58,7 @@ def _registry():
         Team,
         TimeSlot,
         TimeSlotType,
+        UnitCategory,
     )
 
     return {
@@ -86,6 +87,9 @@ def _registry():
         Service: RefType("service", "service", str, _slug_url),
         ServiceCategory: RefType(
             "service_category", "service-category", str, lambda o: o.get_absolute_url()
+        ),
+        UnitCategory: RefType(
+            "unit_category", "unit-category", str, lambda o: o.get_absolute_url()
         ),
         Skill: RefType("skill", "skill", lambda s: s.name, _slug_url),
         SkillCategory: RefType(

@@ -22,6 +22,9 @@ app_name = "api_v1"
 router = routers.DefaultRouter()
 router.register(r"users", views.UserViewSet, basename="user")
 router.register(r"org-units", views.OrganisationalUnitViewSet, basename="org-unit")
+router.register(
+    r"unit-categories", views.UnitCategoryViewSet, basename="unit-category"
+)
 router.register(r"clients", views.ClientViewSet, basename="client")
 router.register(r"contacts", views.ContactViewSet, basename="contact")
 router.register(r"frameworks", views.FrameworkViewSet, basename="framework")

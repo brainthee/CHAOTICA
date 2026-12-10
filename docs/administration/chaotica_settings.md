@@ -69,6 +69,14 @@ Controls the throttling of repeat notifications when a phase is overdue for a wo
 
 ---
 
+## Unit Silos
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| **UNIT_SILOS_ENABLED** | `False` | Enforce [unit silos and restricted clients](../user_guide/organisational_units/categories_and_silos.md). When on, work booked in a siloed unit category is shown only to people in that category (and those allowed to see all silos); everyone else sees **Busy**. Restricted clients are hidden from people not involved with them. When off, unit categories only group units. Set up categories and restricted clients first, then switch it on. |
+
+---
+
 ## Job/Phase IDs
 
 | Setting | Default | Description |
@@ -132,7 +140,7 @@ Site-wide toggles for the iCal schedule feeds users can subscribe to. See [Calen
 | Setting | Default | Description |
 |---------|---------|-------------|
 | **REGISTRATION_ENABLED** | `True` | Allows new users to self-register. When disabled, the "Create an account" link is hidden from the login page. |
-| **INVITE_ENABLED** | `True` | Allows existing users to send invitations. When disabled, invitation requests return a 403 error. |
+| **INVITE_ENABLED** | `True` | Allows people with the user-management permission (`manage_user`) to send invitations. When disabled, invitation requests return a 403 error for everyone. |
 | **USER_INVITE_EXPIRY** | `7` | Days until an invitation link expires. After this period, the invite token becomes invalid. |
 | **ALLOWED_SIGNUP_EMAIL_DOMAINS** | `""` | Comma-separated list of email domains permitted to be added or self-register (e.g. `accenture.com, example.org`). Blank allows any domain. Enforced on self-registration, invites, and [pre-loading/CSV import](../user_guide/organisational_units/preloading_members.md). |
 

@@ -1,0 +1,28 @@
+<div class="modal-dialog modal-dialog-centered" role="document">
+    <div class="modal-content">
+        <form method="post" action="{{ request.get_full_path }}" class="js-submit-modal-form">
+            {% csrf_token %}
+            <div class="modal-header">
+                <h5 class="modal-title">Access to all silos</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body fs-9">
+                <p>Work booked in a <strong>siloed</strong> unit category is shown only to people in that category. Everyone else sees it as <em>Busy</em>.</p>
+                <p>With access to all silos, <code>{{ u }}</code> sees what everyone is working on, whichever silo it's in. It doesn't open any job pages: those still follow the person's unit roles. Give it only to the few people who need it. It's never part of a role.</p>
+                {% if via_superuser %}
+                    <div class="alert alert-subtle-info py-2 mb-3">This person is a superuser, so they already see all silos.</div>
+                {% endif %}
+                <div class="form-check">
+                    <input type="hidden" name="grant" value="0">
+                    <input class="form-check-input" type="checkbox" name="grant" value="1" id="silo-grant"{% if has_direct %} checked{% endif %}>
+                    <label class="form-check-label" for="silo-grant">Can see work across all silos</label>
+                </div>
+                <p class="text-body-tertiary mt-2 mb-0">Changes are recorded in the security audit log.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-phoenix-primary mb-0">Save</button>
+                <button type="button" class="btn btn-light shadow-none mb-0" data-bs-dismiss="modal">Close</button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -70,6 +70,22 @@ class TimeSlotComment(models.Model):
         on_delete=models.CASCADE,
     )
     comment = models.TextField(default="")
+    # D15: who wrote it, and the unit whose scheduling rights it was written
+    # under (its visibility follows that unit's silo). Null on older comments.
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        related_name="authored_timeslot_comments",
+        on_delete=models.SET_NULL,
+    )
+    unit = models.ForeignKey(
+        "jobtracker.OrganisationalUnit",
+        null=True,
+        blank=True,
+        related_name="timeslot_comments",
+        on_delete=models.SET_NULL,
+    )
 
     def get_schedule_slot_text_colour(self, bg_colour=None):
         if not bg_colour:

@@ -78,7 +78,10 @@ class GlobalRoles:
                 "jobtracker.add_organisationalunit",
                 "jobtracker.change_organisationalunit",
                 "jobtracker.delete_organisationalunit",
-                "jobtracker.manage_members",
+                "jobtracker.view_unitcategory",
+                "jobtracker.add_unitcategory",
+                "jobtracker.change_unitcategory",
+                "jobtracker.delete_unitcategory",
                 "jobtracker.view_users_schedule",
                 "jobtracker.revert_any_scheduleaction",
                 # qualification
@@ -109,6 +112,8 @@ class GlobalRoles:
                 "jobtracker.add_project",
                 "jobtracker.change_project",
                 "jobtracker.delete_project",
+                # Reports
+                "reporting.add_reportcategory",
             ],
         ),
         (
@@ -230,7 +235,6 @@ class GlobalRoles:
                 "jobtracker.add_frameworkagreement",
                 "jobtracker.change_frameworkagreement",
                 "jobtracker.delete_frameworkagreement",
-                "jobtracker.can_manage_framework_job",
                 # Client Contacts
                 "jobtracker.view_contact",
                 "jobtracker.add_contact",
@@ -272,7 +276,6 @@ class GlobalRoles:
                 # Client Frameworks
                 "jobtracker.view_frameworkagreement",
                 "jobtracker.add_frameworkagreement",
-                "jobtracker.can_manage_framework_job",
                 # Client Contacts
                 "jobtracker.view_contact",
                 "jobtracker.add_contact",
@@ -518,7 +521,7 @@ class UnitRoles:
                 "jobtracker.view_users_schedule",
                 "jobtracker.can_add_job",
                 "jobtracker.can_assign_poc_job",
-                # "jobtracker.can_manage_frameworkagreement_job",
+                "jobtracker.can_manage_framework_job",
             ],
         ),
         (
@@ -555,7 +558,7 @@ class UnitRoles:
                 # Extras
                 "jobtracker.can_scope_jobs",
                 "jobtracker.can_assign_poc_job",
-                # "jobtracker.can_manage_frameworkagreement_job",
+                "jobtracker.can_manage_framework_job",
                 "jobtracker.can_signoff_scopes",
                 "jobtracker.can_add_job",
                 "jobtracker.can_delete_job",

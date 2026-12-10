@@ -1,3 +1,5 @@
+from django.utils.decorators import method_decorator
+from django.contrib.auth.decorators import login_not_required
 import json
 import redis
 from django.http import JsonResponse
@@ -13,6 +15,8 @@ import socket
 import requests
 
 
+# Load balancers can't sign in; the check is gated by its own API key.
+@method_decorator(login_not_required, name="dispatch")
 class HealthCheckView(View):
     def get(self, request):
         # Check API key

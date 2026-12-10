@@ -33,7 +33,7 @@ _TIMESLOT_FIELDS = (
     "deliveryRole",
     "is_onsite",
 )
-_COMMENT_FIELDS = ("start", "end", "user_id", "comment")
+_COMMENT_FIELDS = ("start", "end", "user_id", "comment", "created_by_id", "unit_id")
 
 _DT_FIELDS = ("start", "end")
 
@@ -205,7 +205,46 @@ def _fmt_range(start_iso, end_iso):
     return start or end
 
 
-def describe_action_details(action, labels):
+# Snapshot fields that say what a booking is (kept only for sides the viewer
+# may see; times and the person stay).
+_DETAIL_FIELDS = ("phase_id", "project_id", "slot_type_id", "deliveryRole", "is_onsite")
+
+
+def visible_payload(action, vis):
+    """``action.payload`` as ``vis`` (a :class:`~jobtracker.utils.SlotDetailVisibility`)
+    may see it: items about people / work the viewer can't see are dropped,
+    and a side of a change the viewer can't see loses what it was (e.g. a
+    booking moved onto another unit's job shows only that it moved)."""
+    out = []
+    for item in action.payload or []:
+        if item.get("model") == "timeslotcomment":
+            sides = [item.get(side) for side in ("before", "after") if item.get(side)]
+            if any(
+                vis.sees_comment_ids(
+                    f.get("user_id"), f.get("unit_id"), f.get("created_by_id")
+                )
+                for f in sides
+                if f.get("user_id")
+            ):
+                out.append(item)
+            continue
+        sides, seen = {}, False
+        for side in ("before", "after"):
+            fields = item.get(side)
+            if fields is None:
+                sides[side] = None
+            elif vis.sees_ids(
+                fields.get("user_id"), fields.get("phase_id"), fields.get("project_id")
+            ):
+                sides[side], seen = fields, True
+            else:
+                sides[side] = {k: v for k, v in fields.items() if k not in _DETAIL_FIELDS}
+        if seen:
+            out.append(dict(item, **sides))
+    return out
+
+
+def describe_action_details(action, labels, payload=None):
     """Field-level change lines for an action, e.g.
     ``[{"label": "When", "from": "...", "to": "..."}]``. ``labels`` is the
     resolved map from :func:`build_label_maps`; missing ids degrade to blank."""
@@ -213,7 +252,7 @@ def describe_action_details(action, labels):
 
     roles = dict(TimeSlotDeliveryRole.CHOICES)
     lines = []
-    for item in action.payload or []:
+    for item in (action.payload or []) if payload is None else payload:
         before, after = item.get("before"), item.get("after")
         if before is None and after is None:
             continue
@@ -459,7 +498,24 @@ def build_delta(action):
         else:
             obj = TimeSlotComment.objects.filter(pk=pk).select_related("user").first()
         if obj is not None:
-            upserts.append(_jsonable(obj.get_schedule_json()))
+            row = _jsonable(obj.get_schedule_json())
+            # Per-viewer filtering happens in the consumer (see
+            # filter_delta_for_viewer); this is what it needs, stripped
+            # before sending.
+            if model == "timeslot":
+                row["_scope"] = {
+                    "job_id": obj.phase.job_id if obj.phase_id else None,
+                    "phase_id": obj.phase_id,
+                    "project_id": obj.project_id,
+                    "working": obj.slot_type.is_working,
+                }
+            else:
+                row["_scope"] = {
+                    "comment": True,
+                    "unit_id": obj.unit_id,
+                    "created_by_id": obj.created_by_id,
+                }
+            upserts.append(row)
     return {
         "action_id": action.pk,
         "actor_id": action.actor_id,
@@ -467,6 +523,63 @@ def build_delta(action):
         "upserts": upserts,
         "removals": removals,
     }
+
+
+def redact_schedule_json(row, label):
+    """A ``get_schedule_json`` row reduced to "this person is busy then"."""
+    from .utils import REDACTED_COLOUR
+
+    return {
+        "id": row.get("id"),
+        "resourceId": row.get("resourceId"),
+        "userId": row.get("userId"),
+        "start": row.get("start"),
+        "end": row.get("end"),
+        "title": label,
+        "slot_type_name": label,
+        "backgroundColor": REDACTED_COLOUR,
+        "textColor": "white",
+        "classNames": "p-1 rounded-3",
+        "can_edit": False,
+        "is_comment": False,
+        "redacted": True,
+    }
+
+
+def filter_delta_for_viewer(delta, vis, people_only=False):
+    """A delta as one viewer may see it (``vis`` is their
+    :class:`~jobtracker.utils.SlotDetailVisibility`).
+
+    - A slot the viewer may see (``vis.sees_work_ids``: their own, on a job
+      they can open, or a person they can see within the silo rule) passes.
+    - ``people_only`` (the global board, which only has rows for those
+      people): slots of anyone else are dropped.
+    - Any other slot is drawn as Busy / Unavailable.
+    - Comments pass only when ``vis.sees_comment_ids`` allows them.
+
+    Removals pass through (only a pk; unknown ones are a client-side no-op).
+    Runs DB queries (job checks): call it from a sync context."""
+    from .utils import BUSY_LABEL, UNAVAILABLE_LABEL
+
+    upserts = []
+    for row in delta.get("upserts", []):
+        meta = row.get("_scope") or {}
+        row = {k: v for k, v in row.items() if k != "_scope"}
+        user_id = row.get("userId")
+        if meta.get("comment"):
+            if vis.sees_comment_ids(user_id, meta.get("unit_id"), meta.get("created_by_id")):
+                upserts.append(row)
+            continue
+        if people_only and not vis.sees_person(user_id):
+            continue
+        if vis.sees_work_ids(
+            user_id, meta.get("job_id"), meta.get("project_id"), meta.get("phase_id")
+        ):
+            upserts.append(row)
+        else:
+            label = BUSY_LABEL if meta.get("working", True) else UNAVAILABLE_LABEL
+            upserts.append(redact_schedule_json(row, label))
+    return {**delta, "upserts": upserts}
 
 
 def filter_delta_for_users(delta, viewable_user_pks):

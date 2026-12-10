@@ -775,9 +775,11 @@ class JobBaseView(PrefetchRelatedMixin, ChaoticaBaseView, View):
 
 class JobListView(JobBaseView, UserPassesTestMixin, ListView):
 
-    # We only want to allow you to view if you have a role!
+    # A site role, or a role in a unit (see can_use_job_list).
     def test_func(self):
-        return self.request.user.groups.all()
+        from ..job_visibility import can_use_job_list
+
+        return can_use_job_list(self.request.user)
 
     def get_queryset(self):
         # Only return jobs with:
@@ -785,15 +787,10 @@ class JobListView(JobBaseView, UserPassesTestMixin, ListView):
         # - isn't deleted
         # - isn't archived
         # get our units
-        units = get_objects_for_user(
-            self.request.user, "jobtracker.can_view_jobs", klass=OrganisationalUnit
-        )
-        jobs = (
-            Job.objects.filter(Q(unit__in=units))
-            .exclude(status=JobStatuses.DELETED)
-            .exclude(status=JobStatuses.ARCHIVED)
-        )
-        return jobs
+        # (the one job rule, so jobs someone's a guest on are listed too)
+        from ..job_visibility import visible_jobs
+
+        return visible_jobs(self.request.user).exclude(status=JobStatuses.ARCHIVED)
 
 
 class JobDetailView(
@@ -870,6 +867,35 @@ class JobDetailView(
             job, self.request.user, context["can_view_loaded_costs"], support_budget
         )
         context["phases_missing_code"] = phases_missing_billing_code(job)
+        # A guest sees the phases they're on; the rest are listed masked (D13).
+        from ..job_visibility import (
+            guests_limited_to_their_phases,
+            sees_whole_job,
+            visible_phases,
+        )
+
+        from .visibility import can_audit_visibility
+
+        context["can_audit_visibility"] = can_audit_visibility(self.request.user, job)
+        # The bulk phase actions and Add Phase need the job as a whole.
+        from ..enums import JobGuestPermissions
+
+        context["can_update_job"] = self.request.user.has_perm(
+            "jobtracker.can_update_job", job.unit
+        ) or JobGuestPermissions.permits(
+            self.request.user, job, ["jobtracker.can_update_job"]
+        )
+        context["masked_phase_ids"] = set()
+        if guests_limited_to_their_phases() and not sees_whole_job(self.request.user, job):
+            mine = set(
+                visible_phases(self.request.user, job.phases.all()).values_list("pk", flat=True)
+            )
+            context["masked_phase_ids"] = {
+                pk for pk in job.phases.values_list("pk", flat=True) if pk not in mine
+            }
+            context["phases_missing_code"] = [
+                p for p in context["phases_missing_code"] if p.pk in mine
+            ]
 
         return context
 
@@ -882,14 +908,10 @@ class JobCreateView(UnitPermissionRequiredMixin, JobBaseView, CreateView):
     fields = None
 
     def get_permission_object(self):
-        orgs = OrganisationalUnit.objects.filter(
-            pk__in=self.request.user.unit_memberships.filter(
-                roles__permissions__codename="can_add_job"
-            )
-            .values_list("unit")
-            .distinct()
-        ).first()  # return any - it doesn't matter here!
-        return orgs
+        from ..forms import units_user_can_add_jobs_to
+
+        # Any unit will do: the form limits the choice to these.
+        return units_user_can_add_jobs_to(self.request.user).first()
 
     def get_initial(self):
         self.initial.update({"created_by": self.request.user})
@@ -1025,7 +1047,7 @@ def job_clone(request, slug):
     return JsonResponse(data)
 
 
-class JobScheduleView(UnitPermissionRequiredMixin, JobBaseView, DetailView):
+class JobScheduleView(JobPermissionRequiredMixin, JobBaseView, DetailView):
     permission_required = "jobtracker.view_job_schedule"
     return_403 = True
     """ Renders the schedule for the job """

@@ -4,8 +4,15 @@ Organisational units are the teams and departments that own jobs and manage memb
 
 ## Unit list
 
-**Operations → Organisational Units** shows every unit you can see as a card with
-its leads, member count and job count. Units you belong to carry a **Member**
+**Operations → Organisational Units** shows every unit you can see, one table
+per [category](categories_and_silos.md) (uncategorised last), with each unit's
+leads, member count and job count. A category's header shows **Siloed** and
+**Shares schedules** when they're on; a unit that overrides its category's silo
+setting has its own **Siloed** / **Not siloed** badge. With more than six units
+a filter box narrows the list by unit or lead name. With a site role that grants
+`view_organisationalunit` that's every unit; otherwise it's the units where you
+hold a unit role (so a lead or member with no site role still finds their own
+unit here, and the menu item appears for them). Units you belong to carry a **Member**
 badge. **New unit** appears only for people with `add_organisationalunit`.
 
 ### Service categories offered
@@ -16,6 +23,13 @@ Those categories are listed first in the unit's jobs' service pickers, and —
 if the *restrict service categories* setting is on — reserved to the units
 that offer them. See [Service categories](../operations/services.md#categories-and-org-units).
 
+### Visibility
+
+The unit's settings page has a **Visibility** card: its **Category**, and
+whether it's **siloed** and **shares schedules** (each *Inherit from
+category*, *On* or *Off*). Only people who can manage unit categories can
+change it. See [Categories and silos](categories_and_silos.md).
+
 ## Detail Page
 
 The unit detail page is accessed from the unit list or by navigating to a specific unit. The header displays:
@@ -25,7 +39,7 @@ The unit detail page is accessed from the unit list or by navigating to a specif
 - **At-a-glance stats**:
     - **Members** — current members whose accounts are active (not deactivated)
     - **Phases in flight** — count of the unit's phases currently in progress or in QA
-    - **Utilisation** — confirmed utilisation across the coming four weeks, using the [central formula](../scheduling/overview.md) (confirmed days over effective working days), so it matches the Stats tab's four-week figure. Utilisation is calculated over **consultants only** (the members who get booked onto delivery), so managers, sales and other roles don't drag the figure down. This figure is loaded asynchronously (a spinner resolves to a percentage) because it is calculated from the full schedule.
+    - **Utilisation** — confirmed utilisation across the coming four weeks, using the [central formula](../scheduling/overview.md) (confirmed days over effective working days), so it matches the Stats tab's four-week figure. Utilisation is calculated over **consultants only** (the members who get booked onto delivery), so managers, sales and other roles don't drag the figure down. This figure is loaded asynchronously (a spinner resolves to a percentage) because it is calculated from the full schedule. It's shown to the unit's own people (see [Stats](#stats)).
 - Special requirements (if any) shown as a highlighted banner
 - Actions: **Add member** (requires `manage_members`), and a **⋯** menu with **Pre-load member** and **Import members (CSV)** (`manage_members`), **Unit settings** (`change_organisationalunit`) and **Delete unit** (`delete_organisationalunit`)
 
@@ -50,7 +64,7 @@ Displays a table of active unit members with, per member:
 - **Roles** — assigned unit role badges
 - **Actions** — a per-row menu. Everyone sees **View Profile**, **View Schedule** and **Email**. Members with `manage_members` additionally get:
     - **Manage Roles** — edit the member's unit roles
-    - **Make Unit Lead** / **Remove as Lead** — promote the member to a unit lead (granting manager rights) or demote them again; the label reflects their current status. Demoting a lead also removes the manager role their lead status granted.
+    - **Make Unit Lead** / **Remove as Lead** — promote the member to a unit lead (granting manager rights) or demote them again; the label reflects their current status. Demoting a lead also removes the manager role their lead status granted; a manager role they already held before becoming a lead (given deliberately) stays.
     - **Remove from Unit** — offboard the member (not shown for yourself). This is a soft-leave: the person loses access to the unit and its jobs and is dropped from the roster, but their membership history is kept, so re-adding them (or **Rejoin**, below) restores access with the roles they had. Removing a member also clears any lead status.
 
 Utilisation and active-job counts are computed in bulk for the whole team, so the table stays fast regardless of member count.
@@ -86,7 +100,10 @@ A kanban-style board showing all active phases for the unit's jobs, organised by
 
 ### Stats
 
-*Always visible.*
+*Visible to the unit's own people: anyone holding `view_organisationalunit`,
+`can_view_jobs` or `view_users_schedule` on the unit (any role but Pending and
+the notification-pool roles), and superusers. Others see the unit and its
+members, but not its stats.*
 
 AJAX-loaded statistics. The header has quick ranges (**30d**, **3m**, **6m**,
 **12m**) and a custom range picker (default: last three months); changing the
@@ -94,7 +111,7 @@ range reloads the tab in place. The range applies to **phases delivered** and
 the **consultant utilisation table**; the other sections note their own period.
 Laid out top to bottom:
 
-1. **Summary tiles** — active members, active jobs, phases delivered in the selected range, coming-4-week utilisation, and (only for users with `can_view_jobs`) total active-job revenue.
+1. **Summary tiles** — active members, active jobs, phases delivered in the selected range, coming-4-week utilisation, and (only for users with `can_view_loaded_costs` on the unit, the finance permission) total active-job revenue.
 2. **Upcoming availability** — consultant utilisation across four time periods (this week, 2 weeks, 4 weeks, 8 weeks) for confirmed, tentative, internal, and available time, with a stacked ECharts bar chart. Each bar is 100% of the effective working days (leave and public holidays are already removed), and every day falls in exactly one segment — confirmed, then tentative, then internal, then available — so the green segment always matches the utilisation figure.
 3. **Delivery throughput** — phases delivered per month over the last six months (bar chart).
 4. **Service breakdown** — all-time phases on the unit's jobs, grouped by service (bar chart), with a *By service category* roll-up underneath once services are categorised.
@@ -187,7 +204,7 @@ Organisational unit permissions are managed via Django Guardian at the object le
 
 | Permission | Controls |
 |---|---|
-| `view_organisationalunit` | Access to the unit detail page |
+| `view_organisationalunit` | Access to the unit detail page (as do `can_view_jobs` and `view_users_schedule`, so TQA / Scheduler-only members reach their unit too) |
 | `change_organisationalunit` | "Edit" button on the detail page |
 | `manage_members` | "Add Member" button, manage roles, make/remove leads, remove members |
 | `can_view_jobs` | Jobs tab, Board tab |

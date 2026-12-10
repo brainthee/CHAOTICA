@@ -1,3 +1,4 @@
+from django.contrib.auth.decorators import login_not_required
 from django.urls import reverse_lazy, reverse
 from django.conf import settings as django_settings
 from django.template import loader
@@ -112,6 +113,7 @@ def page_defaults(request):
     return context
 
 
+@login_not_required
 @require_safe
 def maintenance(request):
     """
@@ -519,6 +521,8 @@ def log_system_activity(ref_obj, msg, author=None, *, category=None, verb=None):
     )
 
 
+# Shown on the sign-in card.
+@login_not_required
 @require_safe
 def get_quote(request):
     lines = json.load(

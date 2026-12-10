@@ -12,7 +12,7 @@ from django.db import transaction
 from django.core.exceptions import PermissionDenied
 from django.views.decorators.http import require_http_methods
 from django.conf import settings
-import csv, io, re
+import csv, functools, io, re
 from django.views.generic.list import ListView
 from django.views.generic.detail import DetailView
 from django.views.generic.edit import CreateView, UpdateView, DeleteView
@@ -63,6 +63,57 @@ from qa_reviews.models import QAReview
 logger = logging.getLogger(__name__)
 
 
+# Any of these on a unit makes someone part of it for its stats (utilisation,
+# member table). Roles like TQA / Scheduler don't carry view_organisationalunit
+# but are still the unit's own people (P3).
+UNIT_STATS_PERMS = {"view_organisationalunit", "can_view_jobs", "view_users_schedule"}
+
+
+def can_view_unit_stats(user, unit):
+    from guardian.shortcuts import get_perms
+
+    return user.is_superuser or bool(UNIT_STATS_PERMS & set(get_perms(user, unit)))
+
+
+def viewable_units(user):
+    """The units ``user`` may open: every unit with the global
+    ``view_organisationalunit``, else the ones they hold a unit permission
+    from :data:`UNIT_STATS_PERMS` on (so a lead or member with no site role
+    still finds their own unit)."""
+    from guardian.shortcuts import get_objects_for_user
+
+    if not user.is_authenticated:
+        return OrganisationalUnit.objects.none()
+    if user.is_superuser or user.has_perm("jobtracker.view_organisationalunit"):
+        return OrganisationalUnit.objects.all()
+    return get_objects_for_user(
+        user,
+        ["jobtracker." + p for p in sorted(UNIT_STATS_PERMS)],
+        klass=OrganisationalUnit,
+        any_perm=True,
+        accept_global_perms=False,
+    )
+
+
+def can_view_any_unit(user):
+    if user.is_authenticated and (
+        user.is_superuser or user.has_perm("jobtracker.view_organisationalunit")
+    ):
+        return True  # no query: the global permission is enough
+    return viewable_units(user).exists()
+
+
+def unit_stats_gate(view_func):
+    @functools.wraps(view_func)
+    def wrapped(request, slug, *args, **kwargs):
+        unit = get_object_or_404(OrganisationalUnit, slug=slug)
+        if not can_view_unit_stats(request.user, unit):
+            raise PermissionDenied
+        return view_func(request, slug, *args, **kwargs)
+
+    return wrapped
+
+
 class OrganisationalUnitBaseView(ChaoticaBaseView):
     model = OrganisationalUnit
     fields = "__all__"
@@ -78,12 +129,26 @@ class OrganisationalUnitBaseView(ChaoticaBaseView):
 
 
 class OrganisationalUnitListView(
-    PrefetchRelatedMixin, PermissionRequiredMixin, OrganisationalUnitBaseView, ListView
+    PrefetchRelatedMixin, OrganisationalUnitBaseView, ListView
 ):
+    """Every unit for people with the global ``view_organisationalunit``;
+    otherwise the units they hold a unit permission on (their own)."""
+
     prefetch_related = ["leads"]
-    permission_required = "jobtracker.view_organisationalunit"
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated and not can_view_any_unit(request.user):
+            raise PermissionDenied
+        return super().dispatch(request, *args, **kwargs)
 
     def get_queryset(self):
+        return (
+            self._annotated()
+            .filter(pk__in=viewable_units(self.request.user).values("pk"))
+            .select_related("category")
+        )
+
+    def _annotated(self):
         # Same "active member" rule as OrganisationalUnit.get_activeMembers.
         active = Q(members__left_date__isnull=True, members__member__is_active=True)
         return (
@@ -103,22 +168,51 @@ class OrganisationalUnitListView(
             self.request.user.unit_memberships.filter(left_date__isnull=True)
             .values_list("unit_id", flat=True)
         )
+        # Grouped by category (in category order), uncategorised last; empty
+        # categories are listed too, so they can be found and filled.
+        from ..models import UnitCategory
+
+        by_category = {}
+        for unit in context["object_list"]:
+            by_category.setdefault(unit.category_id, []).append(unit)
+        groups = [
+            {"category": cat, "units": by_category.get(cat.pk, [])}
+            for cat in UnitCategory.objects.all()
+        ]
+        if by_category.get(None):
+            groups.append({"category": None, "units": by_category[None]})
+        if not self.request.user.has_perm("jobtracker.view_organisationalunit"):
+            # Someone seeing only their own units doesn't need the empty ones.
+            groups = [g for g in groups if g["units"]]
+        context["unit_groups"] = groups
+        context["unit_count"] = len(context["object_list"])
         return context
 
 
 class OrganisationalUnitDetailView(
     ObjectActivityMixin,
     PrefetchRelatedMixin,
-    PermissionRequiredMixin,
     OrganisationalUnitBaseView,
     DetailView,
 ):
+    """Open to anyone who may view the unit (see :func:`viewable_units`)."""
+
     prefetch_related = []
-    permission_required = "jobtracker.view_organisationalunit"
-    accept_global_perms = True
 
     def get_queryset(self):
-        return super().get_queryset().prefetch_related("leads")
+        return (
+            super()
+            .get_queryset()
+            .filter(pk__in=viewable_units(self.request.user).values("pk"))
+            .prefetch_related("leads")
+        )
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated:
+            unit = get_object_or_404(OrganisationalUnit, slug=kwargs.get("slug"))
+            if not viewable_units(request.user).filter(pk=unit.pk).exists():
+                raise PermissionDenied
+        return super().dispatch(request, *args, **kwargs)
 
     def get_object(self, queryset=None):
         # Cache to avoid re-evaluating queryset + prefetches on every call
@@ -174,11 +268,10 @@ class OrganisationalUnitDetailView(
             )
 
         # Roles & permissions grid - visible to those who can manage members
-        # (or hold the global manage_members permission). Read-only.
-        can_view_roles = self.request.user.has_perm(
-            "manage_members", unit
-        ) or self.request.user.has_perm("jobtracker.manage_members")
+        # of this unit. Read-only.
+        can_view_roles = self.request.user.has_perm("manage_members", unit)
         context["can_view_unit_permissions"] = can_view_roles
+        context["can_view_unit_stats"] = can_view_unit_stats(self.request.user, unit)
         if can_view_roles:
             roles = list(
                 OrganisationalUnitRole.objects.prefetch_related(
@@ -223,10 +316,7 @@ class OrganisationalUnitDetailView(
 
 
 @login_required
-@permission_required_or_403(
-    "jobtracker.view_organisationalunit",
-    (OrganisationalUnit, "slug", "slug"),
-)
+@unit_stats_gate
 def orgunit_stats_partial(request, slug):
     from .helpers import _stats_range
 
@@ -239,7 +329,7 @@ def orgunit_stats_partial(request, slug):
         **range_ctx,
     }
 
-    include_financials = request.user.has_perm("jobtracker.can_view_jobs", unit)
+    include_financials = request.user.has_perm("jobtracker.can_view_loaded_costs", unit)
     context["can_view_financials"] = include_financials
     context["stats"] = unit.get_stats(
         context["start_date"],
@@ -268,10 +358,7 @@ def orgunit_stats_partial(request, slug):
 
 
 @login_required
-@permission_required_or_403(
-    "jobtracker.view_organisationalunit",
-    (OrganisationalUnit, "slug", "slug"),
-)
+@unit_stats_gate
 def orgunit_header_stats_partial(request, slug):
     """Lightweight JSON endpoint for the header 'Team utilisation' tile.
 
@@ -288,13 +375,19 @@ def orgunit_header_stats_partial(request, slug):
 
 @login_required
 @permission_required_or_403(
-    "jobtracker.view_organisationalunit",
+    "jobtracker.can_view_jobs",
     (OrganisationalUnit, "slug", "slug"),
 )
 def orgunit_jobs_partial(request, slug):
     unit = get_object_or_404(OrganisationalUnit, slug=slug)
+    from ..job_visibility import visible_jobs
+
+    # The one job rule: no deleted jobs, nor restricted clients' jobs for
+    # the uninvolved.
     job_list = list(
-        unit.jobs.annotate(phase_count=Count("phases")).select_related("client")
+        visible_jobs(request.user, unit.jobs.all())
+        .annotate(phase_count=Count("phases"))
+        .select_related("client")
     )
     html = loader.render_to_string(
         "partials/job/job_table_compact.html",
@@ -370,7 +463,7 @@ KANBAN_EXCLUDED_STATUSES = [
 
 @login_required
 @permission_required_or_403(
-    "jobtracker.view_organisationalunit",
+    "jobtracker.can_view_jobs",
     (OrganisationalUnit, "slug", "slug"),
 )
 def orgunit_board_partial(request, slug):
@@ -381,8 +474,10 @@ def orgunit_board_partial(request, slug):
     from django.db.models import Q
 
     cutoff = timezone.now() - datetime.timedelta(days=30)
+    from ..job_visibility import visible_phases
+
     phases = list(
-        Phase.objects.filter(job__unit=unit)
+        visible_phases(request.user, Phase.objects.filter(job__unit=unit))
         .exclude(status__in=KANBAN_EXCLUDED_STATUSES)
         .exclude(Q(status=PhaseStatuses.DELIVERED) & Q(actual_delivery_date__lt=cutoff))
         .exclude(
@@ -428,8 +523,18 @@ class OrganisationalUnitDeleteView(
     success_url = reverse_lazy("organisationalunit_list")
 
 
+class OrganisationalUnitFormKwargsMixin:
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+
 class OrganisationalUnitUpdateView(
-    PermissionRequiredMixin, OrganisationalUnitBaseView, UpdateView
+    OrganisationalUnitFormKwargsMixin,
+    PermissionRequiredMixin,
+    OrganisationalUnitBaseView,
+    UpdateView,
 ):
     permission_required = "jobtracker.change_organisationalunit"
     form_class = OrganisationalUnitForm
@@ -437,7 +542,10 @@ class OrganisationalUnitUpdateView(
 
 
 class OrganisationalUnitCreateView(
-    PermissionRequiredMixin, OrganisationalUnitBaseView, CreateView
+    OrganisationalUnitFormKwargsMixin,
+    PermissionRequiredMixin,
+    OrganisationalUnitBaseView,
+    CreateView,
 ):
     permission_required = "jobtracker.add_organisationalunit"
     permission_object = OrganisationalUnit
@@ -750,7 +858,10 @@ def organisationalunit_import_members(request, slug):
                     )
                 }
 
-                with transaction.atomic():
+                # One sync_permissions() at the end, not one per row's roles.
+                from ..models.orgunit import deferred_role_sync
+
+                with transaction.atomic(), deferred_role_sync():
                     for row_num, raw in enumerate(rows, start=2):
                         row = {
                             (k or "").strip().lower(): (v or "").strip()

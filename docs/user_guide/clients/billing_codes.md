@@ -56,7 +56,9 @@ and project assignments. **Edit** and **Delete** need
 
 You only see codes you can reach: client-less/internal codes, plus codes whose
 client has a job in an organisational unit you can view. This applies to the
-Billing Codes list, the assignment pickers and the autocomplete.
+Billing Codes list, the assignment pickers and the autocomplete, and to a
+code's detail, edit and delete pages (any other code is *page not found*, even
+with a site role that can edit billing codes).
 
 ## Assigning codes to jobs, phases and projects
 

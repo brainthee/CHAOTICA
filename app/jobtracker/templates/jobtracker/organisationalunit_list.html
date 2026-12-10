@@ -25,25 +25,96 @@
     <h4 class="mb-0">Organisational units</h4>
     <p class="fs-9 text-body-tertiary mb-0">Every job belongs to a unit; members can only see jobs in the units they belong to.</p>
   </div>
-  {% if perms.jobtracker.add_organisationalunit %}
-    <a href="{% url 'organisationalunit_create' %}" class="btn btn-sm btn-phoenix-primary ms-md-auto">
-      <span class="fa-solid fa-plus me-1"></span>New unit
-    </a>
-  {% endif %}
+  <div class="ms-md-auto d-flex gap-2">
+    {% if perms.jobtracker.add_unitcategory %}
+      <a href="{% url 'unitcategory_create' %}" class="btn btn-sm btn-phoenix-secondary">
+        <span class="fa-solid fa-folder-plus me-1"></span>New category
+      </a>
+    {% endif %}
+    {% if perms.jobtracker.add_organisationalunit %}
+      <a href="{% url 'organisationalunit_create' %}" class="btn btn-sm btn-phoenix-primary">
+        <span class="fa-solid fa-plus me-1"></span>New unit
+      </a>
+    {% endif %}
+  </div>
 </div>
 
-<div class="row g-3">
-  {% for unit in organisationalunit_list %}
-    {% include 'partials/unit/orgunit_card.html' %}
-  {% empty %}
-    <div class="col-12">
-      <div class="card">
-        <div class="card-body text-center text-body-tertiary py-5">
-          <span class="fa-solid fa-sitemap fs-5 mb-3 d-block"></span>
-          <p class="fs-9 mb-0">No organisational units yet.</p>
-        </div>
+{% if unit_count > 6 %}
+  <div class="mb-3" style="max-width: 22rem;">
+    <div class="search-box w-100">
+      <div class="position-relative">
+        <input id="unitFilter" class="form-control form-control-sm search-input" type="search" placeholder="Filter units or leads" aria-label="Filter units or leads" />
+        <span class="fas fa-search search-box-icon"></span>
       </div>
     </div>
-  {% endfor %}
-</div>
+  </div>
+{% endif %}
+
+{% for group in unit_groups %}
+  <div class="card mb-3 unit-group">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2 py-3">
+      <h5 class="mb-0">
+        {% if group.category %}
+          <a class="text-body-emphasis" href="{{ group.category.get_absolute_url }}">{{ group.category.name }}</a>
+        {% else %}
+          {% if unit_groups|length > 1 %}Uncategorised{% else %}Units{% endif %}
+        {% endif %}
+      </h5>
+      {% if group.category.is_siloed %}<span class="badge badge-phoenix badge-phoenix-warning fs-10">Siloed</span>{% endif %}
+      {% if group.category.share_schedules %}<span class="badge badge-phoenix badge-phoenix-info fs-10">Shares schedules</span>{% endif %}
+      <span class="fs-9 text-body-tertiary ms-auto">{{ group.units|length }} unit{{ group.units|length|pluralize }}</span>
+    </div>
+    {% if group.units %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle fs-9 mb-0">
+          <thead>
+            <tr class="text-body-secondary">
+              <th class="ps-3" style="width: 40%;">Unit</th>
+              <th>Leads</th>
+              <th class="text-end" style="width: 7rem;">Members</th>
+              <th class="text-end pe-3" style="width: 7rem;">Jobs</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for unit in group.units %}
+              {% include 'partials/unit/orgunit_row.html' %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="card-body fs-9 text-body-tertiary py-3">No units in this category yet. Choose it on a unit's settings page.</div>
+    {% endif %}
+  </div>
+{% empty %}
+  <div class="card">
+    <div class="card-body text-center text-body-tertiary py-5">
+      <span class="fa-solid fa-sitemap fs-5 mb-3 d-block"></span>
+      <p class="fs-9 mb-0">No organisational units yet.</p>
+    </div>
+  </div>
+{% endfor %}
+<p id="unitFilterEmpty" class="fs-9 text-body-tertiary d-none">No units match.</p>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var input = document.getElementById('unitFilter');
+    if (!input) return;
+    input.addEventListener('input', function () {
+      var q = input.value.trim().toLowerCase();
+      var any = false;
+      document.querySelectorAll('.unit-group').forEach(function (group) {
+        var shown = 0;
+        group.querySelectorAll('.unit-row').forEach(function (row) {
+          var hit = !q || row.dataset.filter.indexOf(q) !== -1;
+          row.classList.toggle('d-none', !hit);
+          if (hit) shown++;
+        });
+        group.classList.toggle('d-none', q !== '' && shown === 0);
+        if (shown) any = true;
+      });
+      document.getElementById('unitFilterEmpty').classList.toggle('d-none', !q || any);
+    });
+  });
+</script>
 {% endblock content %}

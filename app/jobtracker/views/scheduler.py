@@ -46,6 +46,8 @@ from ..utils import (
     job_assigned_role_map,
     phase_assigned_role_map,
     can_view_job_schedule,
+    label_slots_for,
+    SlotDetailVisibility,
     viewable_schedule_user_pks,
     user_has_unit_perms,
 )
@@ -80,10 +82,13 @@ def _slot_units(slot):
     if getattr(slot, "project", None):
         unit = getattr(slot.project, "unit", None)
         return [unit] if unit else []
-    # Comment / internal slot — governed by the slot user's unit memberships.
+    # Comment / internal slot — governed by the slot user's current units.
     user = getattr(slot, "user", None)
     if user is not None:
-        return [m.unit for m in user.unit_memberships.select_related("unit").all()]
+        return [
+            m.unit
+            for m in user.unit_memberships.filter(left_date__isnull=True).select_related("unit")
+        ]
     return []
 
 
@@ -93,11 +98,27 @@ def _verify_slot_unit_access(request, slot):
     Covers TimeSlot (phase / project / internal) and TimeSlotComment (user-only).
     Raises PermissionDenied when the slot is governed by unit(s) the user cannot
     schedule. Mirrors the per-resource check in ``clear_scheduler_range``."""
-    units = _slot_units(slot)
-    if units and not any(
-        request.user.has_perm("jobtracker.can_schedule_job", u) for u in units
-    ):
+    if not _can_schedule_slot(request.user, slot):
         raise PermissionDenied
+
+
+def _can_schedule_slot(user, slot):
+    """Whether ``user`` may schedule the unit(s) governing ``slot``.
+
+    Nothing governing it (a project with no unit, or someone in no unit) needs
+    a global scheduler. A comment must also be one the user may see: another
+    silo's comment is hidden from them (D15), so it can't be read, moved or
+    deleted by its pk either."""
+    units = _slot_units(slot)
+    if not units:
+        allowed = user.has_perm("jobtracker.can_schedule_job")
+    else:
+        allowed = any(user.has_perm("jobtracker.can_schedule_job", u) for u in units)
+    if allowed and isinstance(slot, TimeSlotComment):
+        from ..silo import SiloViewer
+
+        allowed = SiloViewer(user).comment_ok(slot)
+    return allowed
 
 
 def _verify_unit_schedulable(request, unit):
@@ -113,13 +134,33 @@ def _verify_unit_schedulable(request, unit):
 def _verify_users_schedulable(request, users):
     """Raise PermissionDenied unless the user can schedule every target user's
     unit(s). For user-owned slots (internal / leave / comment) that aren't tied
-    to a job or project. Mirrors ``clear_scheduler_range``'s per-resource check."""
+    to a job or project, and for clearing someone's range.
+
+    Someone in no unit has nobody to schedule them but a global scheduler
+    (holding ``can_schedule_job`` site-wide) - not anyone who can schedule
+    some unit."""
     for resource in users:
         units = [m.unit for m in resource.unit_memberships.select_related("unit").all()]
-        if units and not any(
-            request.user.has_perm("jobtracker.can_schedule_job", u) for u in units
-        ):
+        if not units:
+            if not request.user.has_perm("jobtracker.can_schedule_job"):
+                raise PermissionDenied
+        elif not any(request.user.has_perm("jobtracker.can_schedule_job", u) for u in units):
             raise PermissionDenied
+
+
+def comment_scheduling_unit(author, person):
+    """The unit whose scheduling rights ``author`` writes a comment on
+    ``person``'s schedule under (D15): the first of the person's current
+    units the author can schedule. ``None`` if none (e.g. a global
+    scheduler commenting on someone in no unit)."""
+    for membership in (
+        person.unit_memberships.filter(left_date__isnull=True)
+        .select_related("unit")
+        .order_by("unit__name")
+    ):
+        if author.has_perm("jobtracker.can_schedule_job", membership.unit):
+            return membership.unit
+    return None
 
 
 def _check_framework_slot(framework, updated_slot, old_slot, request, force=False, overrides=None):
@@ -363,7 +404,7 @@ def export_scheduler_view(request):
             )
         )
 
-    filter_form = SchedulerFilter(request.GET)
+    filter_form = SchedulerFilter(request.GET, user=request.user)
     cleaned_data = filter_form.cleaned_data if filter_form.is_valid() else None
 
     # Drop the blanket ``timeslots`` prefetch _filter_users_on_query adds — it
@@ -419,6 +460,7 @@ def export_scheduler_view(request):
         header_rows=header_rows,
         focus=focus,
         hide_unfocused=hide_unfocused,
+        visibility=SlotDetailVisibility(request.user),
     )
 
 
@@ -439,7 +481,7 @@ def set_scheduler_filter_default(request):
     """
     raw = request.POST.get("filter", "")[:_MAX_DEFAULT_FILTER_LEN]
     submitted = QueryDict(raw)
-    form = SchedulerFilter(submitted)
+    form = SchedulerFilter(submitted, user=request.user)
     form.is_valid()
     clean = QueryDict(mutable=True)
     for name in form.fields:
@@ -475,7 +517,7 @@ def _scope_history_qs(request, source):
     qs = ScheduleAction.objects.select_related("actor").order_by("-created")
     if phase_id:
         phase = Phase.objects.select_related("job__unit").filter(pk=phase_id).first()
-        if not phase or not can_view_job_schedule(request.user, phase.job):
+        if not phase or not can_view_job_schedule(request.user, phase.job, phase):
             return qs.none(), None
         return qs.filter(phase_id=phase_id), None
     if job_id:
@@ -1026,7 +1068,7 @@ def _check_overlaps(slot, slots, request, force=False, overrides=None):
             "logic_checks_can_bypass": False,
             "logic_checks_feedback": loader.render_to_string(
                 "partials/scheduler/logicchecks/unavailable.html",
-                {"slot": slot, "unavailable_slots": unavailable},
+                {"slot": slot, "unavailable_slots": label_slots_for(request.user, unavailable)},
                 request=request),
         }
     if force:
@@ -1038,7 +1080,8 @@ def _check_overlaps(slot, slots, request, force=False, overrides=None):
         "logic_checks_can_bypass": True,
         "logic_checks_feedback": loader.render_to_string(
             "partials/scheduler/logicchecks/overlaps.html",
-            {"slot": slot, "overlapping_slots": slots}, request=request),
+            {"slot": slot, "overlapping_slots": label_slots_for(request.user, slots)},
+            request=request),
     }
 
 
@@ -1137,7 +1180,12 @@ def _record_created(request, data):
             request.user,
             ScheduleActionType.BATCH if cleared else ScheduleActionType.CREATE,
             cleared,
-            [schedule_history.snapshot(s) for s in slots],
+            [
+                schedule_history.snapshot_comment(s)
+                if isinstance(s, TimeSlotComment)
+                else schedule_history.snapshot(s)
+                for s in slots
+            ],
             forced=bool(overrides),
             overridden="; ".join(overrides),
             override_reason=_override_reason(request),
@@ -1295,6 +1343,19 @@ def _create_delivery_single(request, base, force):
                 start__lt=base.end, end__gt=base.start, slot_type_id__in=cleared_types
             ).exclude(TimeSlot.rm_managed_q())
         )
+        # Only bookings the scheduler may change can be cleared: clearing a
+        # borrowed person's work for another unit would delete that unit's
+        # schedule (and they can't see it to know what they removed).
+        blocked = [s for s in doomed if not _can_schedule_slot(request.user, s)]
+        if blocked:
+            return {
+                "form_is_valid": False,
+                "logic_checks_failed": True,
+                "logic_checks_can_bypass": False,
+                "logic_checks_feedback": loader.render_to_string(
+                    "partials/scheduler/logicchecks/clear_not_allowed.html",
+                    {"count": len(blocked)}, request=request),
+            }
         cleared = [schedule_history.snapshot(s) for s in doomed]
         if cleared:
             _note_override(overrides, "cleared {} booking{}".format(
@@ -1558,6 +1619,8 @@ def create_scheduler_comment(request):
                     comment=base.comment,
                     start=base.start,
                     end=base.end,
+                    created_by=request.user,
+                    unit=comment_scheduling_unit(request.user, u),
                 )
 
             data = _run_batch_create(request, users, build_slot, None, None)
@@ -1603,12 +1666,7 @@ def clear_scheduler_range(request):
         scope_phases = Phase.objects.filter(job_id=job_id)
 
     # Verify requester can schedule for each resource's units
-    for resource in users:
-        resource_units = [m.unit for m in resource.unit_memberships.select_related("unit").all()]
-        if resource_units and not any(
-            request.user.has_perm("jobtracker.can_schedule_job", u) for u in resource_units
-        ):
-            raise PermissionDenied
+    _verify_users_schedulable(request, users)
 
     # Preview querysets across all selected users. Resource Manager-owned
     # slots are never cleared here (clear_timeslots_in_range skips them too).
@@ -1620,12 +1678,28 @@ def clear_scheduler_range(request):
     ).exclude(TimeSlot.rm_managed_q())
     if scope_phases is not None:
         timeslots = timeslots.filter(phase__in=scope_phases)
+    # Bookings on work the requester can't schedule (another unit's job a
+    # borrowed person is on) are left alone, and only counted in the preview.
+    timeslots = list(
+        timeslots.select_related("phase__job__unit", "project__unit", "slot_type", "user")
+    )
+    kept = [s for s in timeslots if not _can_schedule_slot(request.user, s)]
+    kept_pks = {s.pk for s in kept}
+    timeslots = [s for s in timeslots if s.pk not in kept_pks]
     # Comments aren't job/phase-bound, so only clear them for an unscoped range clear
     comments = (
-        TimeSlotComment.objects.filter(user__in=users, start__lt=end, end__gt=start)
+        list(
+            TimeSlotComment.objects.filter(
+                user__in=users, start__lt=end, end__gt=start
+            ).select_related("unit__category", "user")
+        )
         if scope_phases is None
-        else TimeSlotComment.objects.none()
+        else []
     )
+    # Another silo's comments are neither shown nor cleared (D15).
+    hidden_comments = [c for c in comments if not _can_schedule_slot(request.user, c)]
+    hidden_comment_pks = {c.pk for c in hidden_comments}
+    comments = [c for c in comments if c.pk not in hidden_comment_pks]
 
     if request.method == "POST":
         if request.POST.get("user_action") == "approve_action":
@@ -1636,8 +1710,10 @@ def clear_scheduler_range(request):
                 before += [schedule_history.snapshot_comment(c) for c in comments]
                 # Per-user split-aware clear (also clears comments)
                 for resource in users:
-                    resource.clear_timeslots_in_range(start, end)
-                    resource.clear_timeslot_comments_in_range(start, end)
+                    resource.clear_timeslots_in_range(start, end, exclude_pks=kept_pks)
+                    resource.clear_timeslot_comments_in_range(
+                        start, end, exclude_pks=hidden_comment_pks
+                    )
             else:
                 # Per-row delete() so emptied phases revert to Pending
                 # Scheduling (bulk .delete() bypasses TimeSlot.delete()).
@@ -1658,7 +1734,9 @@ def clear_scheduler_range(request):
         "batch": len(users) > 1,
         "timeslots": timeslots,
         "rm_managed_count": rm_managed.count(),
+        "not_schedulable_count": len(kept),
         "comments": comments,
+        "hidden_comment_count": len(hidden_comments),
     }
     data["html_form"] = loader.render_to_string(
         "jobtracker/modals/clear_timeslot_range.html", context, request=request
@@ -2240,7 +2318,7 @@ def _move_overlap_check(request, plan, force, overrides):
         overlaps = (
             TimeSlot.objects.filter(user_id=slot.user_id, end__gt=start, start__lt=end)
             .exclude(pk__in=moved_pks)
-            .select_related("slot_type", "user", "phase", "project")
+            .select_related("slot_type", "user", "phase__job", "project")
         )
         for other in overlaps:
             clashes.append(other)
@@ -2258,7 +2336,7 @@ def _move_overlap_check(request, plan, force, overrides):
         "logic_checks_can_bypass": not blocking,
         "logic_checks_feedback": loader.render_to_string(
             "partials/scheduler/logicchecks/move_overlaps.html",
-            {"clashes": unique, "blocking": blocking},
+            {"clashes": label_slots_for(request.user, unique), "blocking": blocking},
             request=request,
         ),
     }

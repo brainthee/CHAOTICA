@@ -216,13 +216,28 @@ class JobGuestPermissions:
     PHASE_ROLE_ONLY = [
         "jobtracker.can_update_job",
     ]
+    # Asked of the job as a whole (no phase), these act on every phase - the
+    # job's schedule, editing / cloning the job, the bulk phase actions - so a
+    # guest limited to their own phases (D13) doesn't get them.
+    WHOLE_JOB = [
+        "jobtracker.view_job_schedule",
+        "jobtracker.can_update_job",
+    ]
 
     @classmethod
-    def permits(cls, user, job, perms):
-        """Whether the team fallback grants ``user`` every perm in ``perms``."""
+    def permits(cls, user, job, perms, phase=None):
+        """Whether the team fallback grants ``user`` every perm in ``perms``
+        (on ``phase``, when given: a guest only reaches their own phases)."""
         if any(perm not in cls.ALLOWED for perm in perms):
             return False
         if not job.team().filter(pk=user.pk).exists():
+            return False
+        from .job_visibility import guest_reaches_phase
+
+        # The job's schedule, editing the job and the bulk phase actions cover
+        # every phase: a phase-only guest gets their own phase's instead (D13).
+        whole = phase is None and any(perm in cls.WHOLE_JOB for perm in perms)
+        if not guest_reaches_phase(user, job, phase, whole_job_needed=whole):
             return False
         if any(perm in cls.PHASE_ROLE_ONLY for perm in perms):
             return user.pk in job.phase_role_holder_ids()

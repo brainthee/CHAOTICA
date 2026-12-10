@@ -99,6 +99,7 @@ from .schedule import (  # noqa: F401
 )
 from .catalogue import (  # noqa: F401
     ServiceCategorySerializer,
+    UnitCategorySerializer,
     SkillCategorySerializer,
     SkillSerializer,
     QualificationSerializer,

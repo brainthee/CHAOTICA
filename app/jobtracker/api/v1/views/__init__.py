@@ -27,6 +27,7 @@ from .schedule import (  # noqa: F401
 )
 from .catalogue import (  # noqa: F401
     ServiceCategoryViewSet,
+    UnitCategoryViewSet,
     SkillCategoryViewSet,
     SkillViewSet,
     AwardingBodyViewSet,

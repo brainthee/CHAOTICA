@@ -91,6 +91,12 @@ class ScheduleTimeSlotSerializer(serializers.ModelSerializer):
     display = serializers.SerializerMethodField()
     # Set on /schedule/ windows (see build_schedule_payload).
     out_of_scope = serializers.BooleanField(read_only=True, required=False)
+    redacted = serializers.BooleanField(
+        read_only=True,
+        required=False,
+        help_text="Only that the person is busy (or unavailable) is shown: the viewer "
+        "can't see this person's schedule or the booking's job.",
+    )
 
     @extend_schema_field(SlotDisplaySerializer)
     def get_display(self, slot):
@@ -116,6 +122,7 @@ class ScheduleTimeSlotSerializer(serializers.ModelSerializer):
             "updated",
             "display",
             "out_of_scope",
+            "redacted",
         ]
 
 
@@ -133,6 +140,22 @@ class TimeSlotSerializer(ScheduleTimeSlotSerializer):
             for f in ScheduleTimeSlotSerializer.Meta.fields
             if f not in ("display", "out_of_scope")
         ]
+
+    def to_representation(self, slot):
+        data = super().to_representation(slot)
+        vis = self.context.get("slot_visibility")
+        hidden = vis is not None and not vis.sees(slot)
+        data["redacted"] = hidden
+        if hidden:
+            # Only that the person is busy (or unavailable) then.
+            label = vis.hidden_label(slot)
+            for key in ("slot_type", "phase", "project"):
+                data[key] = None
+            data["slot_type_name"] = label
+            data["deliveryRole"] = None
+            data["deliveryRole_display"] = ""
+            data["is_onsite"] = False
+        return data
 
 
 class ScheduleLeaveSerializer(LeaveRequestSerializer):
@@ -275,6 +298,39 @@ class ScheduleActionSerializer(serializers.Serializer):
     def get_can_revert(self, action) -> bool:
         return action.can_revert(self.context["request"].user)
 
+    def _payload(self, action):
+        """The items the viewer may see (``slot_visibility`` in the context;
+        the whole payload without one)."""
+        from ....schedule_history import visible_payload
+
+        vis = self.context.get("slot_visibility")
+        if vis is None:
+            return action.payload or []
+        cache = self.context.setdefault("_visible_payloads", {})
+        if action.pk not in cache:
+            cache[action.pk] = visible_payload(action, vis)
+        return cache[action.pk]
+
+    def to_representation(self, action):
+        data = super().to_representation(action)
+        payload = self._payload(action)
+        if len(payload) != len(action.payload or []):
+            # Don't count (or name the job of) what the viewer can't see.
+            from ....schedule_history import _summarise
+
+            data["summary"] = _summarise(action.action_type, payload)
+        # Anything stripped (a whole item, or one side of a change): don't
+        # name a job (or phase) the viewer can't open either.
+        vis = self.context.get("slot_visibility")
+        if vis is not None and payload != (action.payload or []):
+            if action.job_id and not vis.sees_job_id(action.job_id):
+                data["job"] = data["phase"] = None
+            elif action.phase_id:
+                phase = vis._phase(action.phase_id)
+                if phase is None or not vis._sees_phase(phase):
+                    data["phase"] = None
+        return data
+
     @extend_schema_field(serializers.ListField(child=serializers.DictField()))
     def get_items(self, action):
         """``[{model, id, change: added|changed|removed}]``"""
@@ -282,7 +338,7 @@ class ScheduleActionSerializer(serializers.Serializer):
 
         return [
             {"model": item["model"], "id": item["pk"], "change": _describe_item(item)}
-            for item in action.payload or []
+            for item in self._payload(action)
         ]
 
     @extend_schema_field(serializers.ListField(child=serializers.DictField()))
@@ -294,7 +350,7 @@ class ScheduleActionSerializer(serializers.Serializer):
         labels = self.context.get("schedule_labels") or {
             "user": {}, "slot_type": {}, "phase": {}, "project": {}
         }
-        return describe_action_details(action, labels)
+        return describe_action_details(action, labels, payload=self._payload(action))
 
 
 class ScheduleDeltaSerializer(serializers.Serializer):

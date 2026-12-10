@@ -191,6 +191,13 @@ CONSTANCE_CONFIG = {
         "services, or categories no unit has claimed. Off = categories only "
         "group and order services.",
     ),
+    "UNIT_SILOS_ENABLED": (
+        False,
+        "Enforce unit silos and restricted clients: work in a siloed unit "
+        "category is shown only inside it (Busy to everyone else), and a "
+        "restricted client is hidden from people not involved with it. Off = "
+        "categories only group units.",
+    ),
     # Phase ID settings
     "JOB_ID_START": (2500, "Where to start Job IDs"),
     # 'PHASE_ID_START': (1, 'Where Phase IDs start'),
@@ -813,6 +820,10 @@ MIDDLEWARE = [
     # 'django.middleware.cache.FetchFromCacheMiddleware',
     # 'django.middleware.common.CommonMiddleware',
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Deny by default: a signed-out request reaches only views marked
+    # @login_not_required (see the middleware's docstring).
+    "chaotica_utils.middleware.signin.SignInRequiredMiddleware",
+    "jobtracker.restricted_clients.RestrictedClientMiddleware",
     # Converts login_required's 302->login into a 401 JSON for AJAX requests so
     # expired-session XHRs surface a clear message instead of an opaque parse error.
     "chaotica_utils.middleware.AjaxLoginRedirect401Middleware",

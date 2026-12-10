@@ -22,6 +22,7 @@ from datetime import datetime
 import io
 
 
+@login_required
 @require_http_methods(["GET"])
 def job_level_list(request):
     """List all job levels"""

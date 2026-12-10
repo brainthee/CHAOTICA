@@ -118,6 +118,9 @@ class NoManagerFallbackTests(_Base):
             self.manager_role = OrganisationalUnitRole.objects.create(name="Manager", manage_role=True)
         # Being made lead in the base setUp also granted the management role.
         OrganisationalUnitMember.objects.get(unit=self.unit, member=self.approver).roles.clear()
+        # Clearing roles resyncs unit perms (so the direct grant went too): give
+        # the approve perm back, without any role.
+        assign_perm("jobtracker.can_approve_leave_requests", self.approver, self.unit)
         self.unit_manager = User.objects.create_user(email="um@route.com", password="pw")
         ms = OrganisationalUnitMember.objects.create(unit=self.unit, member=self.unit_manager)
         ms.roles.add(self.manager_role)
@@ -373,6 +376,9 @@ class RoutedVisibilityTests(_Base):
     def test_fallback_email_is_case_and_space_insensitive_and_scoped(self):
         self.unit.leads.clear()
         OrganisationalUnitMember.objects.get(unit=self.unit, member=self.approver).roles.clear()
+        # Clearing roles resyncs unit perms (so the direct grant went too): give
+        # the approve perm back, without any role.
+        assign_perm("jobtracker.can_approve_leave_requests", self.approver, self.unit)
         routed = self._leave()
         # Someone in a unit that does have a lead isn't routed to the fallback.
         other_unit = OrganisationalUnit.objects.create(name="Led unit")

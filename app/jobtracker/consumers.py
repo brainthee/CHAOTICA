@@ -10,19 +10,24 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from channels.db import database_sync_to_async
 
 from .utils import (
+    SlotDetailVisibility,
     can_view_job_schedule as _can_view_job,
-    viewable_schedule_user_pks,
 )
-from .schedule_history import filter_delta_for_users
+from .schedule_history import filter_delta_for_viewer
 from chaotica_utils.realtime import user_group
+
+
+VISIBILITY_TTL_SECONDS = 60
 
 
 class ScheduleConsumer(AsyncJsonWebsocketConsumer):
     group_name = None
-    # Set for the global scope: user PKs whose slots this connection may see, so
-    # the shared global broadcast is filtered per-connection. None for job/phase
-    # scopes (the whole scope is already authorised in _resolve_group).
-    viewable_user_pks = None
+    # What this connection may see (SlotDetailVisibility, built at connect).
+    # Every broadcast is filtered per connection: the global board keeps only
+    # the people it shows; a job / phase board draws the team's other work as
+    # Busy.
+    visibility = None
+    people_only = False
 
     async def connect(self):
         user = self.scope.get("user")
@@ -60,7 +65,16 @@ class ScheduleConsumer(AsyncJsonWebsocketConsumer):
     def _resolve_group(self, user):
         """Authorise the requested scope and return its broadcast group name, or
         None if the user may not view it."""
+        return self._authorise(user)
+
+    def _authorise(self, user):
+        """:meth:`_resolve_group`'s check, also re-run on every visibility
+        rebuild (so losing access to the job closes the board)."""
+        import time
+
         from .models import Job, Phase
+
+        self._vis_built = time.monotonic()
 
         kwargs = self.scope["url_route"]["kwargs"]
         job_id = kwargs.get("job_id")
@@ -68,26 +82,64 @@ class ScheduleConsumer(AsyncJsonWebsocketConsumer):
 
         if phase_id:
             phase = Phase.objects.select_related("job__unit").filter(pk=phase_id).first()
-            if not phase or not _can_view_job(user, phase.job):
+            if not phase or not _can_view_job(user, phase.job, phase):
                 return None
+            from .job_visibility import can_view_phase
+
+            if not can_view_phase(user, phase):
+                return None  # a guest on another of the job's phases (D13)
+            self._vis_jobs = [phase.job_id]
+            self.visibility = SlotDetailVisibility(user, jobs=self._vis_jobs)
             return "schedule_phase_{}".format(phase_id)
 
         if job_id:
             job = Job.objects.select_related("unit").filter(pk=job_id).first()
             if not job or not _can_view_job(user, job):
                 return None
+            self._vis_jobs = [job.pk]
+            self.visibility = SlotDetailVisibility(user, jobs=self._vis_jobs)
             return "schedule_job_{}".format(job_id)
 
         # Global scope — any authenticated user may join, but the shared global
         # broadcast must be filtered to the slots this user could see in the
         # calendar (mirrors the global slots view's view_users_schedule filter).
-        self.viewable_user_pks = viewable_schedule_user_pks(user)
+        self._vis_jobs = None
+        self.visibility = SlotDetailVisibility(user)
+        self.people_only = True
         return "schedule_global"
 
     # Group message handler: broadcast.py sends {"type": "schedule.delta", ...}.
     async def schedule_delta(self, event):
-        delta = filter_delta_for_users(event["delta"], self.viewable_user_pks)
+        # Visibility is cached per connection; rebuild it now and then so a
+        # job moving unit, a client being restricted or a silo being switched
+        # on reaches open boards without a reconnect.
+        import time
+
+        now = time.monotonic()
+        if now - getattr(self, "_vis_built", now) > VISIBILITY_TTL_SECONDS:
+            self._vis_built = now
+            if not await self._rebuild():
+                await self.close()
+                return
+        delta = await database_sync_to_async(filter_delta_for_viewer)(
+            event["delta"], self.visibility, self.people_only
+        )
         await self.send_json({"type": "delta", "delta": delta})
+
+    async def _rebuild(self):
+        return await database_sync_to_async(self.refresh)()
+
+    def refresh(self):
+        """Re-read the user (their permissions are cached on the instance, so
+        a revoked grant would otherwise never land) and re-authorise the
+        scope; False when they may no longer view it."""
+        from chaotica_utils.models import User
+
+        user = User.objects.filter(pk=self.scope["user"].pk, is_active=True).first()
+        if user is None:
+            return False
+        self.scope["user"] = user
+        return self._authorise(user) is not None
 
 
 class MeConsumer(AsyncJsonWebsocketConsumer):

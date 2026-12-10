@@ -30,6 +30,8 @@ from .qualification import (
 from .timeslot import TimeSlot, TimeSlotType,TimeSlotComment
 from .schedule_action import ScheduleAction, ScheduleActionType
 from .orgunit import (
+    InheritMode,
+    UnitCategory,
     OrganisationalUnit,
     OrganisationalUnitMember,
     OrganisationalUnitRole,

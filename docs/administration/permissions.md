@@ -11,6 +11,7 @@ Permissions in CHAOTICA are managed through a layered approach combining role-ba
 
 ## How Permissions Are Enforced
 
+- **Signed-out requests get nothing.** Every page requires sign-in by default (`SignInRequiredMiddleware`). The only exceptions are sign-in, sign-up, password reset, the session check, the maintenance page, the health check (which has its own key), calendar feeds (whose secret key in the URL is the credential), ADFS / OAuth2 sign-in endpoints and the API's `meta` endpoint. A new page is closed to signed-out callers unless it's deliberately marked `@login_not_required`, and the URL inventory test fails if the list of exceptions grows.
 - **Global permissions** are assigned to Django Groups (prefixed with `GLOBAL_GROUP_PREFIX` from settings). When a user is assigned a global role, they are added to the corresponding group.
 - **Unit permissions** are assigned per-object via [Django Guardian](https://django-guardian.readthedocs.io/). When a user's unit membership or roles change, `OrganisationalUnit.sync_permissions()` reconciles their guardian permissions against what their roles grant.
 - **Views** use decorators such as `@permission_required`, `@unit_permission_required_or_403`, and `@job_permission_required_or_403` to check access.
@@ -62,8 +63,7 @@ object permissions granted by their roles in that unit.
 ### Per-unit roles & permissions
 
 A **Roles & Permissions** tab on each organisational unit's detail page, visible
-to anyone who can `manage_members` on that unit (or holds the global
-`manage_members` permission). It shows a members × roles grid plus a legend of the
+to anyone who can `manage_members` on that unit. It shows a members × roles grid plus a legend of the
 permissions each unit role grants.
 
 The shared `group_permissions()` helper (`chaotica_utils/utils`) powers the
@@ -76,6 +76,12 @@ grouped, humanised permission lists used across all three views.
 Global roles determine what a user can do across the entire site. They are stored as Django Groups and managed via the `GlobalRoles` class in `chaotica_utils/enums.py`.
 
 Every user is assigned exactly one global role. The **default role** for new users is `USER`.
+
+Someone who has no global role yet (pre-loading, the CSV import and RM sync
+grant `USER`; a plain SSO sign-in does not) still gets the **Jobs** list and
+**Organisational Units** for the units where they hold a unit role, so a lead
+can reach their unit. `manage.py grant_default_global_role` backfills `USER`
+onto everyone who has no global role.
 
 | Constant | Value | Display Name | Colour |
 |---|---|---|---|
@@ -100,14 +106,16 @@ User management, site settings, and activity logs. (Impersonation is **superuser
 | Teams | View, Add, Change, Delete |
 | Skill Categories | View, Add, Change, Delete |
 | Skills | View, Add, Change, Delete, View Users |
-| Organisational Units | View, Add, Change, Delete, Manage Members, View User Schedules |
+| Organisational Units | View, Add, Change, Delete, View User Schedules (managing a unit's members is a unit role: Manager or Service Delivery) |
+| Unit Categories | View, Add, Change, Delete (and so a unit's category and silo settings) |
 | Scheduling | Revert Any Schedule Change (`revert_any_scheduleaction`) |
 | Qualifications | View, Add, Change, Delete, View Users |
 | Workflow Tasks | View, Add, Change, Delete |
 | Leave | Manage Leave |
 | Billing Codes | View, Add, Change, Delete |
 | Projects | View, Add, Change, Delete |
-| Users | Manage User, Impersonate Users (unused - see [Impersonation](#impersonation)), Manage Site Settings, View Activity Logs |
+| Users | Manage User (includes inviting people), Impersonate Users (unused - see [Impersonation](#impersonation)), Manage Site Settings, View Activity Logs |
+| Reports | Add report categories (`add_reportcategory`) |
 
 ### Global: Manager (Delivery Manager)
 
@@ -278,6 +286,7 @@ Job viewing and creation with point-of-contact assignment.
 | `view_users_schedule` | View member schedules |
 | `can_add_job` | Can add jobs |
 | `can_assign_poc_job` | Can assign a Point of Contact to jobs |
+| `can_manage_framework_job` | Can assign a framework agreement to jobs |
 
 ### Service Delivery
 
@@ -317,6 +326,7 @@ Full unit management — the most privileged unit-level role. Includes scoping s
 | `manage_members` | Assign members |
 | `can_scope_jobs` | Can scope jobs |
 | `can_assign_poc_job` | Can assign a Point of Contact to jobs |
+| `can_manage_framework_job` | Can assign a framework agreement to jobs |
 | `can_signoff_scopes` | Can signoff scopes |
 | `can_signoff_own_scopes` | Can signoff own scopes |
 | `can_add_job` | Can add jobs |
@@ -474,6 +484,15 @@ When a user is set as the **owner** of a service, they are granted `change_servi
 | `manage_site_settings` | Can change site settings (also gates the site-data import on the Settings page) |
 | `view_activity_logs` | Can review the activity logs |
 
+### Access to all silos
+
+`jobtracker.view_all_silos` lets someone see what people are working on in
+every [silo](../user_guide/organisational_units/categories_and_silos.md). It
+is **never part of a role** (global or unit): it's granted per user from
+**Manage → Access to all silos**, by superusers or by user managers who hold
+it themselves, and each change is a `SECURITY` audit event. It doesn't grant
+access to any job.
+
 ### Impersonation
 
 Impersonation ([django-impersonate](https://pypi.org/project/django-impersonate/))
@@ -504,6 +523,37 @@ TQA/PQA reviewers, the creator, account managers, scopers and the scope signer.
 Being booked on a job, or having created it, doesn't grant edit rights:
 `can_update_job` gates workflow transitions, field/role assignment, cloning,
 links, billing codes and dates. Edit rights otherwise come from a unit role.
+
+### Who can see a job: one rule
+
+Every place that decides whether someone can see a job or its phases uses one
+rule (`jobtracker/job_visibility.py`): the job and phase pages and schedules,
+the job list, the job / phase pickers, site search and "go to ID", the API's
+job and phase endpoints, service pages and notifications. A user sees a job
+when they:
+
+- are a superuser;
+- hold `can_view_jobs` on the job's unit (a global grant doesn't count);
+- were granted `view_job` on that job; or
+- are on the job's team (above), as a guest.
+
+Guests therefore find the job they're on in lists, pickers and search, not
+just by following a link. Lists leave out deleted jobs, and the phases of
+deleted jobs.
+
+With the **Unit silos** setting on (see
+[Categories & silos](../user_guide/organisational_units/categories_and_silos.md)),
+two more rules apply:
+
+- on a **restricted client**'s job, the unit role doesn't count unless the
+  person is involved with the client (account manager, technical account
+  manager, a direct client permission, or the team of one of its jobs). The
+  job answers 404 for anyone else;
+- a **guest** sees only the phases they're on. Job-level roles (creator,
+  account managers, scopers, scope signer-off) see every phase.
+
+**⋯ → Visibility** on a job or phase lists who can see it and why
+(`policy.explain`), for superusers and the unit's member managers.
 
 ---
 
@@ -611,7 +661,33 @@ When a user's membership changes (join, leave, role change), `OrganisationalUnit
 
 This ensures permissions always reflect the user's current roles.
 
+**Leavers hold nothing.** Once a membership has a leave date, its roles grant
+nothing on the unit: the sync removes the permissions, and the job forms
+don't offer that unit when creating a job or changing a job's unit.
+
+The sync runs however the change is made (the member pages, the API, the
+shell or a data fix):
+
+- adding, removing or clearing a member's roles (from either side of the
+  relation) resyncs that member;
+- deleting a membership outright revokes everything it granted;
+- a full sync (`sync_permissions()` with no arguments, as the nightly job
+  runs it) also revokes permissions on the unit held by anyone who no longer
+  has a membership there;
+- removing someone as a **lead** removes the management role that being a
+  lead gave them, so it doesn't linger or come back if they rejoin. If they
+  should stay a manager, give them the Manager role again after removing
+  them as lead.
+
 ### Assigning Unit Roles (role ceiling)
+
+Unit member management and framework assignment are **unit** permissions
+only: no global role grants `manage_members` or `can_manage_framework_job`
+(a global grant was ignored by most checks, so it's no longer handed out).
+Assigning a framework agreement to a job needs `can_manage_framework_job` on
+the job's unit (Sales and Manager roles). Changes to the default roles reach
+existing installs with the daily role reset
+(`task_sync_role_permissions_to_default`, 07:30).
 
 Anyone with `manage_members` on a unit can assign roles there. However, a role
 that carries a **privileged** unit permission can only be granted by someone who
@@ -627,7 +703,9 @@ scheduling rights. Managers and Schedulers can grant the Scheduler role.
 
 Endpoints that aren't tied to one object (e.g. "create a slot") first check that
 **any** of the user's current unit memberships grants the permission — not just the
-first one — and then verify the specific unit, job or person being changed. The rule applies to the role-edit
+first one — and then verify the specific unit, job or person being changed. A
+site-wide (global) grant of a unit permission doesn't pass this check unless
+the endpoint explicitly accepts global permissions. The rule applies to the role-edit
 modal, single pre-load and CSV import. When editing a member, any roles they
 already hold above the editor's ceiling are kept rather than stripped. Nobody
 (except superusers) can edit their own unit roles or pre-load/import themselves.

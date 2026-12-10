@@ -19,7 +19,12 @@ from rest_framework.exceptions import ValidationError
 
 from chaotica_utils.models.leave import LeaveRequest
 
-from ...utils import collect_schedule_members, collect_schedule_slots
+from ...utils import (
+    REDACTED_COLOUR,
+    SlotDetailVisibility,
+    collect_schedule_members,
+    collect_schedule_slots,
+)
 from ...selectors.schedule import availability_runs
 from .fields import make_ref
 from .serializers import (
@@ -104,6 +109,38 @@ def parse_int_param(request, name):
         raise ValidationError({name: "Expected an integer."})
 
 
+def redact_slot_row(row, label):
+    """Reduce a serialised slot to "this person is busy then" (see
+    :class:`~jobtracker.utils.SlotDetailVisibility`). Keeps the id and times
+    so the timeline can draw it; drops everything that says what it is."""
+    row.update(
+        {
+            "slot_type": None,
+            "slot_type_name": label,
+            "phase": None,
+            "project": None,
+            "deliveryRole": None,
+            "deliveryRole_display": "",
+            "is_onsite": False,
+            "is_confirmed": True,
+            "redacted": True,
+            "display": {
+                "title": label,
+                "colour": REDACTED_COLOUR,
+                "text_colour": "white",
+                "tentative": False,
+                "can_edit": False,
+                "locked_reason": None,
+                "pending_reason": None,
+                "rm_managed": False,
+                "edit_url": None,
+                "view_url": None,
+                "icon": None,
+            },
+        }
+    )
+
+
 def build_schedule_payload(
     users,
     start,
@@ -131,6 +168,13 @@ def build_schedule_payload(
         hard_scope=hard_scope,
     )
     slots = list(dataset["timeslots"])
+    # Who may see what each booking is; the rest are drawn as Busy /
+    # Unavailable (e.g. a job team member's work for another unit).
+    viewer = getattr(request, "user", None)
+    vis = SlotDetailVisibility(viewer) if viewer is not None else None
+    if vis is not None:
+        vis.prime(slots)
+    hidden = {s.pk for s in slots if vis is not None and not vis.sees(s)}
 
     # start_date/end_date are DateTimeFields — filter with the aware datetimes
     # (not .date()) so leave overlapping the window is caught without coercing a
@@ -155,8 +199,8 @@ def build_schedule_payload(
     leave = [
         lr
         for lr in leave
-        if lr.pk in full_leave
-        or (lr.authorised and not lr.cancelled and not lr.declined)
+        if (vis is None or vis.sees_person(lr.user_id))
+        and (lr.pk in full_leave or (lr.authorised and not lr.cancelled and not lr.declined))
     ]
     for lr in leave:
         if lr.pk not in full_leave:
@@ -174,6 +218,8 @@ def build_schedule_payload(
     # can name slots without a request per phase.
     phases, projects = {}, {}
     for slot in slots:
+        if slot.pk in hidden:
+            continue
         if slot.phase_id and slot.phase_id not in phases:
             phases[slot.phase_id] = make_ref(slot.phase, request)
         if slot.project_id and slot.project_id not in projects:
@@ -200,7 +246,17 @@ def build_schedule_payload(
                 outside = True
         if focus is not None and focus.is_unfocused(slot):
             outside = True
+        if slot.pk in hidden:
+            # Busy is "other commitments" whatever it is: whether it matches
+            # the filter would say what it is.
+            outside = bool(
+                (focus is not None and focus.active)
+                or (not hard_scope and (scope_phase_ids is not None or scope_project_ids is not None))
+            )
         row["out_of_scope"] = outside
+        row["redacted"] = slot.pk in hidden
+        if slot.pk in hidden:
+            redact_slot_row(row, SlotDetailVisibility.hidden_label(slot))
     scope = None
     if (
         dataset["scope_phase_ids"] is not None
@@ -229,7 +285,9 @@ def build_schedule_payload(
         "leave": ScheduleLeaveSerializer(leave, many=True).data,
         "holidays": HolidaySerializer(holidays, many=True).data,
         "comments": TimeSlotCommentSerializer(
-            dataset["comments"], many=True, context=context
+            [c for c in dataset["comments"] if vis is None or vis.sees_comment(c)],
+            many=True,
+            context=context,
         ).data,
         "availability": [
             {

@@ -116,6 +116,11 @@ class BillingCodeUpdateView(BillingCodeBaseView, PermissionRequiredMixin, Update
     slug_url_kwarg = "code"
     slug_field = "code"
 
+    def get_queryset(self):
+        # Same reach as the detail page: no editing (or naming, via the
+        # confirm page) a code on another unit's or a hidden client's work.
+        return BillingCode.objects.for_user(self.request.user)
+
 
 class BillingCodeDeleteView(ProtectedDeleteMixin, BillingCodeBaseView, PermissionRequiredMixin, DeleteView):
     """View to delete a billing code."""
@@ -126,6 +131,11 @@ class BillingCodeDeleteView(ProtectedDeleteMixin, BillingCodeBaseView, Permissio
     success_url = reverse_lazy("billingcode_list")
     slug_url_kwarg = "code"
     slug_field = "code"
+
+    def get_queryset(self):
+        # Same reach as the detail page: no editing (or naming, via the
+        # confirm page) a code on another unit's or a hidden client's work.
+        return BillingCode.objects.for_user(self.request.user)
 
 
 @login_required

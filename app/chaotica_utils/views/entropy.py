@@ -119,19 +119,25 @@ def compute_entropy(user, policy=None):
         "level": _level(score),
         "alarm_count": alarm_count,
         "factors": factors,
-        "trend": _late_trend(today, manager_units, phase_involved),
+        "trend": _late_trend(today, manager_units, phase_involved, user=user),
         "trend_weeks": TREND_WEEKS,
     }
 
 
-def _late_trend(today, manager_units, phase_involved):
+def _late_trend(today, manager_units, phase_involved, user=None):
     """Count phases (in scope) that went late, bucketed by week (oldest first)."""
     from jobtracker.models import Phase
 
     window_start = today - timedelta(weeks=TREND_WEEKS)
     # Include non-active phases too, so deliveries that landed late still count.
+    from jobtracker.silo import exclude_hidden_clients
+
     candidates = (
-        Phase.objects.filter(Q(job__unit__in=manager_units) | phase_involved)
+        exclude_hidden_clients(
+            user,
+            Phase.objects.filter(Q(job__unit__in=manager_units) | phase_involved),
+            "job__client",
+        )
         .annotate(db=Coalesce("desired_delivery_date", "_delivery_date"))
         .filter(db__gte=window_start, db__lte=today)
         .distinct()

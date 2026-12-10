@@ -1,6 +1,6 @@
 from django.urls import reverse
 from menu import Menu, MenuItem
-from chaotica_utils.utils import PermMenuItem, RoleMenuItem, GroupMenuItem
+from chaotica_utils.utils import PermMenuItem, GroupMenuItem
 from .views.lcr import can_view_any_lcr
 
 
@@ -8,14 +8,42 @@ def _auth(request):
     return request.user.is_authenticated
 
 
+def _per_request(name, compute):
+    # Menus are built on every page and these checks query: once a request.
+    def check(request):
+        cached = request.__dict__.get(name)
+        if cached is None:
+            cached = request.__dict__[name] = bool(compute(request))
+        return cached
+
+    return check
+
+
+def _job_list_check(request):
+    # Any site role, or a role in a unit.
+    from .job_visibility import can_use_job_list
+
+    return can_use_job_list(request.user)
+
+
+def _units_check(request):
+    # A lead or member with no site role still reaches their own unit.
+    from .views.orgunit import can_view_any_unit
+
+    return request.user.is_authenticated and can_view_any_unit(request.user)
+
+
+_can_use_job_list = _per_request("_menu_job_list", _job_list_check)
+_can_view_units = _per_request("_menu_units", _units_check)
+
+
 Menu.add_item(
     "add",
-    RoleMenuItem(
+    MenuItem(
         "Add Job",
         reverse("job_create"),
-        check=lambda request: request.user.is_authenticated,
+        check=_can_use_job_list,
         icon="cubes",
-        requiredRole="*",  # Any role will do!
         weight=1,
     ),
 )
@@ -35,12 +63,11 @@ Menu.add_item(
 
 Menu.add_item(
     "main",
-    RoleMenuItem(
+    MenuItem(
         "Jobs",
         reverse("job_list"),
-        check=lambda request: request.user.is_authenticated,
+        check=_can_use_job_list,
         icon="cubes",
-        requiredRole="*",  # Any role will do!
         weight=1,
     ),
 )
@@ -90,9 +117,9 @@ Menu.add_item(
                 "Teams", reverse("team_list"), icon="people-group",
                 perm="jobtracker.view_team", weight=1,
             ),
-            PermMenuItem(
+            MenuItem(
                 "Organisational Units", reverse("organisationalunit_list"),
-                icon="building", perm="jobtracker.view_organisationalunit", weight=2,
+                icon="building", weight=2, check=_can_view_units,
             ),
             MenuItem(
                 "Manage Leave", reverse("manage_leave"),

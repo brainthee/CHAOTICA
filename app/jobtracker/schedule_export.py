@@ -615,6 +615,7 @@ SCHEDULER_EXPORT_MAX_DAYS = 1200
 def build_scheduler_xlsx(
     members, users, dataset, start_date, end_date,
     filename, title=None, header_rows=None, focus=None, hide_unfocused=False,
+    visibility=None,
 ):
     """Build an internal XLSX of the global scheduler's current view.
 
@@ -632,6 +633,10 @@ def build_scheduler_xlsx(
     ``hide_unfocused``  the "clean" view: unfocused slots are left out (grid
                  and Bookings), but the days they cover are marked Unavailable —
                  never blank — so nobody looks free when they're booked.
+    ``visibility``  the viewer's ``SlotDetailVisibility``: bookings they may
+                 not see the details of are exported as Busy / Unavailable
+                 (no title, job, client or phase), and their hidden comments
+                 are left out - the same as on screen.
 
     Sheets: "Overview" (filters + key), "Schedule" (resources x dates grid),
     "Bookings" (one row per slot) and "Resources" (availability/utilisation).
@@ -776,23 +781,38 @@ def build_scheduler_xlsx(
     hidden_count = 0
     cell_labels = defaultdict(list)
     cell_style = {}
+    if visibility is not None:
+        visibility.prime([s for s in dataset["timeslots"] if s.user_id in users])
     for slot in dataset["timeslots"]:
         if slot.user_id not in users:
             continue
-        unfocused = bool(focus and focus.is_unfocused(slot))
+        hidden_detail = visibility is not None and not visibility.sees(slot)
+        if hidden_detail:
+            # Busy is "other commitments" whatever it is (see the API).
+            unfocused = bool(focus and focus.active)
+        else:
+            unfocused = bool(focus and focus.is_unfocused(slot))
         if unfocused and hide_unfocused:
             hidden_count += 1
             hidden_days.update((slot.user_id, day) for day in slot_days(slot))
             continue
         slots.append(slot)
-        label = slot.get_schedule_title()
-        if slot.is_delivery() and slot.deliveryRole != TimeSlotDeliveryRole.NA:
-            label = "{} [{}]".format(label, slot.get_deliveryRole_display())
-        bg = slot.get_schedule_slot_colour(schedule_colours=colours)
-        style = (
-            "muted" if unfocused
-            else (bg, slot.get_schedule_slot_text_colour(bg), not slot.is_confirmed())
-        )
+        if hidden_detail:
+            slot.export_hidden_label = visibility.hidden_label(slot)
+        if getattr(slot, "export_hidden_label", None):
+            from .utils import REDACTED_COLOUR
+
+            label = slot.export_hidden_label
+            style = "muted" if unfocused else (REDACTED_COLOUR, "white", False)
+        else:
+            label = slot.get_schedule_title()
+            if slot.is_delivery() and slot.deliveryRole != TimeSlotDeliveryRole.NA:
+                label = "{} [{}]".format(label, slot.get_deliveryRole_display())
+            bg = slot.get_schedule_slot_colour(schedule_colours=colours)
+            style = (
+                "muted" if unfocused
+                else (bg, slot.get_schedule_slot_text_colour(bg), not slot.is_confirmed())
+            )
         for day in slot_days(slot):
             key = (slot.user_id, day)
             if label not in cell_labels[key]:
@@ -804,6 +824,8 @@ def build_scheduler_xlsx(
     cell_notes = defaultdict(list)
     for comment in dataset["comments"]:
         if comment.user_id not in users:
+            continue
+        if visibility is not None and not visibility.sees_comment(comment):
             continue
         day = max(timezone.localtime(comment.start).date(), start_date)
         last = min(timezone.localtime(comment.end).date(), end_date)
@@ -936,6 +958,15 @@ def build_scheduler_xlsx(
     for row, slot in enumerate(
         sorted(slots, key=lambda s: (order.get(s.user_id, 0), s.start)), start=1
     ):
+        hidden_label = getattr(slot, "export_hidden_label", None)
+        if hidden_label:
+            values = [users[slot.user_id].get_full_name(), hidden_label, hidden_label]
+            values += [""] * 6
+            for col, value in enumerate(values):
+                bk.write(row, col, value, list_cell_fmt)
+            bk.write_datetime(row, 9, timezone.localtime(slot.start), list_dt_fmt)
+            bk.write_datetime(row, 10, timezone.localtime(slot.end), list_dt_fmt)
+            continue
         phase = slot.phase_or_none if slot.is_delivery() else None
         job = phase.job if phase else None
         if phase:

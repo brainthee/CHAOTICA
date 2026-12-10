@@ -143,6 +143,15 @@ person's schedule: yourself, their (acting) manager, anyone with `manage_user`, 
 anyone holding `view_users_schedule` on one of their units. It works for
 **deactivated** people too. Otherwise the button and tab aren't shown.
 
+The rest of a profile follows the same rules:
+
+- **Stats** (utilisation, availability) shows to those who can see the
+  person's schedule, and to the person and their (acting) managers.
+- **Feedback Summary** and **Code Allocations** are for the person, their
+  (acting) manager and people with `manage_user`.
+- The jobs and reports listed on a profile are only the ones you may open
+  yourself; the rest are left out.
+
 ### Communication Preferences
 
 **Notification Settings**:

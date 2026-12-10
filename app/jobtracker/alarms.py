@@ -284,6 +284,12 @@ def build_alarms(user, policy=None):
     alarms["stale_no_live_phases"] = jobs.filter(no_live_phases_job_q())
     alarms["stale_dormant_jobs"] = jobs.filter(dormant_job_q())
 
+    # Restricted clients' work only for those involved (D7).
+    from .silo import exclude_hidden_clients
+
+    for key, qs in alarms.items():
+        path = "client" if qs.model is Job else "job__client"
+        alarms[key] = exclude_hidden_clients(user, qs, path)
     return alarms
 
 
