@@ -31,3 +31,4 @@ class ChaoticaUtilsConfig(AppConfig):
 
         signals.connect_audit_signals()
         signals.connect_oauth_signals()
+        signals.connect_sso_signals()
