@@ -136,3 +136,20 @@ class ServicePhaseBucketTests(TestCase):
             kwargs={"slug": self.service.slug, "bucket": "active"},
         )
         self.assertEqual(self.http.get(url).status_code, 403)
+
+    def test_phase_list_shows_full_id_and_scoped_days(self):
+        from decimal import Decimal
+
+        phase = self.phases["active"]
+        phase.delivery_hours = Decimal("15")
+        phase.save()
+        html = self._bucket("active")
+        self.assertIn("{}: Seen active".format(phase.phase_id), html)
+        # 15h at the default 7.5h day = 2 days, hours in the tooltip.
+        self.assertIn('title="15.00 hours">2.00d', html)
+        self.assertNotIn("<th class=\"ps-2\">Service</th>", html)
+
+    def test_tab_is_called_phases_and_summary_in_days(self):
+        resp = self.http.get(reverse("service_detail", kwargs={"slug": self.service.slug}))
+        self.assertContains(resp, "</span>Phases</a>")
+        self.assertContains(resp, "Total Days")

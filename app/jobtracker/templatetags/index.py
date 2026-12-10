@@ -192,3 +192,19 @@ def any_can_proceed_to_delivered(phases):
         return any(phase.can_proceed_to_delivered() for phase in phases)
     except:
         return False
+
+
+@register.filter
+def hours_to_days(hours, hours_in_day=None):
+    """Hours as days (2 dp), using ``hours_in_day`` or the default day length."""
+    from decimal import Decimal, InvalidOperation
+    from django.conf import settings
+
+    try:
+        hours = Decimal(str(hours or 0))
+        hid = Decimal(str(hours_in_day or settings.DEFAULT_HOURS_IN_DAY))
+    except (InvalidOperation, TypeError, ValueError):
+        return ""
+    if not hid:
+        return ""
+    return (hours / hid).quantize(Decimal("0.01")).normalize()

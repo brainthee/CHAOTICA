@@ -2,13 +2,14 @@
   <caption>Phases</caption>
   <thead>
     <tr class="text-body-secondary">
-      <th>Title</th>
-      <th class="ps-2">Service</th>
+      <th>{% if service_view %}Phase{% else %}Title{% endif %}</th>
+      {% if not service_view %}<th class="ps-2">Service</th>{% endif %}
       <th class="ps-2">Lead</th>
       <th class="ps-2">Author</th>
       <th class="ps-2">Start</th>
       <th class="ps-2">QA</th>
       <th class="ps-2">Delivery</th>
+      {% if service_view %}<th class="ps-2 text-end">Scoped</th>{% endif %}
       {% if not no_schedule_bar %}
       <th class="ps-2">Scheduled</th>
       {% endif %}
@@ -20,7 +21,8 @@
       {% if phase.pk in masked_phase_ids %}
       <tr class="text-body-tertiary">
         <td><div class="d-flex px-2"><div class="my-auto">{{ phase.phase_number }}: <em>Not shared with you</em></div></div></td>
-        <td></td><td></td><td></td><td></td><td></td><td></td>
+        {% if not service_view %}<td></td>{% endif %}<td></td><td></td><td></td><td></td><td></td>
+        {% if service_view %}<td></td>{% endif %}
         {% if not no_schedule_bar %}<td></td>{% endif %}
         <td></td>
       </tr>
@@ -29,11 +31,12 @@
         <td>
           <div class="d-flex px-2">
             <div class="my-auto">
-              <a href="{{ phase.get_absolute_url }}">{{ phase.phase_number }}:{{ phase.title }}</a>
+              <a href="{{ phase.get_absolute_url }}">{% if service_view %}{{ phase.phase_id }}: {{ phase.title }}{% else %}{{ phase.phase_number }}:{{ phase.title }}{% endif %}</a>
+              {% if service_view %}<div class="fs-10 text-body-tertiary">{{ phase.job.client }}</div>{% endif %}
             </div>
           </div>
         </td>
-        <td>{{ phase.service }}</td>
+        {% if not service_view %}<td>{{ phase.service }}</td>{% endif %}
         <td>
           {% if phase.project_lead %}
             {% include 'partials/users/user_link.html' with user_profile=phase.project_lead %}
@@ -51,6 +54,13 @@
         <td data-sort="{{ phase.start_date|date:'Y-m-d' }}">{{ phase.start_date }}</td>
         <td data-sort="{{ phase.due_to_techqa|date:'Y-m-d' }}">{{ phase.due_to_techqa }}</td>
         <td data-sort="{{ phase.delivery_date|date:'Y-m-d' }}">{{ phase.delivery_date }}</td>
+        {% if service_view %}
+          {% with hrs=phase.get_total_scoped_hours %}
+          <td class="text-end text-nowrap" data-order="{{ hrs }}">
+            <span data-bs-toggle="tooltip" title="{{ hrs }} hours">{{ phase.get_total_scoped_days }}d</span>
+          </td>
+          {% endwith %}
+        {% endif %}
         {% if not no_schedule_bar %}
         <td style="min-width: 110px;">
           {% include 'partials/phase/widgets/scheduled_progress_bar.html' %}

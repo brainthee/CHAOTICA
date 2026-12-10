@@ -95,7 +95,7 @@ class ServiceDetailView(
         context["users_with_required_quals"] = list(
             self.object.get_users_with_required_quals()
         )
-        # Jobs tab: summary, badges and lists all cover only the phases on
+        # Phases tab: summary, badges and lists all cover only the phases on
         # jobs the viewer can see (the lists load per bucket on demand).
         visible_phases = phases_visible_to(self.request.user, self.object.phases.all())
         cache_scope = "user{}".format(self.request.user.pk)
@@ -108,6 +108,10 @@ class ServiceDetailView(
             phases=visible_phases,
             cache_scope=cache_scope,
         )
+        # Day length for showing the summary hours as days (per-phase figures
+        # use each client's own day length).
+        from django.conf import settings
+        context["hours_in_day"] = settings.DEFAULT_HOURS_IN_DAY
         # Scoping: templates available to attach, and whether the user can manage.
         from ..models import ScopingTemplate
         context["scoping_templates"] = ScopingTemplate.objects.filter(is_active=True)
@@ -203,9 +207,12 @@ def service_phases_partial(request, slug, bucket):
     statuses = SERVICE_PHASE_BUCKETS[bucket]
     if statuses is not None:
         phases = phases.filter(status__in=statuses)
+    phases = phases.select_related(
+        "job__client", "project_lead", "report_author"
+    )
     html = loader.render_to_string(
         "partials/phase/phase_list_table.html",
-        {"phases": phases, "no_schedule_bar": 1},
+        {"phases": phases, "no_schedule_bar": 1, "service_view": 1},
         request=request,
     )
     return JsonResponse({"html": html})
