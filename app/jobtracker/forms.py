@@ -2089,7 +2089,16 @@ def limit_client_choices(form, user=None, field="client"):
 
     user = user or get_current_user()
     if field in form.fields and user is not None:
-        form.fields[field].queryset = visible_clients(user, form.fields[field].queryset)
+        qs = form.fields[field].queryset
+        allowed = visible_clients(user, qs)
+        current = getattr(getattr(form, "instance", None), field + "_id", None)
+        if current:
+            # The record's own client stays valid: someone who may open it
+            # (e.g. a direct grant on the job) can save it unchanged.
+            from django.db.models import Q
+
+            allowed = qs.filter(Q(pk__in=allowed.values("pk")) | Q(pk=current))
+        form.fields[field].queryset = allowed
 
 
 def units_user_can_add_jobs_to(user):

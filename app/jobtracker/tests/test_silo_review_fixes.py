@@ -325,3 +325,30 @@ class RestrictingLocksNobodyOutTests(AccessMatrixBase):
             self.assertIn("is_restricted", form.errors)
             data["account_managers"] = [self.root.pk, editor.pk]
             self.assertTrue(ClientForm(data, instance=lonely, user=editor).is_valid())
+
+
+class OwnClientStaysPickableTests(AccessMatrixBase):
+    def test_a_records_own_client_stays_valid(self):
+        from constance.test import override_config
+        from django import forms
+
+        from chaotica_utils.models import User
+        from jobtracker.forms import limit_client_choices
+        from jobtracker.models import Client, Job
+
+        secret = Client.objects.create(name="Quiet Ltd", is_restricted=True)
+        job = Job.objects.create(unit=self.bravo, client=secret, title="Quiet job", created_by=self.root, account_manager=self.root)
+
+        class JobClientForm(forms.ModelForm):
+            class Meta:
+                model = Job
+                fields = ["client"]
+
+        viewer = User.objects.get(pk=self.a_consultant.pk)
+        with override_config(UNIT_SILOS_ENABLED=True):
+            form = JobClientForm(instance=job)
+            limit_client_choices(form, user=viewer)
+            self.assertIn(secret, form.fields["client"].queryset)
+            form = JobClientForm()
+            limit_client_choices(form, user=viewer)
+            self.assertNotIn(secret, form.fields["client"].queryset)
