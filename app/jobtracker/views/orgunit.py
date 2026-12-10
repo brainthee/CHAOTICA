@@ -854,7 +854,10 @@ def organisationalunit_import_members(request, slug):
                     )
                 }
 
-                with transaction.atomic():
+                # One sync_permissions() at the end, not one per row's roles.
+                from ..models.orgunit import deferred_role_sync
+
+                with transaction.atomic(), deferred_role_sync():
                     for row_num, raw in enumerate(rows, start=2):
                         row = {
                             (k or "").strip().lower(): (v or "").strip()

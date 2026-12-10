@@ -253,3 +253,29 @@ class SocketRebuildTests(AccessMatrixBase):
         user.user_permissions.add(Permission.objects.get(codename="view_all_silos"))
         self.assertTrue(consumer.refresh())
         self.assertTrue(consumer.scope["user"].has_perm("jobtracker.view_all_silos"))
+
+
+class LeadRoleTests(AccessMatrixBase):
+    def test_removing_a_lead_keeps_a_manager_role_given_deliberately(self):
+        from jobtracker.models import OrganisationalUnitMember
+
+        from .test_access_matrix import _role
+
+        manager = _role("Manager")
+        m = OrganisationalUnitMember.objects.get(unit=self.alpha, member=self.a_scheduler)
+        m.roles.add(manager)  # given on purpose
+        self.alpha.leads.add(self.a_scheduler)
+        self.alpha.leads.remove(self.a_scheduler)
+        self.assertTrue(m.roles.filter(pk=manager.pk).exists())
+
+    def test_removing_a_lead_drops_the_role_leading_gave(self):
+        from jobtracker.models import OrganisationalUnitMember
+
+        from .test_access_matrix import _role
+
+        manager = _role("Manager")
+        self.alpha.leads.add(self.a_consultant)
+        m = OrganisationalUnitMember.objects.get(unit=self.alpha, member=self.a_consultant)
+        self.assertTrue(m.roles.filter(pk=manager.pk).exists())
+        self.alpha.leads.remove(self.a_consultant)
+        self.assertFalse(m.roles.filter(pk=manager.pk).exists())

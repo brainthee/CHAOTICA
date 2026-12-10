@@ -57,7 +57,7 @@ Displays a table of active unit members with, per member:
 - **Roles** — assigned unit role badges
 - **Actions** — a per-row menu. Everyone sees **View Profile**, **View Schedule** and **Email**. Members with `manage_members` additionally get:
     - **Manage Roles** — edit the member's unit roles
-    - **Make Unit Lead** / **Remove as Lead** — promote the member to a unit lead (granting manager rights) or demote them again; the label reflects their current status. Demoting a lead also removes the manager role their lead status granted.
+    - **Make Unit Lead** / **Remove as Lead** — promote the member to a unit lead (granting manager rights) or demote them again; the label reflects their current status. Demoting a lead also removes the manager role their lead status granted; a manager role they already held before becoming a lead (given deliberately) stays.
     - **Remove from Unit** — offboard the member (not shown for yourself). This is a soft-leave: the person loses access to the unit and its jobs and is dropped from the roster, but their membership history is kept, so re-adding them (or **Rejoin**, below) restores access with the roles they had. Removing a member also clears any lead status.
 
 Utilisation and active-job counts are computed in bulk for the whole team, so the table stays fast regardless of member count.

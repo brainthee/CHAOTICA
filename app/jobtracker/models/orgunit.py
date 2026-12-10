@@ -1,3 +1,5 @@
+import contextlib
+import contextvars
 from django.db import models
 from django.core.validators import MinValueValidator
 from django.db.models import F, Q, Count, Prefetch
@@ -33,7 +35,7 @@ import logging
 from django.templatetags.static import static
 from django_bleach.models import BleachField
 from django.db.models.functions import Lower
-from django.db.models.signals import m2m_changed, post_delete
+from django.db.models.signals import m2m_changed, post_delete, pre_delete
 from django.dispatch import receiver
 from django.contrib.auth.models import Permission
 from collections import defaultdict
@@ -422,7 +424,13 @@ class OrganisationalUnit(SoftDeleteModel):
             )
             # A lead who'd left the unit rejoins it.
             membership.reopen()
-            membership.roles.add(management_role)
+            if not membership.roles.filter(pk=management_role.pk).exists():
+                # Remember it came with being a lead, so only it goes when
+                # they stop being one (a role given deliberately stays).
+                membership.roles.add(management_role)
+                OrganisationalUnitMember.objects.filter(pk=membership.pk).update(
+                    manage_role_from_lead=True
+                )
         # roles.add() doesn't trigger the member save() resync, so do it once here.
         self.sync_permissions()
 
@@ -1148,6 +1156,11 @@ class OrganisationalUnitMember(models.Model):
         null=True,
         blank=True,
     )
+    manage_role_from_lead = models.BooleanField(
+        default=False,
+        help_text="The management role was added because the member is a lead "
+        "(so it goes again when they stop being one).",
+    )
     history = HistoricalRecords()
 
     class Meta:
@@ -1436,13 +1449,30 @@ def revoke_lead_management_role(unit_pk, user_pk):
     """Someone stopped being a lead: drop the management role being a lead
     gave them (P2), so it doesn't linger or come back when they rejoin."""
     membership = OrganisationalUnitMember.objects.filter(
-        unit_id=unit_pk, member_id=user_pk
+        unit_id=unit_pk, member_id=user_pk, manage_role_from_lead=True
     ).first()
     if membership is None:
-        return
+        return  # not a role being a lead gave them: it stays
+    OrganisationalUnitMember.objects.filter(pk=membership.pk).update(
+        manage_role_from_lead=False
+    )
     management_roles = OrganisationalUnitRole.objects.filter(manage_role=True)
     # roles.remove() resyncs via sync_membership_roles below.
     membership.roles.remove(*management_roles)
+
+
+_role_sync_deferred = contextvars.ContextVar("unit_role_sync_deferred", default=False)
+
+
+@contextlib.contextmanager
+def deferred_role_sync():
+    """Skip the per-change resync below (a bulk import that calls
+    ``sync_permissions()`` once when it's done)."""
+    token = _role_sync_deferred.set(True)
+    try:
+        yield
+    finally:
+        _role_sync_deferred.reset(token)
 
 
 @receiver(
@@ -1454,6 +1484,8 @@ def sync_membership_roles(sender, instance, action, reverse, **kwargs):
     """Resync permissions whenever a membership's roles change, however they
     were changed (views, API, admin, shell) - not only where a view
     remembered to call ``sync_permissions`` (P2)."""
+    if _role_sync_deferred.get():
+        return
     if action == "pre_clear" and reverse:
         # ``instance`` is a role; remember its memberships before they go.
         instance._cleared_memberships = list(
@@ -1472,7 +1504,9 @@ def sync_membership_roles(sender, instance, action, reverse, **kwargs):
     for unit_id, member_id in OrganisationalUnitMember.objects.filter(
         pk__in=membership_pks
     ).values_list("unit_id", "member_id"):
-        OrganisationalUnit.objects.get(pk=unit_id).sync_permissions(users=[member_id])
+        unit = OrganisationalUnit.objects.filter(pk=unit_id).first()
+        if unit is not None:  # not a soft-deleted unit
+            unit.sync_permissions(users=[member_id])
 
 
 @receiver(
@@ -1485,3 +1519,21 @@ def revoke_deleted_membership_perms(sender, instance, **kwargs):
     unit = OrganisationalUnit.objects.filter(pk=instance.unit_id).first()
     if unit is not None:
         unit.sync_permissions(users=[instance.member_id])
+
+
+@receiver(pre_delete, sender=OrganisationalUnitRole, dispatch_uid="role_delete_note_holders")
+def _note_role_holders(sender, instance, **kwargs):
+    # Deleting a role drops its membership rows without m2m_changed: remember
+    # who held it so they can be resynced once it's gone.
+    instance._held_by = list(
+        instance.organisationalunitmember_set.values_list("unit_id", "member_id")
+    )
+
+
+@receiver(post_delete, sender=OrganisationalUnitRole, dispatch_uid="role_delete_resync")
+def _resync_after_role_delete(sender, instance, **kwargs):
+    by_unit = {}
+    for unit_id, member_id in getattr(instance, "_held_by", []):
+        by_unit.setdefault(unit_id, []).append(member_id)
+    for unit in OrganisationalUnit.objects.filter(pk__in=by_unit):
+        unit.sync_permissions(users=by_unit[unit.pk])
