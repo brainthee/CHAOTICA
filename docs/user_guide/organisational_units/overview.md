@@ -5,7 +5,10 @@ Organisational units are the teams and departments that own jobs and manage memb
 ## Unit list
 
 **Operations → Organisational Units** shows every unit you can see as a card with
-its leads, member count and job count. Units you belong to carry a **Member**
+its leads, member count and job count. With a site role that grants
+`view_organisationalunit` that's every unit; otherwise it's the units where you
+hold a unit role (so a lead or member with no site role still finds their own
+unit here, and the menu item appears for them). Units you belong to carry a **Member**
 badge. **New unit** appears only for people with `add_organisationalunit`.
 Units are grouped by [category](categories_and_silos.md), uncategorised last.
 
@@ -191,7 +194,7 @@ Organisational unit permissions are managed via Django Guardian at the object le
 
 | Permission | Controls |
 |---|---|
-| `view_organisationalunit` | Access to the unit detail page |
+| `view_organisationalunit` | Access to the unit detail page (as do `can_view_jobs` and `view_users_schedule`, so TQA / Scheduler-only members reach their unit too) |
 | `change_organisationalunit` | "Edit" button on the detail page |
 | `manage_members` | "Add Member" button, manage roles, make/remove leads, remove members |
 | `can_view_jobs` | Jobs tab, Board tab |

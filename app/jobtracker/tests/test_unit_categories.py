@@ -86,6 +86,25 @@ class UnitCategoryPagesTests(AccessMatrixBase):
         self.assertIsNone(groups[-1]["category"])
         self.assertIn(self.bravo, groups[-1]["units"])
 
+    def test_a_lead_with_no_site_role_reaches_their_own_unit(self):
+        lead = User.objects.create_user(email="lead@test.com", password="pw12345")
+        OrganisationalUnitMember.objects.create(unit=self.alpha, member=lead)
+        self.alpha.leads.add(lead)  # leads get the Manager role
+        lead = User.objects.get(pk=lead.pk)
+        self.assertFalse(lead.groups.exists())
+        c = self.http(lead)
+        resp = c.get(reverse("organisationalunit_list"))
+        self.assertEqual(resp.status_code, 200)
+        units = [u for g in resp.context["unit_groups"] for u in g["units"]]
+        self.assertEqual(units, [self.alpha])
+        self.assertContains(c.get(reverse("home"), follow=True), reverse("organisationalunit_list"))
+        self.assertEqual(c.get(self.alpha.get_absolute_url()).status_code, 200)
+        self.assertEqual(c.get(self.bravo.get_absolute_url()).status_code, 403)
+
+    def test_no_unit_no_unit_list(self):
+        nobody = User.objects.create_user(email="nobody@test.com", password="pw12345")
+        self.assertEqual(self.http(nobody).get(reverse("organisationalunit_list")).status_code, 403)
+
     def test_only_category_managers_change_a_units_visibility(self):
         manager = User.objects.get(pk=self.a_consultant.pk)
         OrganisationalUnitMember.objects.get(unit=self.alpha, member=manager).roles.add(_role("Manager"))

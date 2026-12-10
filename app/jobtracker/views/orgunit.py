@@ -75,6 +75,30 @@ def can_view_unit_stats(user, unit):
     return user.is_superuser or bool(UNIT_STATS_PERMS & set(get_perms(user, unit)))
 
 
+def viewable_units(user):
+    """The units ``user`` may open: every unit with the global
+    ``view_organisationalunit``, else the ones they hold a unit permission
+    from :data:`UNIT_STATS_PERMS` on (so a lead or member with no site role
+    still finds their own unit)."""
+    from guardian.shortcuts import get_objects_for_user
+
+    if not user.is_authenticated:
+        return OrganisationalUnit.objects.none()
+    if user.is_superuser or user.has_perm("jobtracker.view_organisationalunit"):
+        return OrganisationalUnit.objects.all()
+    return get_objects_for_user(
+        user,
+        ["jobtracker." + p for p in sorted(UNIT_STATS_PERMS)],
+        klass=OrganisationalUnit,
+        any_perm=True,
+        accept_global_perms=False,
+    )
+
+
+def can_view_any_unit(user):
+    return viewable_units(user).exists()
+
+
 def unit_stats_gate(view_func):
     @functools.wraps(view_func)
     def wrapped(request, slug, *args, **kwargs):
@@ -101,13 +125,24 @@ class OrganisationalUnitBaseView(ChaoticaBaseView):
 
 
 class OrganisationalUnitListView(
-    PrefetchRelatedMixin, PermissionRequiredMixin, OrganisationalUnitBaseView, ListView
+    PrefetchRelatedMixin, OrganisationalUnitBaseView, ListView
 ):
+    """Every unit for people with the global ``view_organisationalunit``;
+    otherwise the units they hold a unit permission on (their own)."""
+
     prefetch_related = ["leads"]
-    permission_required = "jobtracker.view_organisationalunit"
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated and not can_view_any_unit(request.user):
+            raise PermissionDenied
+        return super().dispatch(request, *args, **kwargs)
 
     def get_queryset(self):
-        return self._annotated().select_related("category")
+        return (
+            self._annotated()
+            .filter(pk__in=viewable_units(self.request.user).values("pk"))
+            .select_related("category")
+        )
 
     def _annotated(self):
         # Same "active member" rule as OrganisationalUnit.get_activeMembers.
@@ -142,6 +177,9 @@ class OrganisationalUnitListView(
         ]
         if by_category.get(None):
             groups.append({"category": None, "units": by_category[None]})
+        if not self.request.user.has_perm("jobtracker.view_organisationalunit"):
+            # Someone seeing only their own units doesn't need the empty ones.
+            groups = [g for g in groups if g["units"]]
         context["unit_groups"] = groups
         return context
 
@@ -149,16 +187,27 @@ class OrganisationalUnitListView(
 class OrganisationalUnitDetailView(
     ObjectActivityMixin,
     PrefetchRelatedMixin,
-    PermissionRequiredMixin,
     OrganisationalUnitBaseView,
     DetailView,
 ):
+    """Open to anyone who may view the unit (see :func:`viewable_units`)."""
+
     prefetch_related = []
-    permission_required = "jobtracker.view_organisationalunit"
-    accept_global_perms = True
 
     def get_queryset(self):
-        return super().get_queryset().prefetch_related("leads")
+        return (
+            super()
+            .get_queryset()
+            .filter(pk__in=viewable_units(self.request.user).values("pk"))
+            .prefetch_related("leads")
+        )
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated:
+            unit = get_object_or_404(OrganisationalUnit, slug=kwargs.get("slug"))
+            if not viewable_units(request.user).filter(pk=unit.pk).exists():
+                raise PermissionDenied
+        return super().dispatch(request, *args, **kwargs)
 
     def get_object(self, queryset=None):
         # Cache to avoid re-evaluating queryset + prefetches on every call

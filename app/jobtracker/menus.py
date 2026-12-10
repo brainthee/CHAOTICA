@@ -8,6 +8,13 @@ def _auth(request):
     return request.user.is_authenticated
 
 
+def _can_view_units(request):
+    # A lead or member with no site role still reaches their own unit.
+    from .views.orgunit import can_view_any_unit
+
+    return request.user.is_authenticated and can_view_any_unit(request.user)
+
+
 Menu.add_item(
     "add",
     RoleMenuItem(
@@ -90,9 +97,9 @@ Menu.add_item(
                 "Teams", reverse("team_list"), icon="people-group",
                 perm="jobtracker.view_team", weight=1,
             ),
-            PermMenuItem(
+            MenuItem(
                 "Organisational Units", reverse("organisationalunit_list"),
-                icon="building", perm="jobtracker.view_organisationalunit", weight=2,
+                icon="building", weight=2, check=_can_view_units,
             ),
             MenuItem(
                 "Manage Leave", reverse("manage_leave"),
