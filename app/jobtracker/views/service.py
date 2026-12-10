@@ -118,6 +118,13 @@ class ServiceDetailView(
         context["can_manage_scoping"] = self.request.user.has_perm(
             "jobtracker.manage_scoping"
         )
+        # Activity: the service's own changes (incl. its skill groups, which
+        # are recorded against it) plus its scoping template's.
+        from chaotica_utils.audit import audit_events_for_many
+
+        context["audit_events"] = audit_events_for_many(
+            [self.object, self.object.scoping_template], self.request.user
+        )
         return context
 
 

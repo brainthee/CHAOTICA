@@ -201,10 +201,13 @@ def audit_status(target, old, new, *, message="", category=None, **kwargs):
 # --- Diff helper --------------------------------------------------------------
 
 
-def diff_model(old_instance, new_instance, fields=None):
+def diff_model(old_instance, new_instance, fields=None, readable=False):
     """Return a diff-only dict ``{field: [old, new]}`` of changed concrete fields.
 
     FK fields are compared by their raw ``*_id`` value (JSON-serialisable).
+    With ``readable`` the stored values are what a person reads instead: the
+    related object's name for FKs, the label for choice fields, and long text
+    shortened.
     """
     if old_instance is None or new_instance is None:
         return {}
@@ -216,8 +219,42 @@ def diff_model(old_instance, new_instance, fields=None):
         old_value = getattr(old_instance, attname, None)
         new_value = getattr(new_instance, attname, None)
         if old_value != new_value:
-            changes[field.name] = [_jsonify(old_value), _jsonify(new_value)]
+            if readable:
+                label = str(field.verbose_name)
+                changes[label[:1].upper() + label[1:]] = [
+                    _readable(old_instance, field),
+                    _readable(new_instance, field),
+                ]
+            else:
+                changes[field.name] = [_jsonify(old_value), _jsonify(new_value)]
     return changes
+
+
+_READABLE_TEXT_LIMIT = 120
+
+
+def _readable(instance, field):
+    """A field's value as a person would read it (JSON-safe)."""
+    value = getattr(instance, field.attname, None)
+    if value is None:
+        return None
+    if field.is_relation:
+        try:
+            return str(getattr(instance, field.name))
+        except Exception:  # dangling FK
+            return _jsonify(value)
+    if field.choices:
+        return str(dict(field.flatchoices).get(value, value))
+    if isinstance(value, str):
+        from django.utils.html import strip_tags
+
+        text = " ".join(strip_tags(value).split())
+        if len(text) > _READABLE_TEXT_LIMIT:
+            text = text[: _READABLE_TEXT_LIMIT - 1] + "\u2026"
+        return text
+    if isinstance(value, (dict, list)):
+        return "(changed)"
+    return _jsonify(value)
 
 
 def _jsonify(value):
@@ -306,6 +343,24 @@ def object_audit_events(obj, limit=200):
     return AuditEvent.objects.filter(target_content_type=ct, target_id=str(obj.pk))[
         :limit
     ]
+
+
+def audit_events_for_many(objs, viewer, limit=200):
+    """Like :func:`audit_events_for`, merged across several objects."""
+    from django.contrib.contenttypes.models import ContentType
+    from django.db.models import Q
+    from .models import AuditEvent, SENSITIVE_CATEGORIES
+
+    match = Q(pk__in=[])
+    for obj in objs:
+        if obj is None:
+            continue
+        ct = ContentType.objects.get_for_model(obj.__class__)
+        match |= Q(target_content_type=ct, target_id=str(obj.pk))
+    qs = AuditEvent.objects.filter(match)
+    if not user_is_global_admin(viewer):
+        qs = qs.exclude(category__in=SENSITIVE_CATEGORIES)
+    return qs[:limit]
 
 
 def audit_events_for(obj, viewer, limit=200):

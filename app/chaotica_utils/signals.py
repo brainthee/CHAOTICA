@@ -5,6 +5,7 @@
   by :func:`connect_audit_signals`, called from ``ChaoticaUtilsConfig.ready()``
   (so it runs once the app registry is populated).
 """
+import re
 
 from django.contrib.auth.signals import (
     user_logged_in,
@@ -114,6 +115,10 @@ _AUDITED_MODELS = {
     ("jobtracker", "BillingCodeAssignment"): "finance",
     ("chaotica_utils", "UserCost"): "finance",
     ("jobtracker", "Service"): "config",
+    ("jobtracker", "ServiceSkillRequirementGroup"): "config",
+    ("jobtracker", "ScopingTemplate"): "config",
+    ("jobtracker", "ScopingField"): "config",
+    ("jobtracker", "ScopingMacro"): "config",
     ("jobtracker", "Skill"): "config",
     ("jobtracker", "SkillCategory"): "config",
     ("jobtracker", "Team"): "config",
@@ -134,7 +139,42 @@ _AUDITED_M2M = {
     ("jobtracker", "OrganisationalUnit", "leads"): "security",
     ("jobtracker", "Skill", "prerequisites"): "config",
     ("jobtracker", "Skill", "related_skills"): "config",
+    ("jobtracker", "Service", "owners"): "config",
+    ("jobtracker", "Service", "skillsRequired"): "config",
+    ("jobtracker", "Service", "skillsDesired"): "config",
+    ("jobtracker", "Service", "qualificationsRequired"): "config",
+    ("jobtracker", "Service", "qualificationsDesired"): "config",
+    ("jobtracker", "ServiceSkillRequirementGroup", "skills"): "config",
 }
+
+# (app_label, ModelName): FK name. Changes to these child rows are recorded
+# against the parent (so they show on its page, and deletes stay findable).
+_AUDIT_PARENTS = {
+    ("jobtracker", "ServiceSkillRequirementGroup"): "service",
+    ("jobtracker", "ScopingField"): "template",
+}
+
+
+def _audit_target(instance):
+    """(target, label prefix) for an audited row: its parent, if it has one."""
+    parent_fk = _AUDIT_PARENTS.get((instance._meta.app_label, instance._meta.object_name))
+    if parent_fk:
+        try:
+            parent = getattr(instance, parent_fk)
+        except Exception:
+            parent = None
+        if parent is not None:
+            return parent, f"{instance._meta.verbose_name.capitalize()} '{_short_repr(instance)}'"
+    return instance, None
+
+
+def _short_repr(instance):
+    """A child's own name, without the parent prefix some ``__str__`` add."""
+    for attr in ("name", "label", "title"):
+        value = getattr(instance, attr, None)
+        if value:
+            return str(value)
+    return str(instance)
 
 
 def _audit_pre_save(sender, instance, **kwargs):
@@ -152,22 +192,23 @@ def _audit_post_save(sender, instance, created, category, **kwargs):
     from .models import AuditVerb
 
     verbose = instance._meta.verbose_name
+    target, child = _audit_target(instance)
     if created:
         record_audit(
-            instance,
-            AuditVerb.CREATE,
-            message=f"{verbose} created: {instance}",
+            target,
+            AuditVerb.CREATE if child is None else AuditVerb.UPDATE,
+            message=f"{child} added" if child else f"{verbose} created: {instance}",
             category=category,
         )
         return
     old = getattr(instance, "_audit_old", None)
-    changes = diff_model(old, instance) if old is not None else None
+    changes = diff_model(old, instance, readable=True) if old is not None else None
     if not changes:
         return  # no tracked field actually changed
     record_audit(
-        instance,
+        target,
         AuditVerb.UPDATE,
-        message=f"{verbose} updated: {instance}",
+        message=f"{child} updated" if child else f"{verbose} updated: {instance}",
         category=category,
         changes=changes,
     )
@@ -177,10 +218,11 @@ def _audit_pre_delete(sender, instance, category, **kwargs):
     from .models import AuditVerb
 
     verbose = instance._meta.verbose_name
+    target, child = _audit_target(instance)
     record_audit(
-        instance,
-        AuditVerb.DELETE,
-        message=f"{verbose} deleted: {instance}",
+        target,
+        AuditVerb.DELETE if child is None else AuditVerb.UPDATE,
+        message=f"{child} removed" if child else f"{verbose} deleted: {instance}",
         category=category,
     )
 
@@ -193,18 +235,43 @@ def _audit_m2m_changed(sender, instance, action, pk_set, field_name, category, *
     if action in ("post_add", "post_remove") and not pk_set:
         return
     verb = AuditVerb.ASSIGN if action == "post_add" else AuditVerb.UNASSIGN
-    ids = sorted(pk_set) if pk_set else []
     key = {
         "post_add": "added",
         "post_remove": "removed",
         "post_clear": "cleared",
     }[action]
+    other_model = kwargs.get("model")
+    if kwargs.get("reverse"):
+        # Changed from the other side (e.g. skill.services.add(...)): record
+        # it on each forward object, naming ``instance`` as what changed.
+        if not pk_set or other_model is None:
+            return
+        for obj in other_model.objects.filter(pk__in=pk_set):
+            _record_m2m(obj, verb, key, field_name, [str(instance)], category)
+        return
+    names = []
+    if pk_set and other_model is not None:
+        names = sorted(str(o) for o in other_model.objects.filter(pk__in=pk_set))
+    _record_m2m(instance, verb, key, field_name, names, category)
+
+
+def _record_m2m(instance, verb, key, field_name, names, category):
+    try:
+        label = str(instance._meta.get_field(field_name).verbose_name)
+    except Exception:
+        label = field_name
+    if label == field_name:
+        # camelCase field names (skillsRequired) read as "Skills required".
+        label = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", field_name).replace("_", " ")
+        label = label[:1].upper() + label[1:].lower()
+    target, child = _audit_target(instance)
+    where = child or str(instance)
     record_audit(
-        instance,
+        target,
         verb,
-        message=f"{field_name} {key} on {instance}",
+        message=f"{label} {key} on {where}",
         category=category,
-        changes={field_name: {key: ids}},
+        changes={label: {key: names}},
     )
 
 
