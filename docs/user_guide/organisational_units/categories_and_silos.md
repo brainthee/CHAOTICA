@@ -37,6 +37,11 @@ With the **Unit silos** setting on:
 - **Everywhere.** The same rule applies to the scheduler, job, phase and
   project schedules, live updates, the change history, clash warnings, a
   team's debrief, profile schedules, the schedule exports and the API.
+  Scheduler filters (client, job, project, service category) treat a Busy
+  block as "other commitments", whatever it is, and a client filter only
+  narrows people by the jobs you can open, so a filter can't tell you what a
+  Busy block is or who worked for a client in another silo. Another silo's
+  projects aren't listed or opened either.
 - **Leave and internal time** aren't siloed. Leave still shows as
   *Unavailable* wherever the person's schedule is visible.
 - **Comments** follow the unit whose scheduling rights they were written
@@ -77,9 +82,13 @@ still follow the person's unit roles.
 
 ## Restricted clients
 
-A client can be marked **Restricted** in its Visibility card (client edit
-page). Anyone editing a client can restrict it. Only people who can assign a
-client's account managers (and superusers) can lift the restriction.
+A client can be marked **Restricted client** in its Visibility card (client
+edit page). Anyone editing a client can restrict it, as long as they're one of
+its (tech) account managers or otherwise involved with it (so they don't lose
+it the moment they save). Only people who can assign a client's account
+managers (and superusers) can lift the restriction. A restricted client shows a
+**Restricted client** badge on its page and a lock in the client list. (This
+is not a job's *Restricted* protective marking.)
 
 With the **Unit silos** setting on, a restricted client exists only for the
 people **involved** with it:

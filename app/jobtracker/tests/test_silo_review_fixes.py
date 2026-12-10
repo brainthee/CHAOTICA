@@ -169,3 +169,27 @@ class RestrictedProjectBookingTests(AccessMatrixBase):
         with override_config(UNIT_SILOS_ENABLED=False):
             vis = SlotDetailVisibility(User.objects.get(pk=self.a_scheduler.pk))
             self.assertTrue(vis.sees_ids(self.a_consultant.pk, phase_id=987654))
+
+
+class FilterDoesntRevealBusyTests(AccessMatrixBase):
+    def test_client_filter(self):
+        from django.conf import settings
+
+        from chaotica_utils.enums import GlobalRoles
+        from chaotica_utils.models import Group, User
+
+        grp = Group.objects.get(name=settings.GLOBAL_GROUP_PREFIX + dict(GlobalRoles.CHOICES)[GlobalRoles.DELIVERY_MGR])
+        grp.sync_global_permissions()
+        manager = User.objects.create_user(email="gm2@test.com", password="pw12345")
+        manager.groups.add(grp)
+        manager = User.objects.get(pk=manager.pk)
+        params = dict(self.window(), clients=self.client_obj.pk)
+        data = self.http(manager).get("/api/v1/schedule/", params).json()
+        people = {u["user"] for u in data["users"]}
+        # Bravo's people are on the client's work only in Bravo's jobs, which
+        # the manager can't open: the filter doesn't name them.
+        self.assertNotIn(self.b_consultant.pk, people)
+        rows = data["timeslots"]
+        for row in rows:
+            if row.get("redacted"):
+                self.assertTrue(row["out_of_scope"], row)

@@ -246,6 +246,13 @@ def build_schedule_payload(
                 outside = True
         if focus is not None and focus.is_unfocused(slot):
             outside = True
+        if slot.pk in hidden:
+            # Busy is "other commitments" whatever it is: whether it matches
+            # the filter would say what it is.
+            outside = bool(
+                (focus is not None and focus.active)
+                or (not hard_scope and (scope_phase_ids is not None or scope_project_ids is not None))
+            )
         row["out_of_scope"] = outside
         row["redacted"] = slot.pk in hidden
         if slot.pk in hidden:

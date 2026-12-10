@@ -549,8 +549,14 @@ def _filter_users_on_query(request, cleaned_data=None):
     # perm / unit perm / jobs they're booked on) rather than a check per job.
     clients = cleaned_data.get("clients")
     if clients:
+        from .job_visibility import visible_jobs
+
+        # Only jobs the viewer may open narrow the people: work for the
+        # client they can't see (another silo's, another unit's) mustn't
+        # reveal who did it.
         client_slots = TimeSlot.objects.filter(
-            phase__job__client__in=clients
+            phase__job__client__in=clients,
+            phase__job__in=visible_jobs(request.user).values("pk"),
         ).exclude(phase__job__status=JobStatuses.DELETED)
         query.add(Q(pk__in=client_slots.values("user_id")), Q.AND)
         viewer = request.user
