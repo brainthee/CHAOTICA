@@ -377,11 +377,16 @@ class LedgerTests(SupportBudgetTestBase):
         self.assertEqual(len(small.captured_queries), len(big.captured_queries))
         for entry in result["per_job"]:
             self.assertEqual(entry["period_drawn_hours"], Decimal("1"))
+            # The member's view shows hours truncated to 0.01h (0c7bdcfa).
+            from chaotica_utils.utils.support_budget import trunc_hours
+
             self.assertEqual(
                 entry["remaining_hours"],
-                build_job_support_budget(entry["job"])["per_member"][u.pk][
-                    "remaining_hours"
-                ],
+                trunc_hours(
+                    build_job_support_budget(entry["job"])["per_member"][u.pk][
+                        "remaining_hours"
+                    ]
+                ),
             )
 
     def test_auto_cash_out_tops_up_partial_draw(self):
@@ -496,14 +501,15 @@ class SupportBudgetViewTests(SupportBudgetTestBase):
         self.assertIn("16.0", body)  # budget hours visible
         self.assertNotIn("800.00", body)  # money hidden without finance perm
 
-    def test_finance_permitted_sees_money(self):
+    def test_allocations_page_shows_no_money(self):
+        # The page shows hours only (c1a46aba), even to unit finance.
         assign_perm("jobtracker.can_view_loaded_costs", self.manager, self.unit)
         self.http.force_login(self.manager)
         resp = self.http.get(self._url())
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("800.00", resp.content.decode())
+        self.assertNotIn("800.00", resp.content.decode())
 
-    def test_money_gated_per_unit(self):
+    def test_no_money_from_any_unit(self):
         # Owner also has a support role in another unit the manager can't see
         # finances for; the manager must NOT see that unit's budget money.
         other_unit = OrganisationalUnit.objects.create(name="Other-money")
@@ -518,8 +524,9 @@ class SupportBudgetViewTests(SupportBudgetTestBase):
         assign_perm("jobtracker.can_view_loaded_costs", self.manager, self.unit)
         self.http.force_login(self.manager)
         body = self.http.get(self._url()).content.decode()
-        self.assertIn("800.00", body)       # unit they can see
-        self.assertNotIn("1600.00", body)   # other unit's money must be hidden
+        # No money on this page at all (c1a46aba), from either unit.
+        self.assertNotIn("800.00", body)
+        self.assertNotIn("1600.00", body)
 
     def test_stranger_forbidden(self):
         self.http.force_login(self.stranger)
