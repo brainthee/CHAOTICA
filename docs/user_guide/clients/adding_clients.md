@@ -66,8 +66,19 @@ Set appropriate security and classification levels:
 ```
 Security Classification: Client's security clearance level
 Risk Classification: Risk assessment level
-Restricted Access: Enable if access should be limited
+Restricted client: see below
 ```
+
+**Restricted client** (with the *Unit silos* setting on) hides the client
+from everyone who isn't involved with it: its account managers and tech
+account managers, the teams of its jobs, and anyone given access to it
+directly. Everyone else gets *page not found* and won't find it in lists,
+pickers, search or reports. To restrict a client you must be one of its
+(tech) account managers, so you don't lose it yourself; only people who can
+assign account managers can lift the restriction. Restricted clients carry a
+**Restricted client** badge (a lock in the client list). This is separate from
+a job's *Restricted* protective marking. See
+[Categories and silos](../organisational_units/categories_and_silos.md#restricted-clients).
 
 **Security Guidelines**:
 - Set classification based on client's cleared level

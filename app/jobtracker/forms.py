@@ -3118,6 +3118,34 @@ class ClientForm(forms.ModelForm):
         self.fields["specific_reporting_requirements"].label = False
         self.fields["account_managers"].label = False
         self.fields["tech_account_managers"].label = False
+        # Not "Restricted": that's a job's protective marking.
+        self.fields["is_restricted"].label = "Restricted client"
+
+    def clean(self):
+        cleaned = super().clean()
+        if (
+            cleaned.get("is_restricted")
+            and not (self.instance.pk and self.instance.is_restricted)
+            and self.user is not None
+        ):
+            from .silo import involved_client_ids, restricted_clients_apply
+
+            if not restricted_clients_apply(self.user):
+                return cleaned  # silos off (nothing is hidden) or a superuser
+
+            managers = set(cleaned.get("account_managers") or ()) | set(
+                cleaned.get("tech_account_managers") or ()
+            )
+            involved = self.instance.pk and self.instance.pk in involved_client_ids(self.user)
+            if self.user not in managers and not involved:
+                # Restricting hides the client from everyone not involved with
+                # it: the person doing it would lose it straight away.
+                self.add_error(
+                    "is_restricted",
+                    "Add yourself as an account manager (or tech account manager) to "
+                    "restrict this client, or you won't be able to see it afterwards.",
+                )
+        return cleaned
 
     class Meta:
         model = Client

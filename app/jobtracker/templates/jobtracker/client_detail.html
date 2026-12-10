@@ -61,6 +61,9 @@
           <div class="row align-items-center g-3">
             <div class="col-12 col-sm-auto flex-1">
               <h3 class="fw-bolder mb-2 line-clamp-1">{{ client.name }}</h3>
+              {% if client.is_restricted %}
+                <span class="badge badge-phoenix badge-phoenix-danger fs-10" title="Only people involved with this client know it exists"><span class="fa-solid fa-lock me-1"></span>Restricted client</span>
+              {% endif %}
             </div>
           </div>
         </div>

@@ -304,3 +304,24 @@ class CommentFilterAgreesTests(OtherSiloCommentTests):
                 self.note.pk,
                 set(TimeSlotComment.objects.filter(comment_q(self.a_scheduler)).values_list("pk", flat=True)),
             )
+
+
+class RestrictingLocksNobodyOutTests(AccessMatrixBase):
+    def test_restricting_needs_you_on_it(self):
+        from constance.test import override_config
+
+        from chaotica_utils.models import User
+        from jobtracker.forms import ClientForm
+        from jobtracker.models import Client
+
+        lonely = Client.objects.create(name="Lonely Ltd")
+        editor = User.objects.get(pk=self.b_consultant.pk)
+        data = {"name": "Lonely Ltd", "short_name": "", "specific_requirements": "",
+                "specific_reporting_requirements": "", "account_managers": [self.root.pk],
+                "is_restricted": "on"}
+        with override_config(UNIT_SILOS_ENABLED=True):
+            form = ClientForm(data, instance=lonely, user=editor)
+            self.assertFalse(form.is_valid())
+            self.assertIn("is_restricted", form.errors)
+            data["account_managers"] = [self.root.pk, editor.pk]
+            self.assertTrue(ClientForm(data, instance=lonely, user=editor).is_valid())
