@@ -77,6 +77,12 @@ Global roles determine what a user can do across the entire site. They are store
 
 Every user is assigned exactly one global role. The **default role** for new users is `USER`.
 
+Someone who has no global role yet (pre-loading, the CSV import and RM sync
+grant `USER`; a plain SSO sign-in does not) still gets the **Jobs** list and
+**Organisational Units** for the units where they hold a unit role, so a lead
+can reach their unit. `manage.py grant_default_global_role` backfills `USER`
+onto everyone who has no global role.
+
 | Constant | Value | Display Name | Colour |
 |---|---|---|---|
 | `ANON` | 0 | Anonymous | light |

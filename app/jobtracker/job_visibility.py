@@ -223,3 +223,14 @@ def guest_reaches_phase(user, job, phase, whole_job_needed=False):
     if phase is None:
         return not whole_job_needed or sees_whole_job(user, job)
     return sees_whole_job(user, job) or _on_phase(user, phase)
+
+
+def can_use_job_list(user):
+    """Whether ``user`` gets the job list: any site role, or a current unit
+    membership (a lead or member with no site role still sees their unit's
+    jobs - the list itself is :func:`visible_jobs`)."""
+    if not user or not user.is_authenticated:
+        return False
+    if user.is_superuser or user.groups.exists():
+        return True
+    return user.unit_memberships.filter(left_date__isnull=True).exists()

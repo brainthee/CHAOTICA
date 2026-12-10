@@ -1,11 +1,18 @@
 from django.urls import reverse
 from menu import Menu, MenuItem
-from chaotica_utils.utils import PermMenuItem, RoleMenuItem, GroupMenuItem
+from chaotica_utils.utils import PermMenuItem, GroupMenuItem
 from .views.lcr import can_view_any_lcr
 
 
 def _auth(request):
     return request.user.is_authenticated
+
+
+def _can_use_job_list(request):
+    # Any site role, or a role in a unit.
+    from .job_visibility import can_use_job_list
+
+    return can_use_job_list(request.user)
 
 
 def _can_view_units(request):
@@ -17,12 +24,11 @@ def _can_view_units(request):
 
 Menu.add_item(
     "add",
-    RoleMenuItem(
+    MenuItem(
         "Add Job",
         reverse("job_create"),
-        check=lambda request: request.user.is_authenticated,
+        check=_can_use_job_list,
         icon="cubes",
-        requiredRole="*",  # Any role will do!
         weight=1,
     ),
 )
@@ -42,12 +48,11 @@ Menu.add_item(
 
 Menu.add_item(
     "main",
-    RoleMenuItem(
+    MenuItem(
         "Jobs",
         reverse("job_list"),
-        check=lambda request: request.user.is_authenticated,
+        check=_can_use_job_list,
         icon="cubes",
-        requiredRole="*",  # Any role will do!
         weight=1,
     ),
 )

@@ -97,13 +97,20 @@ class UnitCategoryPagesTests(AccessMatrixBase):
         self.assertEqual(resp.status_code, 200)
         units = [u for g in resp.context["unit_groups"] for u in g["units"]]
         self.assertEqual(units, [self.alpha])
-        self.assertContains(c.get(reverse("home"), follow=True), reverse("organisationalunit_list"))
+        home = c.get(reverse("home"), follow=True)
+        self.assertContains(home, reverse("organisationalunit_list"))
+        self.assertContains(home, reverse("job_list"))
+        resp = c.get(reverse("job_list"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(self.job_a, resp.context["object_list"])
+        self.assertNotIn(self.job_b, resp.context["object_list"])
         self.assertEqual(c.get(self.alpha.get_absolute_url()).status_code, 200)
         self.assertEqual(c.get(self.bravo.get_absolute_url()).status_code, 403)
 
     def test_no_unit_no_unit_list(self):
         nobody = User.objects.create_user(email="nobody@test.com", password="pw12345")
         self.assertEqual(self.http(nobody).get(reverse("organisationalunit_list")).status_code, 403)
+        self.assertEqual(self.http(nobody).get(reverse("job_list")).status_code, 403)
 
     def test_only_category_managers_change_a_units_visibility(self):
         manager = User.objects.get(pk=self.a_consultant.pk)

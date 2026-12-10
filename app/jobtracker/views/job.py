@@ -775,9 +775,11 @@ class JobBaseView(PrefetchRelatedMixin, ChaoticaBaseView, View):
 
 class JobListView(JobBaseView, UserPassesTestMixin, ListView):
 
-    # We only want to allow you to view if you have a role!
+    # A site role, or a role in a unit (see can_use_job_list).
     def test_func(self):
-        return self.request.user.groups.all()
+        from ..job_visibility import can_use_job_list
+
+        return can_use_job_list(self.request.user)
 
     def get_queryset(self):
         # Only return jobs with:
