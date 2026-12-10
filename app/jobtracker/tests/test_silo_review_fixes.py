@@ -130,3 +130,42 @@ class OtherSiloCommentTests(AccessMatrixBase):
             self.assertIn("1 comment from another team will be kept", preview)
             self.assertTrue(c.post(self._clear_url(), {"user_action": "approve_action"}).json()["form_is_valid"])
         self.assertTrue(TimeSlotComment.objects.filter(pk=self.note.pk).exists())
+
+
+class RestrictedProjectBookingTests(AccessMatrixBase):
+    def test_project_bookings_follow_client_involvement(self):
+        from constance.test import override_config
+
+        from chaotica_utils.models import User
+        from jobtracker.enums import DefaultTimeSlotTypes
+        from jobtracker.models import Client, Project, TimeSlot, TimeSlotType
+        from jobtracker.utils import SlotDetailVisibility
+
+        secret = Client.objects.create(name="Hush Ltd", is_restricted=True)
+        project = Project.objects.create(title="Hush retainer", client=secret, unit=self.alpha, created_by=self.root)
+        slot = TimeSlot.objects.create(
+            user=self.a_consultant, project=project,
+            slot_type=TimeSlotType.get_builtin_object(DefaultTimeSlotTypes.INTERNAL_PROJECT),
+            start=self.start + timedelta(days=3), end=self.end + timedelta(days=3),
+        )
+        with override_config(UNIT_SILOS_ENABLED=True):
+            colleague = SlotDetailVisibility(User.objects.get(pk=self.a_scheduler.pk))
+            self.assertFalse(colleague.sees_work_ids(self.a_consultant.pk, project_id=project.pk))
+            self.assertFalse(colleague.sees(slot))
+            secret.account_managers.add(self.a_scheduler)
+            involved = SlotDetailVisibility(User.objects.get(pk=self.a_scheduler.pk))
+            self.assertTrue(involved.sees_work_ids(self.a_consultant.pk, project_id=project.pk))
+            self.assertTrue(involved.sees(slot))
+
+    def test_deleted_phase_in_history_is_busy(self):
+        from constance.test import override_config
+
+        from chaotica_utils.models import User
+        from jobtracker.utils import SlotDetailVisibility
+
+        with override_config(UNIT_SILOS_ENABLED=True):
+            vis = SlotDetailVisibility(User.objects.get(pk=self.a_scheduler.pk))
+            self.assertFalse(vis.sees_ids(self.a_consultant.pk, phase_id=987654))
+        with override_config(UNIT_SILOS_ENABLED=False):
+            vis = SlotDetailVisibility(User.objects.get(pk=self.a_scheduler.pk))
+            self.assertTrue(vis.sees_ids(self.a_consultant.pk, phase_id=987654))

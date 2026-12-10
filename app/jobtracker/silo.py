@@ -106,6 +106,7 @@ class SiloViewer:
         self._cross = None
         self._unit_keys = {}
         self._person_keys = {}
+        self._involved = None
 
     # -- what the viewer holds ---------------------------------------------
 
@@ -194,12 +195,42 @@ class SiloViewer:
         if unit is None and not slot.phase_id and not slot.project_id:
             return True
         client = self.work_client(slot)
-        restricted = bool(client is not None and client.is_restricted)
+        if slot.phase_id:
+            # A restricted client's job work needs the job gate (the caller's).
+            restricted = bool(client is not None and client.is_restricted)
+        else:
+            # Projects have no job gate: involvement with the client clears it.
+            restricted = self.client_hidden(client)
         return self.key_ok(self.unit_key(unit), restricted=restricted)
+
+    def client_hidden(self, client):
+        """Whether ``client`` is a restricted client the viewer isn't
+        involved with (D12)."""
+        if client is None or not client.is_restricted:
+            return False
+        if self._involved is None:
+            self._involved = involved_client_ids(self.viewer)
+        return client.pk not in self._involved
+
+    def unit_key_by_id(self, unit_id):
+        """:meth:`unit_key` from a pk, memoised (no query when known)."""
+        if unit_id not in self._unit_keys:
+            from .models import OrganisationalUnit
+
+            self._unit_keys[unit_id] = unit_silo_key(
+                OrganisationalUnit.objects.select_related("category")
+                .filter(pk=unit_id)
+                .first()
+            )
+        return self._unit_keys[unit_id]
 
     def comment_key(self, comment):
         if comment.unit_id:
-            return self.unit_key(comment.unit)
+            # By id first: a comment built from ids (a live update) has no
+            # unit loaded, and the key is memoised per unit anyway.
+            if comment.unit_id not in self._unit_keys and "unit" in comment._state.fields_cache:
+                return self.unit_key(comment.unit)
+            return self.unit_key_by_id(comment.unit_id)
         return self.person_key(comment.user_id)
 
     def comment_ok(self, comment):

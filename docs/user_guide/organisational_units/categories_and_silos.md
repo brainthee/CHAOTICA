@@ -96,8 +96,11 @@ silos. Everyone else gets **Page not found** for the client and its jobs, and
 won't find them in lists, pickers, the scheduler filter, search, billing
 codes, projects, reports, the unit board and jobs tab, dashboard queues and
 alarms, the API or notifications. Bookings on its jobs and projects show as
-Busy. Merging a restricted client into another client keeps the merged
-client restricted.
+Busy, except to people involved with the client (for a project, which has
+no job to open, involvement is what clears it). Merging a restricted client
+into another client keeps the merged client restricted. The client name
+uniqueness check still applies, so creating a client with a restricted
+client's exact name is refused.
 
 ## Guests see their own phases
 

@@ -242,17 +242,26 @@ class SlotDetailVisibility:
             return True
         if job is not None:
             return self._job_silo_ok(job)
+        if phase_id:
+            # Work whose phase has since been deleted: no unit to judge by,
+            # so it stays Busy (it isn't person-level time).
+            return False
         if project_id:
             if project_id not in self._projects:
                 from .models import Project
 
                 self._projects[project_id] = (
-                    Project.objects.select_related("unit__category")
+                    Project.objects.select_related("unit__category", "client")
                     .filter(pk=project_id)
                     .first()
                 )
             project = self._projects[project_id]
-            return self.silo.key_ok(self.silo.unit_key(project.unit if project else None))
+            if project is None:
+                return False
+            return self.silo.key_ok(
+                self.silo.unit_key(project.unit),
+                restricted=self.silo.client_hidden(project.client),
+            )
         return True  # person-level time
 
     def sees_ids(self, user_id, phase_id=None, project_id=None):
