@@ -95,7 +95,20 @@ Edits, drags and resizes run the **same overlap check as booking**: landing on s
 
 ## Clearing a range
 
-The right‑click **Clear range** (and the sidebar **Clear** tool on job/phase pages) shows a confirmation listing exactly what will be removed before anything is deleted. On job/phase pages you can also clear by **all / a specific user / a specific role**. Slots managed in RM are kept, and the confirmation says how many. Bookings on work you can't schedule (another unit's job someone is borrowed for) are kept too, and counted in the confirmation. With unit silos on, so are comments written under another silo: they aren't listed, only counted ("comments from another team will be kept"). Slots and comments for someone in no unit, or on a project with no unit, need a site-wide scheduler.
+The right‑click **Clear range** removes **whole days** from the selected people's schedules: the days you selected, in each person's own timezone. Before anything changes, the confirmation lists every booking and comment it affects and **exactly what each becomes**:
+
+- A booking inside the range is removed.
+- A booking that runs past the range is **trimmed**, not deleted. The piece before ends at the close of the person's last working day before the range, and the piece after starts on their next working day, so leftover pieces never start or end on a weekend or public holiday. Pieces shorter than 15 minutes are dropped.
+- On a job or phase schedule page only that job's or phase's bookings are cleared (trimmed the same way) and comments are left alone.
+
+These are always **kept**, and the confirmation says how many:
+
+- **Leave**: change it through its leave request. Leave can't be deleted from the scheduler at all, because that would delete the leave request too.
+- Slots managed in RM.
+- Bookings on **finished or closed phases** (Completed, Delivered, Cancelled…, or on a closed job).
+- Bookings on work you can't schedule (another unit's job someone is borrowed for). With unit silos on, so are comments written under another silo: they aren't listed, only counted ("comments from another team will be kept").
+
+Slots and comments for someone in no unit, or on a project with no unit, need a site-wide scheduler. A clear is one entry in the schedule history, and **Undo** puts everything back as it was. Phase dates are recalculated afterwards (see above). The sidebar **Clear** tool on job/phase pages (all / a specific user / a specific role) still removes whole bookings.
 
 ## Management tools (job & phase schedules)
 

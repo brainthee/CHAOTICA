@@ -1,0 +1,23 @@
+{% comment %}
+A range tool's plan: each booking or comment and what it becomes. ``plan`` is
+a list of (item, pieces) pairs; no pieces means it is removed.
+{% endcomment %}
+<ul class="fs-9 mb-3">
+  {% for item, pieces in plan %}
+    <li>
+      {{ item }}
+      {% if item.user %}<span class="text-body-tertiary">({{ item.user }})</span>{% endif %}
+      <br><span class="text-body-tertiary">{{ item.start|date:"D j M H:i" }} &ndash; {{ item.end|date:"D j M H:i" }}</span>
+      {% if pieces %}
+        &rarr;
+        {% for p_start, p_end in pieces %}
+          <span class="badge badge-phoenix badge-phoenix-info">{{ p_start|date:"D j M H:i" }} &ndash; {{ p_end|date:"D j M H:i" }}</span>
+        {% endfor %}
+      {% else %}
+        &rarr; <span class="badge badge-phoenix badge-phoenix-danger">removed</span>
+      {% endif %}
+    </li>
+  {% empty %}
+    <li><span class="badge badge-phoenix badge-phoenix-secondary">None</span></li>
+  {% endfor %}
+</ul>

@@ -51,7 +51,7 @@ from ..utils import (
     viewable_schedule_user_pks,
     user_has_unit_perms,
 )
-from .. import schedule_history
+from .. import schedule_history, schedule_tidy
 import logging
 from django.contrib.auth.decorators import login_required
 from chaotica_utils.utils import (
@@ -1637,15 +1637,95 @@ def create_scheduler_comment(request):
     return JsonResponse(data)
 
 
+def _range_days(user, start, end):
+    """The selected scheduler range as ``(first_day, last_day)`` in ``user``'s
+    own timezone (the timeline sends the working-hours start/end instants)."""
+    first = schedule_tidy.local_day(user, start)
+    last = schedule_tidy.local_day(user, end)
+    return (first, last) if first <= last else (last, first)
+
+
+def _range_scope(request):
+    """Phases a job/phase-scoped schedule page restricts a range tool to."""
+    job_id = clean_int(request.GET.get("job") or request.POST.get("job"))
+    phase_id = clean_int(request.GET.get("phase") or request.POST.get("phase"))
+    if phase_id:
+        return Phase.objects.filter(pk=phase_id)
+    if job_id:
+        return Phase.objects.filter(job_id=job_id)
+    return None
+
+
+def _range_slots(request, users, start, end, scope_phases):
+    """Slots a range tool may change, and what it must leave alone.
+
+    Returns ``(slots, kept)``: ``kept`` maps a reason to a count. Resource
+    Manager-owned slots, leave (owned by its leave request), bookings on work
+    the requester can't schedule, and bookings on finished or closed phases
+    are never changed."""
+    qs = TimeSlot.objects.filter(user__in=users, start__lt=end, end__gt=start)
+    if scope_phases is not None:
+        qs = qs.filter(phase__in=scope_phases)
+    kept = {
+        "rm_managed": qs.filter(TimeSlot.rm_managed_q()).count(),
+        "leave": qs.filter(slot_type_id=DefaultTimeSlotTypes.LEAVE)
+        .exclude(TimeSlot.rm_managed_q())
+        .count(),
+    }
+    candidates = list(
+        qs.exclude(TimeSlot.rm_managed_q())
+        .exclude(slot_type_id=DefaultTimeSlotTypes.LEAVE)
+        .select_related("phase__job__unit", "project__unit", "slot_type", "user")
+        .order_by("user_id", "start")
+    )
+    reschedulable = set(
+        Phase.objects.filter(
+            Phase.reschedulable_q(), pk__in={s.phase_id for s in candidates if s.phase_id}
+        ).values_list("pk", flat=True)
+    )
+    slots, not_schedulable, locked = [], 0, 0
+    for slot in candidates:
+        if not _can_schedule_slot(request.user, slot):
+            not_schedulable += 1
+        elif slot.phase_id and slot.phase_id not in reschedulable:
+            locked += 1
+        else:
+            slots.append(slot)
+    kept["not_schedulable"] = not_schedulable
+    kept["locked"] = locked
+    return slots, kept
+
+
+def _apply_plan(request, plan, action_type):
+    """Carry out ``[(item, pieces), ...]`` and record one undoable action.
+
+    Returns ``(before_snapshots, created_objects, date_change_lines)``."""
+    before, created = [], []
+    dates = _phase_date_snapshots(
+        [getattr(item, "phase_id", None) for item, _ in plan]
+    )
+    for item, pieces in plan:
+        before.append(schedule_history._snap(item))
+        created.extend(schedule_tidy.replace_with_pieces(item, pieces))
+    schedule_history.record(
+        request.user,
+        action_type,
+        before,
+        [schedule_history._snap(obj) for obj in created],
+    )
+    return before, created, _announce_phase_date_changes(request, dates)
+
+
 @unit_permission_required_or_403("jobtracker.can_schedule_job")
 def clear_scheduler_range(request):
-    """Clears the range specified in the schedule. Ignore's time and focuses on day only.
+    """Clear whole days from people's schedules.
 
-    Args:
-        request (request): Django request
-
-    Returns:
-        JsonResponse: _description_
+    Days are each person's own calendar days. Bookings that run past the
+    range are trimmed (the pieces left keep to working time); ones inside it
+    go. One undoable action is recorded. Leave, Resource Manager-owned
+    slots, bookings the requester can't schedule and bookings on finished
+    phases are kept. On a job/phase schedule page only that job/phase's
+    bookings are cleared, and comments are left alone.
     """
     data = dict()
     start = clean_datetime(request.GET.get("start", None))
@@ -1653,92 +1733,61 @@ def clear_scheduler_range(request):
     users = _selected_users(request)
     if start is None or end is None or not users:
         return HttpResponseBadRequest()
-    start = datetime_startofday(start)
-    end = datetime_endofday(end)
 
-    # Optional job/phase scope — restrict clearing to that job/phase's slots.
-    job_id = clean_int(request.GET.get("job") or request.POST.get("job"))
-    phase_id = clean_int(request.GET.get("phase") or request.POST.get("phase"))
-    scope_phases = None
-    if phase_id:
-        scope_phases = Phase.objects.filter(pk=phase_id)
-    elif job_id:
-        scope_phases = Phase.objects.filter(job_id=job_id)
+    scope_phases = _range_scope(request)
 
     # Verify requester can schedule for each resource's units
     _verify_users_schedulable(request, users)
 
-    # Preview querysets across all selected users. Resource Manager-owned
-    # slots are never cleared here (clear_timeslots_in_range skips them too).
-    rm_managed = TimeSlot.objects.filter(
-        TimeSlot.rm_managed_q(), user__in=users, start__lt=end, end__gt=start
-    )
-    timeslots = TimeSlot.objects.filter(
-        user__in=users, start__lt=end, end__gt=start
-    ).exclude(TimeSlot.rm_managed_q())
-    if scope_phases is not None:
-        timeslots = timeslots.filter(phase__in=scope_phases)
-    # Bookings on work the requester can't schedule (another unit's job a
-    # borrowed person is on) are left alone, and only counted in the preview.
-    timeslots = list(
-        timeslots.select_related("phase__job__unit", "project__unit", "slot_type", "user")
-    )
-    kept = [s for s in timeslots if not _can_schedule_slot(request.user, s)]
-    kept_pks = {s.pk for s in kept}
-    timeslots = [s for s in timeslots if s.pk not in kept_pks]
-    # Comments aren't job/phase-bound, so only clear them for an unscoped range clear
-    comments = (
-        list(
-            TimeSlotComment.objects.filter(
-                user__in=users, start__lt=end, end__gt=start
-            ).select_related("unit__category", "user")
-        )
-        if scope_phases is None
-        else []
-    )
-    # Another silo's comments are neither shown nor cleared (D15).
-    hidden_comments = [c for c in comments if not _can_schedule_slot(request.user, c)]
-    hidden_comment_pks = {c.pk for c in hidden_comments}
-    comments = [c for c in comments if c.pk not in hidden_comment_pks]
+    plan, kept_total = [], {}
+    comments, hidden_comment_count = [], 0
+    days = {}
+    for resource in users:
+        first, last = days[resource.pk] = _range_days(resource, start, end)
+        lo, hi = schedule_tidy.WorkingCalendar(resource).whole_days(first, last)
+        slots, kept = _range_slots(request, [resource], lo, hi, scope_phases)
+        for key, count in kept.items():
+            kept_total[key] = kept_total.get(key, 0) + count
+        items = list(slots)
+        # Comments aren't job/phase-bound: only an unscoped clear touches them.
+        if scope_phases is None:
+            resource_comments = list(
+                TimeSlotComment.objects.filter(user=resource, start__lt=hi, end__gt=lo)
+                .select_related("unit__category", "user")
+            )
+            # Another silo's comments are neither shown nor cleared (D15).
+            visible = [c for c in resource_comments if _can_schedule_slot(request.user, c)]
+            hidden_comment_count += len(resource_comments) - len(visible)
+            comments += visible
+            items += visible
+        plan += schedule_tidy.plan_clear(resource, first, last, items)
 
     if request.method == "POST":
         if request.POST.get("user_action") == "approve_action":
-            # Snapshot everything about to be cleared so the CLEAR action is
-            # reversible and can be broadcast.
-            before = [schedule_history.snapshot(s) for s in timeslots]
-            dates = _phase_date_snapshots([s.phase_id for s in timeslots])
-            if scope_phases is None:
-                before += [schedule_history.snapshot_comment(c) for c in comments]
-                # Per-user split-aware clear (also clears comments)
-                for resource in users:
-                    resource.clear_timeslots_in_range(start, end, exclude_pks=kept_pks)
-                    resource.clear_timeslot_comments_in_range(
-                        start, end, exclude_pks=hidden_comment_pks
-                    )
-            else:
-                # Per-row delete() so emptied phases revert to Pending
-                # Scheduling (bulk .delete() bypasses TimeSlot.delete()).
-                for slot in timeslots:
-                    slot.delete()
-            schedule_history.record_deletes(
-                request.user, before, action_type=ScheduleActionType.CLEAR
+            _before, _created, date_changes = _apply_plan(
+                request, plan, ScheduleActionType.CLEAR
             )
-            data["date_changes"] = _announce_phase_date_changes(request, dates)
+            data["date_changes"] = date_changes
             data["form_is_valid"] = True
         else:
             data["form_is_valid"] = False
 
+    first_days = [d[0] for d in days.values()]
+    last_days = [d[1] for d in days.values()]
     context = {
-        "start": start,
-        "end": end,
+        "start": min(first_days),
+        "end": max(last_days),
         "resource": users[0] if len(users) == 1 else None,
         "users": users,
         "batch": len(users) > 1,
-        "timeslots": timeslots,
-        "rm_managed_count": rm_managed.count(),
-        "not_schedulable_count": len(kept),
+        "timeslots": [(item, pieces) for item, pieces in plan if isinstance(item, TimeSlot)],
+        "comment_plan": [(item, pieces) for item, pieces in plan if isinstance(item, TimeSlotComment)],
+        "rm_managed_count": kept_total.get("rm_managed", 0),
+        "leave_count": kept_total.get("leave", 0),
+        "locked_count": kept_total.get("locked", 0),
+        "not_schedulable_count": kept_total.get("not_schedulable", 0),
         "comments": comments,
-        "hidden_comment_count": len(hidden_comments),
+        "hidden_comment_count": hidden_comment_count,
     }
     data["html_form"] = loader.render_to_string(
         "jobtracker/modals/clear_timeslot_range.html", context, request=request
