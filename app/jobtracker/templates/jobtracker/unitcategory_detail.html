@@ -33,9 +33,9 @@
           <div class="card-body">
             <h5 class="card-title mb-3">Units</h5>
             {% if object.description %}<p class="fs-9 text-body-secondary">{{ object.description|linebreaksbr }}</p>{% endif %}
-            <table class="table table-sm fs-9 mb-0">
+            <table class="table table-sm align-middle fs-9 mb-0">
               <thead>
-                <tr><th>Unit</th><th>Members</th><th>Siloed</th><th>Shares schedules</th></tr>
+                <tr class="text-body-secondary"><th>Unit</th><th>Members</th><th>Siloed</th><th>Shares schedules</th></tr>
               </thead>
               <tbody>
                 {% for unit in units %}
@@ -59,7 +59,7 @@
             <h5 class="card-title mb-3">Visibility</h5>
             <dl class="fs-9 mb-0">
               <dt>Siloed</dt>
-              <dd>{% if object.is_siloed %}Yes: work in these units is shown only to people in the category (and those allowed to see all silos). Everyone else sees it as Busy.{% else %}No: these units' work is visible as for any other unit.{% endif %}</dd>
+              <dd>{% if object.is_siloed %}Yes: work in these units is shown only to people in the category (and those allowed to see all silos). Everyone else sees it as Busy.{% else %}No: these units' work is visible as for any other unit.{% endif %}{% if silo_overrides %} <span class="text-body-tertiary">{{ silo_overrides }} unit{{ silo_overrides|pluralize }} override{{ silo_overrides|pluralize:"s," }} this (see the table).</span>{% endif %}</dd>
               <dt>Shares schedules</dt>
               <dd class="mb-0">{% if object.share_schedules %}Yes: people who can see member schedules in one of these units see all of them.{% else %}No.{% endif %}</dd>
             </dl>

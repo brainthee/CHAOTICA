@@ -26,7 +26,7 @@
       </div>
       <h4 class="mb-2">Are you sure you wish to delete "{{ object }}"?</h4>
       <p class="fs-9 text-body-tertiary">
-        Its {{ object.units.count }} unit{{ object.units.count|pluralize }} won't be deleted; they become uncategorised and lose any visibility settings they inherited from it.
+        {% with n=object.units.count %}Its {{ n }} unit{{ n|pluralize }}{% endwith %} won't be deleted; they become uncategorised and lose any visibility settings they inherited from it.
       </p>
     </form>
   </div>

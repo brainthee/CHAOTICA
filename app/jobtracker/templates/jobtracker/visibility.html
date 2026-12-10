@@ -20,7 +20,7 @@
     </div>
 
     <div class="d-flex flex-wrap gap-2 mb-3 fs-9">
-      <span class="badge badge-phoenix badge-phoenix-secondary">Unit: {{ job.unit|default:"none" }}</span>
+      <span class="badge badge-phoenix badge-phoenix-secondary">{% if job.unit %}Unit: {{ job.unit }}{% else %}No unit{% endif %}</span>
       {% if job.unit.category %}<span class="badge badge-phoenix badge-phoenix-secondary">Category: {{ job.unit.category }}</span>{% endif %}
       {% if siloed %}<span class="badge badge-phoenix badge-phoenix-warning">Siloed{% if not silos_enabled %} (unit silos are off){% endif %}</span>{% endif %}
       {% if restricted_client %}<span class="badge badge-phoenix badge-phoenix-danger">Restricted client{% if not silos_enabled %} (unit silos are off){% endif %}</span>{% endif %}

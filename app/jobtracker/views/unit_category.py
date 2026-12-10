@@ -8,7 +8,7 @@ from chaotica_utils.mixins import SecurePermissionRequiredMixin as PermissionReq
 from chaotica_utils.views import ChaoticaBaseView
 
 from ..forms import UnitCategoryForm
-from ..models import UnitCategory
+from ..models import InheritMode, UnitCategory
 
 __all__ = [
     "UnitCategoryDetailView",
@@ -37,6 +37,9 @@ class UnitCategoryDetailView(UnitCategoryBaseView, DetailView):
             self.object.units.annotate(
                 active_member_count=Count("members__member", filter=active, distinct=True)
             ).select_related("category")
+        )
+        context["silo_overrides"] = sum(
+            1 for u in context["units"] if u.silo_mode != InheritMode.INHERIT
         )
         return context
 

@@ -114,7 +114,7 @@ def viewable_schedule_user_pks(user):
 
 
 BUSY_LABEL = "Busy"
-REDACTED_COLOUR = "#8a94a6"
+REDACTED_COLOUR = "#5f6878"  # 5.6:1 with white text (WCAG AA)
 UNAVAILABLE_LABEL = "Unavailable"
 
 

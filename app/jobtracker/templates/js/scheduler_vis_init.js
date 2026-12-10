@@ -890,7 +890,7 @@
     var s = moment(info.start), e = moment(info.end);
     var when = s.isSame(e, 'day') ? s.format(fmt) : s.format(fmt) + ' – ' + e.format(fmt);
     var html = '<div class="text-start fs-9">';
-    if (info.type) html += '<div class="text-body-tertiary mb-1">' + escapeHtml(info.type) + '</div>';
+    if (info.type && info.type !== info.title) html += '<div class="text-body-tertiary mb-1">' + escapeHtml(info.type) + '</div>';
     html += '<div class="mb-2"><i class="fa-regular fa-calendar me-2"></i>' + escapeHtml(when) + '</div>';
     var reason = info.lockedReason;
     if (!reason && info.outOfScope) reason = 'This booking is outside the job/phase you are viewing, so it can only be changed from the main schedule.';

@@ -23,6 +23,13 @@ Those categories are listed first in the unit's jobs' service pickers, and —
 if the *restrict service categories* setting is on — reserved to the units
 that offer them. See [Service categories](../operations/services.md#categories-and-org-units).
 
+### Visibility
+
+The unit's settings page has a **Visibility** card: its **Category**, and
+whether it's **siloed** and **shares schedules** (each *Inherit from
+category*, *On* or *Off*). Only people who can manage unit categories can
+change it. See [Categories and silos](categories_and_silos.md).
+
 ## Detail Page
 
 The unit detail page is accessed from the unit list or by navigating to a specific unit. The header displays:

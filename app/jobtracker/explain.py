@@ -124,7 +124,8 @@ def explain(obj):
     team = _team_reasons(job)
     for u in User.objects.filter(pk__in=team, is_active=True):
         for reason in team[u.pk]:
-            rows.add(u, "job_access", "Guest ({})".format(reason.lower()))
+            # Lower-case only the first letter: a phase title keeps its case.
+            rows.add(u, "job_access", "Guest ({})".format(reason[:1].lower() + reason[1:]))
 
     # Keep only what's actually enforced: a unit role doesn't open a
     # restricted client's job for the uninvolved, and a guest only reaches
