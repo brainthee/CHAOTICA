@@ -101,7 +101,13 @@
                     if (data && data.form_is_valid) {
                         // Close straight away; the schedule/card refreshes run in
                         // the background so the modal doesn't hang on them.
-                        Swal.close();
+                        if (data.date_changes && data.date_changes.length) {
+                            var ul = $('<ul class="text-start fs-9 mb-0">');
+                            data.date_changes.forEach(function (line) { ul.append($('<li>').text(line)); });
+                            Swal.fire({title: "Phase dates updated", html: ul[0], icon: "info"});
+                        } else {
+                            Swal.close();
+                        }
                         $("#mainModal").modal("hide");
                         calendar.refetchEvents();
                         refreshUtilisation();

@@ -40,6 +40,12 @@ class SlotDeleteDatesTests(CascadeTestBase):
         line = data["date_changes"][0]
         self.assertIn(self.phase.get_id(), line)
         self.assertIn("Tech QA", line)
+        # Shown by the modal from the JSON, not queued for a later page.
+        self.assertEqual(list(resp.wsgi_request._messages), [])
+
+    def test_non_ajax_delete_queues_message(self):
+        url = reverse("delete_scheduler_slot", kwargs={"pk": self.late.pk})
+        resp = self.http.post(url)
         msgs = [str(m) for m in resp.wsgi_request._messages]
         self.assertTrue(any(m.startswith("Dates updated for") for m in msgs), msgs)
 

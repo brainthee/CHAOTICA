@@ -1789,11 +1789,14 @@ class JobSlotDeleteView(_SlotDeletePermissionMixin, ChaoticaBaseView, DeleteView
         dates = _phase_date_snapshots([slot.phase_id])
         response = super().form_valid(form)
         schedule_history.record_deletes(self.request.user, [before])
-        date_changes = _announce_phase_date_changes(self.request, dates)
         # Deletes are triggered over AJAX from the schedule modal — hand back JSON
-        # so the client can close the modal and refresh in place (not a redirect).
+        # so the client can close the modal and refresh in place (not a redirect);
+        # it shows the date changes itself.
         if self.request.headers.get("x-requested-with") == "XMLHttpRequest":
-            return JsonResponse({"form_is_valid": True, "date_changes": date_changes})
+            return JsonResponse(
+                {"form_is_valid": True, "date_changes": _phase_date_changes(dates)}
+            )
+        _announce_phase_date_changes(self.request, dates)
         return response
 
     def get_success_url(self):
