@@ -330,7 +330,7 @@ class BillingAllocationTests(TestCase):
             {"start_date": monday.isoformat(), "end_date": friday.isoformat()},
         )
         self.assertEqual(resp.status_code, 200)
-        for row in resp.context["per_day"].values():
+        for row in resp.context["per_day"]:  # every day in the period, as rows
             shown = [e for e in row["entries"] if e.get("kind") == "support"]
             self.assertEqual(len(shown), 3)
             self.assertEqual(row["support_more"]["count"], 2)
