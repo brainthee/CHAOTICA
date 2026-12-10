@@ -341,7 +341,7 @@ def view_scheduler(request):
     context = {"scheduler_scope": "global"}
     template = loader.get_template("scheduler.html")
     context = {**context, **page_defaults(request)}
-    context["filter_form"] = SchedulerFilter(request.GET, user=request.user)
+    context["filter_form"] = SchedulerFilter(request.GET, user=request.user, offer_clients=True)
     context["has_default_filter"] = bool(saved)
     context["is_default_view"] = request.GET.get("_dv") == "1"
     # Same test the edit endpoints apply: no scheduling rights anywhere ->

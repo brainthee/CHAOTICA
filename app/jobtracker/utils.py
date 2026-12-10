@@ -549,16 +549,9 @@ def _filter_users_on_query(request, cleaned_data=None):
     # perm / unit perm / jobs they're booked on) rather than a check per job.
     clients = cleaned_data.get("clients")
     if clients:
-        from .job_visibility import visible_jobs
-
-        # Only jobs the viewer may open narrow the people: work for the
-        # client they can't see (another silo's, another unit's) mustn't
-        # reveal who did it.
         client_slots = TimeSlot.objects.filter(
-            phase__job__client__in=clients,
-            phase__job__in=visible_jobs(request.user).values("pk"),
+            phase__job__client__in=clients
         ).exclude(phase__job__status=JobStatuses.DELETED)
-        query.add(Q(pk__in=client_slots.values("user_id")), Q.AND)
         viewer = request.user
         if not viewer.has_perm(VIEW_JOB_SCHEDULE_PERM):
             viewable_units = get_objects_for_user(
@@ -568,6 +561,16 @@ def _filter_users_on_query(request, cleaned_data=None):
             client_slots = client_slots.filter(
                 Q(phase__job__unit__in=viewable_units) | Q(phase__job_id__in=own_jobs)
             )
+        # Never by another silo's work (or a restricted client's they aren't
+        # involved with): the filter mustn't reveal who did it.
+        from .policy import closed_silo_unit_ids
+        from .silo import exclude_hidden_clients
+
+        closed = closed_silo_unit_ids(viewer)
+        if closed:
+            client_slots = client_slots.exclude(phase__job__unit_id__in=closed)
+        client_slots = exclude_hidden_clients(viewer, client_slots, "phase__job__client")
+        query.add(Q(pk__in=client_slots.values("user_id")), Q.AND)
         allowed_pks.update(client_slots.values_list("user_id", flat=True))
 
     # Projects have no team() method - members are users with a timeslot on them.

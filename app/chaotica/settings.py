@@ -153,6 +153,12 @@ CONSTANCE_CONFIG = {
         False,
         "Should we auto redirect to ADFS login? Ensure there is a valid configuration!",
     ),
+    "SSO_GRANT_DEFAULT_ROLE": (
+        False,
+        "Give people who sign in with SSO the default 'User' site role when they "
+        "have no site role yet. Off = an admin assigns their site role (until "
+        "then they reach only the units and jobs their unit roles give them).",
+    ),
     "REGISTRATION_ENABLED": (True, "Should we allow self-registration?"),
     "LOCAL_LOGIN_ENABLED": (True, "Should we allow logging in via local user?"),
     "API_OAUTH2_ENABLED": (

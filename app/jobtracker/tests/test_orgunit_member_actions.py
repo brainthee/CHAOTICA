@@ -84,7 +84,8 @@ class RemoveMemberTests(OrgUnitMemberActionsBase):
         # Give actor manage_members so it's the self-guard (not the perm gate) that blocks.
         from guardian.shortcuts import assign_perm
 
-        self_ms = OrganisationalUnitMember.objects.create(
+        # The base setUp already made the actor a member.
+        self_ms, _ = OrganisationalUnitMember.objects.get_or_create(
             unit=self.unit, member=self.actor
         )
         # Assign after creating the membership: member.save() runs

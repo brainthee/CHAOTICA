@@ -38,6 +38,19 @@ from jobtracker.models import (
 )
 
 
+
+def _auto(start, end):
+    """POST data for the auto cash-out modal (726631b2): the period, cash out
+    the full free amount, from jobs in any drawable status."""
+    from jobtracker.enums import JobStatuses
+
+    return {
+        "period_start": start,
+        "period_end": end,
+        "mode": "full",
+        "statuses": [str(st) for st in JobStatuses.SUPPORT_DRAWABLE_STATUSES],
+    }
+
 class SupportBudgetTestBase(TestCase):
     def setUp(self):
         self.root = User.objects.create_user(email="root@test.com", password="pw")
@@ -364,11 +377,16 @@ class LedgerTests(SupportBudgetTestBase):
         self.assertEqual(len(small.captured_queries), len(big.captured_queries))
         for entry in result["per_job"]:
             self.assertEqual(entry["period_drawn_hours"], Decimal("1"))
+            # The member's view shows hours truncated to 0.01h (0c7bdcfa).
+            from chaotica_utils.utils.support_budget import trunc_hours
+
             self.assertEqual(
                 entry["remaining_hours"],
-                build_job_support_budget(entry["job"])["per_member"][u.pk][
-                    "remaining_hours"
-                ],
+                trunc_hours(
+                    build_job_support_budget(entry["job"])["per_member"][u.pk][
+                        "remaining_hours"
+                    ]
+                ),
             )
 
     def test_auto_cash_out_tops_up_partial_draw(self):
@@ -483,14 +501,15 @@ class SupportBudgetViewTests(SupportBudgetTestBase):
         self.assertIn("16.0", body)  # budget hours visible
         self.assertNotIn("800.00", body)  # money hidden without finance perm
 
-    def test_finance_permitted_sees_money(self):
+    def test_allocations_page_shows_no_money(self):
+        # The page shows hours only (c1a46aba), even to unit finance.
         assign_perm("jobtracker.can_view_loaded_costs", self.manager, self.unit)
         self.http.force_login(self.manager)
         resp = self.http.get(self._url())
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("800.00", resp.content.decode())
+        self.assertNotIn("800.00", resp.content.decode())
 
-    def test_money_gated_per_unit(self):
+    def test_no_money_from_any_unit(self):
         # Owner also has a support role in another unit the manager can't see
         # finances for; the manager must NOT see that unit's budget money.
         other_unit = OrganisationalUnit.objects.create(name="Other-money")
@@ -505,8 +524,9 @@ class SupportBudgetViewTests(SupportBudgetTestBase):
         assign_perm("jobtracker.can_view_loaded_costs", self.manager, self.unit)
         self.http.force_login(self.manager)
         body = self.http.get(self._url()).content.decode()
-        self.assertIn("800.00", body)       # unit they can see
-        self.assertNotIn("1600.00", body)   # other unit's money must be hidden
+        # No money on this page at all (c1a46aba), from either unit.
+        self.assertNotIn("800.00", body)
+        self.assertNotIn("1600.00", body)
 
     def test_stranger_forbidden(self):
         self.http.force_login(self.stranger)
@@ -553,12 +573,12 @@ class SupportBudgetViewTests(SupportBudgetTestBase):
 
         self.http.force_login(self.owner)
         url = reverse("user_support_auto_draw", kwargs={"email": self.owner.email})
-        resp = self.http.post(url, {"start": "2026-09-01", "end": "2026-09-14"})
-        self.assertEqual(resp.status_code, 302)
+        resp = self.http.post(url, _auto("2026-09-01", "2026-09-14"))
+        self.assertTrue(resp.json()["form_is_valid"])
         # Lands back on the period that was cashed out (the page reads
         # start_date/end_date).
         self.assertTrue(
-            resp["Location"].endswith("?start_date=2026-09-01&end_date=2026-09-14")
+            resp.json()["next"].endswith("?start_date=2026-09-01&end_date=2026-09-14")
         )
         draws = SupportBudgetDraw.objects.filter(
             support_role__user=self.owner, period_start=date(2026, 9, 1)
@@ -566,14 +586,14 @@ class SupportBudgetViewTests(SupportBudgetTestBase):
         self.assertEqual(draws.count(), 1)
         self.assertEqual(draws.first().hours_drawn, Decimal("16.00"))  # 800/50
         # Idempotent: clicking again doesn't duplicate.
-        self.http.post(url, {"start": "2026-09-01", "end": "2026-09-14"})
+        self.http.post(url, _auto("2026-09-01", "2026-09-14"))
         self.assertEqual(draws.count(), 1)
 
     def test_auto_cash_out_forbidden_for_stranger(self):
         self.http.force_login(self.stranger)
         resp = self.http.post(
             reverse("user_support_auto_draw", kwargs={"email": self.owner.email}),
-            {"start": "2026-09-01", "end": "2026-09-14"},
+            _auto("2026-09-01", "2026-09-14"),
         )
         self.assertEqual(resp.status_code, 403)
 
@@ -652,8 +672,8 @@ class SupportBudgetViewTests(SupportBudgetTestBase):
     def test_auto_cash_out_never_exceeds_remaining(self):
         self.http.force_login(self.owner)
         url = reverse("user_support_auto_draw", kwargs={"email": self.owner.email})
-        self.http.post(url, {"start": "2026-09-01", "end": "2026-09-14"})
-        self.http.post(url, {"start": "2026-09-15", "end": "2026-09-30"})
+        self.http.post(url, _auto("2026-09-01", "2026-09-14"))
+        self.http.post(url, _auto("2026-09-15", "2026-09-30"))
         self.assertEqual(self.role.drawn_hours(), Decimal("16.00"))
 
     def test_job_page_draw_requires_schedule_perm_and_is_limited(self):
@@ -896,13 +916,21 @@ class SupportIntegrityTests(SupportBudgetTestBase):
         self.http.force_login(self.member)
         resp = self.http.get(self._history_url())
         self.assertEqual(resp.status_code, 200)
-        self.assertNotIn("Reverse</button>", resp.json()["html_form"])
+        # Their own cash-out: they may undo it.
+        self.assertIn("Reverse</button>", resp.json()["html_form"])
         self.http.force_login(self.stranger)
         self.assertEqual(self.http.get(self._history_url()).status_code, 403)
 
-    def test_member_cannot_reverse_own_draw(self):
+    def test_member_can_reverse_own_draw(self):
         draw = self._draw()
         self.http.force_login(self.member)
+        resp = self.http.post(self._reverse_url(draw), {"user_action": "approve_action"})
+        self.assertTrue(resp.json()["form_is_valid"])
+        self.assertFalse(self.role.draws.exists())
+
+    def test_stranger_cannot_reverse_a_draw(self):
+        draw = self._draw()
+        self.http.force_login(self.stranger)
         resp = self.http.post(self._reverse_url(draw), {"user_action": "approve_action"})
         self.assertEqual(resp.status_code, 403)
         self.assertTrue(self.role.draws.exists())
@@ -1165,7 +1193,7 @@ class CashOutRulesTests(SupportBudgetTestBase):
         self.http.force_login(self.member)
         self.http.post(
             reverse("user_support_auto_draw", kwargs={"email": self.member.email}),
-            {"start": "2026-09-08", "end": "2026-09-14"},
+            _auto("2026-09-08", "2026-09-14"),
         )
         self.assertEqual(self.role.drawn_hours(), Decimal("16"))
 
@@ -1204,7 +1232,7 @@ class CashOutRulesTests(SupportBudgetTestBase):
         self.assertFalse(body["form_is_valid"])
         self.http.post(
             reverse("user_support_auto_draw", kwargs={"email": self.member.email}),
-            {"start": start.isoformat(), "end": end.isoformat()},
+            _auto(start.isoformat(), end.isoformat()),
         )
         self.assertFalse(self.role.draws.exists())
 
@@ -1373,7 +1401,7 @@ class SupportAuditMessageTests(SupportBudgetTestBase):
         # Auto (tops up the remaining 10.5h).
         self.http.post(
             reverse("user_support_auto_draw", kwargs={"email": self.member.email}),
-            {"start": "2026-09-15", "end": "2026-09-21"},
+            _auto("2026-09-15", "2026-09-21"),
         )
         msgs = self._messages()
         for expected in (
@@ -1482,18 +1510,14 @@ class AutoCashOutFreeHoursTests(SupportBudgetTestBase):
         self.http = TestHttpClient(HTTP_HOST="localhost")
         self.http.force_login(self.u)
         url = reverse("user_support_auto_draw", kwargs={"email": self.u.email})
-        resp = self.http.post(
-            url, {"start": self.START.isoformat(), "end": self.END.isoformat()},
-            follow=True,
-        )
-        text = " ".join(str(m) for m in resp.context["messages"])
-        self.assertIn("across 1 job", text)
-        resp = self.http.post(
-            url, {"start": self.START.isoformat(), "end": self.END.isoformat()},
-            follow=True,
-        )
-        text = " ".join(str(m) for m in resp.context["messages"])
-        self.assertIn("No free hours left", text)
+        def messages_after_post():
+            # The modal answers JSON; its messages show on the page it sends you to.
+            body = self.http.post(url, _auto(self.START.isoformat(), self.END.isoformat())).json()
+            page = self.http.get(body["next"])
+            return " ".join(str(m) for m in page.context["messages"])
+
+        self.assertIn("across 1 job", messages_after_post())
+        self.assertIn("No free hours left", messages_after_post())
 
 
 class BugFixRegressionTests(SupportBudgetTestBase):

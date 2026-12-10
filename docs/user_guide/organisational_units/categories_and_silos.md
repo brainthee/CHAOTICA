@@ -38,9 +38,10 @@ With the **Unit silos** setting on:
   project schedules, live updates, the change history, clash warnings, a
   team's debrief, profile schedules, the schedule exports and the API.
   Scheduler filters (client, job, project, service category) treat a Busy
-  block as "other commitments", whatever it is, and a client filter only
-  narrows people by the jobs you can open, so a filter can't tell you what a
-  Busy block is or who worked for a client in another silo. Another silo's
+  block as "other commitments", whatever it is, and a client filter narrows
+  people only by jobs whose schedule you may see, never another silo's (or a
+  hidden restricted client's), so a filter can't tell you what a Busy block is
+  or who worked for a client in another silo. Another silo's
   projects aren't listed or opened either.
 - **Open schedulers** pick up a change in what you may see (a silo switched
   on, access to all silos granted or revoked, losing a job) within a minute

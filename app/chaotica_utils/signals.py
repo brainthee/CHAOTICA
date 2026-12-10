@@ -332,3 +332,42 @@ def connect_oauth_signals():
     post_delete.connect(
         _forget_app_origins, sender=app_model, dispatch_uid="app_origins_delete"
     )
+
+
+def grant_default_role_on_sso(sender, user, **kwargs):
+    """SSO sign-in (django-auth-adfs ``post_authenticate``): with the
+    ``SSO_GRANT_DEFAULT_ROLE`` setting on, someone with no site role gets the
+    default ("User") one. Off by default: an admin assigns it."""
+    from constance import config
+    from django.conf import settings
+
+    from .enums import GlobalRoles
+    from .models import Group
+
+    if not getattr(config, "SSO_GRANT_DEFAULT_ROLE", False) or user is None or not user.pk:
+        return
+    if user.groups.filter(name__startswith=settings.GLOBAL_GROUP_PREFIX).exists():
+        return  # already has a site role: never change it
+    group = Group.objects.filter(
+        name=settings.GLOBAL_GROUP_PREFIX
+        + dict(GlobalRoles.CHOICES).get(GlobalRoles.DEFAULT_ROLE, "User")
+    ).first()
+    if group is None:
+        return
+    user.groups.add(group)
+    from .audit import record_audit
+    from .models import AuditCategory, AuditVerb
+
+    record_audit(
+        user,
+        AuditVerb.ASSIGN,
+        message="Gave {} the default site role ({}) at SSO sign-in".format(user, group.name),
+        actor=None,
+        category=AuditCategory.SECURITY,
+    )
+
+
+def connect_sso_signals():
+    from django_auth_adfs.signals import post_authenticate
+
+    post_authenticate.connect(grant_default_role_on_sso, dispatch_uid="sso_default_site_role")
