@@ -52,6 +52,7 @@ from ..utils import (
     user_has_unit_perms,
 )
 from .. import schedule_history, schedule_tidy
+from django.template.defaultfilters import pluralize
 import logging
 from django.contrib.auth.decorators import login_required
 from chaotica_utils.utils import (
@@ -1791,6 +1792,70 @@ def clear_scheduler_range(request):
     }
     data["html_form"] = loader.render_to_string(
         "jobtracker/modals/clear_timeslot_range.html", context, request=request
+    )
+    return JsonResponse(data)
+
+
+@unit_permission_required_or_403("jobtracker.can_schedule_job")
+def tidy_scheduler_range(request):
+    """Tidy people's bookings over a range of days.
+
+    Splits bookings so they don't cover the person's non-working days
+    (weekends, or whatever their unit doesn't work, and public holidays) or
+    time they're on leave or otherwise unavailable. GET previews what each
+    booking becomes; POST with ``user_action=approve_action`` applies it as
+    one undoable action. Keeps to the same rules as Clear range: leave, RM
+    slots, other units' work and finished phases are never changed.
+    """
+    data = dict()
+    start = clean_datetime(request.GET.get("start", None))
+    end = clean_datetime(request.GET.get("end", None))
+    users = _selected_users(request)
+    if start is None or end is None or not users:
+        return HttpResponseBadRequest()
+    scope_phases = _range_scope(request)
+    _verify_users_schedulable(request, users)
+
+    plan, kept_total, days = [], {}, {}
+    for resource in users:
+        first, last = days[resource.pk] = _range_days(resource, start, end)
+        lo, hi = schedule_tidy.WorkingCalendar(resource).whole_days(first, last)
+        slots, kept = _range_slots(request, [resource], lo, hi, scope_phases)
+        for key, count in kept.items():
+            kept_total[key] = kept_total.get(key, 0) + count
+        working = [s for s in slots if s.slot_type.is_working]
+        unavailable = TimeSlot.objects.filter(
+            user=resource, start__lt=hi, end__gt=lo, slot_type__is_working=False
+        )
+        plan += schedule_tidy.plan_tidy(resource, first, last, working, unavailable)
+
+    if request.method == "POST":
+        if request.POST.get("user_action") == "approve_action":
+            _before, _created, date_changes = _apply_plan(
+                request, plan, ScheduleActionType.BATCH
+            )
+            data["date_changes"] = date_changes
+            if plan:
+                messages.success(
+                    request, "Tidied {} booking{}.".format(len(plan), pluralize(len(plan)))
+                )
+            data["form_is_valid"] = True
+        else:
+            data["form_is_valid"] = False
+
+    context = {
+        "start": min(d[0] for d in days.values()),
+        "end": max(d[1] for d in days.values()),
+        "resource": users[0] if len(users) == 1 else None,
+        "users": users,
+        "batch": len(users) > 1,
+        "plan": plan,
+        "rm_managed_count": kept_total.get("rm_managed", 0),
+        "locked_count": kept_total.get("locked", 0),
+        "not_schedulable_count": kept_total.get("not_schedulable", 0),
+    }
+    data["html_form"] = loader.render_to_string(
+        "jobtracker/modals/tidy_timeslot_range.html", context, request=request
     )
     return JsonResponse(data)
 

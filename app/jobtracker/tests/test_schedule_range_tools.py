@@ -157,3 +157,87 @@ class LeaveDeleteTests(RangeToolBase):
         data = self.http.post(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()
         self.assertFalse(data["form_is_valid"])
         self.assertTrue(TimeSlot.objects.filter(pk=leave.pk).exists())
+
+
+class TidyRangeTests(RangeToolBase):
+    def tidy(self, first, last, post=True, **extra):
+        params = {
+            "start": self.at(first, 9).isoformat(),
+            "end": self.at(last, 17, 30).isoformat(),
+            "resource_id": self.actor.pk,
+            **extra,
+        }
+        url = reverse("tidy_scheduler_range") + "?" + urlencode(params)
+        if post:
+            return self.http.post(url, {"user_action": "approve_action"}).json()
+        return self.http.get(url).json()
+
+    def test_splits_around_weekend(self):
+        # Mon 1 - Fri 12 runs over the weekend of 6-7 Mar.
+        self.book(day(0), day(11))
+        self.assertTrue(self.tidy(day(0), day(11))["form_is_valid"])
+        self.assertEqual(
+            self.times(),
+            [("Mon 01 09:00", "Fri 05 17:30"), ("Mon 08 09:00", "Fri 12 17:30")],
+        )
+
+    def test_splits_around_full_day_leave_and_keeps_leave(self):
+        leave_type = TimeSlotType.get_builtin_object(DefaultTimeSlotTypes.LEAVE)
+        leave = self.book(day(2), day(2), slot_type=leave_type, phase=None)
+        self.book(day(0), day(4))
+        self.tidy(day(0), day(4))
+        work = TimeSlot.objects.filter(user=self.actor).exclude(pk=leave.pk)
+        self.assertEqual(
+            self.times(work),
+            [("Mon 01 09:00", "Tue 02 17:30"), ("Thu 04 09:00", "Fri 05 17:30")],
+        )
+        self.assertTrue(TimeSlot.objects.filter(pk=leave.pk).exists())
+
+    def test_half_day_leave_trims_to_the_other_half(self):
+        leave_type = TimeSlotType.get_builtin_object(DefaultTimeSlotTypes.LEAVE)
+        TimeSlot.objects.create(
+            user=self.actor, slot_type=leave_type,
+            start=self.at(day(2), 9), end=self.at(day(2), 13),
+        )
+        self.book(day(0), day(4))
+        self.tidy(day(0), day(4))
+        work = TimeSlot.objects.filter(user=self.actor, slot_type=self.delivery_type)
+        self.assertEqual(
+            self.times(work),
+            [("Mon 01 09:00", "Tue 02 17:30"), ("Wed 03 13:00", "Fri 05 17:30")],
+        )
+
+    def test_holiday_removed(self):
+        Holiday.objects.create(date=day(0), country=None, reason="Bank hol")
+        self.book(day(0), day(4))
+        self.tidy(day(0), day(4))
+        self.assertEqual(self.times(), [("Tue 02 09:00", "Fri 05 17:30")])
+
+    def test_clean_bookings_untouched_and_preview_says_so(self):
+        slot = self.book(day(0), day(4))
+        data = self.tidy(day(0), day(4), post=False)
+        self.assertIn("Nothing to tidy", data["html_form"])
+        self.tidy(day(0), day(4))
+        self.assertTrue(TimeSlot.objects.filter(pk=slot.pk).exists())
+
+    def test_only_inside_the_range(self):
+        # Two weekends; tidy only the first week (Mon 1 - Sun 7).
+        self.book(day(0), day(18))
+        self.tidy(day(0), day(6))
+        self.assertEqual(
+            self.times(),
+            [("Mon 01 09:00", "Fri 05 17:30"), ("Mon 08 09:00", "Fri 19 17:30")],
+        )
+
+    def test_undo(self):
+        self.book(day(0), day(11))
+        before = self.times()
+        self.tidy(day(0), day(11))
+        schedule_history.revert(ScheduleAction.objects.latest("pk"), self.actor)
+        self.assertEqual(self.times(), before)
+
+    def test_preview_changes_nothing(self):
+        slot = self.book(day(0), day(11))
+        html = self.tidy(day(0), day(11), post=False)["html_form"]
+        self.assertIn("Fri 5 Mar 17:30", html)
+        self.assertEqual(list(TimeSlot.objects.filter(user=self.actor)), [slot])

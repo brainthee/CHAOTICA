@@ -1094,6 +1094,7 @@
           assign_internal: { name: 'Assign internal', icon: 'fas fa-briefcase fs-8 me-2' },
           add_comment: { name: 'Add comment', icon: 'fas fa-comment fs-8 me-2' },
           sep1: '---------',
+          tidy: { name: 'Tidy up range', icon: 'fas fa-broom fs-8 me-2' },
           clear: { name: 'Clear range', icon: 'fas fa-eraser fs-8 me-2' }
         }
       };

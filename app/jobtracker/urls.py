@@ -200,6 +200,11 @@ urlpatterns = [
         views.clear_scheduler_range,
         name="clear_scheduler_range",
     ),
+    path(
+        "scheduler/timeslots/tidy",
+        views.tidy_scheduler_range,
+        name="tidy_scheduler_range",
+    ),
     # Project CRUD
     path("projects/", views.ProjectListView.as_view(), name="project_list"),
     path("project/create/", views.ProjectCreateView.as_view(), name="project_create"),

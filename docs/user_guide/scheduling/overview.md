@@ -110,6 +110,18 @@ These are always **kept**, and the confirmation says how many:
 
 Slots and comments for someone in no unit, or on a project with no unit, need a site-wide scheduler. A clear is one entry in the schedule history, and **Undo** puts everything back as it was. Phase dates are recalculated afterwards (see above). The sidebar **Clear** tool on job/phase pages (all / a specific user / a specific role) still removes whole bookings.
 
+## Tidying up a range
+
+The right‑click **Tidy up range** cleans up the selected people's bookings over the selected days. It splits each booking so it doesn't cover:
+
+- days the person doesn't work: weekends, or whatever days their unit doesn't work;
+- public holidays (their country's, plus global ones);
+- time they're on **leave** or otherwise unavailable (any non-working slot, including half days).
+
+For example, a booking from Monday to the following Friday becomes two bookings, Monday–Friday and Monday–Friday. A booking with a day's leave in the middle is split either side of it, and one with a morning off resumes at lunchtime. Leftover pieces keep to working hours, and only the days in the range are changed.
+
+The confirmation shows exactly what each booking becomes before anything changes, or says there's nothing to tidy. Leave itself, RM-managed slots, bookings on finished or closed phases, and bookings on work you can't schedule are never changed. On a job or phase schedule page only that job's or phase's bookings are tidied. It is one entry in the schedule history, so **Undo** puts it all back, and phase dates are recalculated afterwards.
+
 ## Management tools (job & phase schedules)
 
 The **Edit Schedule** page for a job or phase has a **Tools** dropdown in the sidebar for bulk operations across the whole schedule (they act on the whole job, or just the phase when opened from a phase schedule):
