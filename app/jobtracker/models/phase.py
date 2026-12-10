@@ -551,6 +551,32 @@ class Phase(models.Model):
             self.status in PhaseStatuses.DEAD_END_STATUSES or self.job.is_dead_end
         )
 
+    DATE_LABELS = (
+        ("start_date", "Start"),
+        ("due_to_techqa", "Tech QA"),
+        ("due_to_presqa", "Pres QA"),
+        ("delivery_date", "Delivery"),
+    )
+
+    def date_snapshot(self):
+        """The dates people see for this phase (set dates win over derived)."""
+        return {attr: getattr(self, attr) for attr, _ in self.DATE_LABELS}
+
+    def describe_date_changes(self, before):
+        """Plain-English summary of how the shown dates moved since ``before``
+        (a :meth:`date_snapshot`), or None if nothing changed."""
+        after = self.date_snapshot()
+        parts = []
+        for attr, label in self.DATE_LABELS:
+            old, new = before.get(attr), after.get(attr)
+            if old == new:
+                continue
+            fmt = lambda d: d.strftime("%a %-d %b %Y") if d else "not set"
+            parts.append("{} {} \u2192 {}".format(label, fmt(old), fmt(new)))
+        if not parts:
+            return None
+        return "{}: {}".format(self.get_id(), "; ".join(parts))
+
     def revert_to_pending_if_unscheduled(self):
         """Move a Scheduled phase back to Pending Scheduling once it has no slots."""
         if self.timeslots.exists():

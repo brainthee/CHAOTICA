@@ -1706,6 +1706,7 @@ def clear_scheduler_range(request):
             # Snapshot everything about to be cleared so the CLEAR action is
             # reversible and can be broadcast.
             before = [schedule_history.snapshot(s) for s in timeslots]
+            dates = _phase_date_snapshots([s.phase_id for s in timeslots])
             if scope_phases is None:
                 before += [schedule_history.snapshot_comment(c) for c in comments]
                 # Per-user split-aware clear (also clears comments)
@@ -1722,6 +1723,7 @@ def clear_scheduler_range(request):
             schedule_history.record_deletes(
                 request.user, before, action_type=ScheduleActionType.CLEAR
             )
+            data["date_changes"] = _announce_phase_date_changes(request, dates)
             data["form_is_valid"] = True
         else:
             data["form_is_valid"] = False
@@ -1782,13 +1784,16 @@ class JobSlotDeleteView(_SlotDeletePermissionMixin, ChaoticaBaseView, DeleteView
     template_name = "jobtracker/modals/job_slot_delete.html"
 
     def form_valid(self, form):
-        before = schedule_history.snapshot(self.get_object())
+        slot = self.get_object()
+        before = schedule_history.snapshot(slot)
+        dates = _phase_date_snapshots([slot.phase_id])
         response = super().form_valid(form)
         schedule_history.record_deletes(self.request.user, [before])
+        date_changes = _announce_phase_date_changes(self.request, dates)
         # Deletes are triggered over AJAX from the schedule modal — hand back JSON
         # so the client can close the modal and refresh in place (not a redirect).
         if self.request.headers.get("x-requested-with") == "XMLHttpRequest":
-            return JsonResponse({"form_is_valid": True})
+            return JsonResponse({"form_is_valid": True, "date_changes": date_changes})
         return response
 
     def get_success_url(self):
@@ -2011,14 +2016,17 @@ def clear_job_schedule(request, slug):
         # (bulk .delete() bypasses them); emit one CLEAR ScheduleAction.
         slots = list(qs)
         before = [schedule_history.snapshot(s) for s in slots]
+        dates = _phase_date_snapshots([s.phase_id for s in slots])
         for s in slots:
             s.delete()
         schedule_history.record_deletes(
             request.user, before, action_type=ScheduleActionType.CLEAR
         )
+        # Shown straight away by the scheduler (no page reload here).
+        date_changes = _phase_date_changes(dates)
         count = len(before)
         logger.info("Schedule cleared by %s: %d slots — %s", request.user, count, description)
-        return JsonResponse({"form_is_valid": True, "deleted": count})
+        return JsonResponse({"form_is_valid": True, "deleted": count, "date_changes": date_changes})
 
     return JsonResponse({
         "count": qs.count(),
@@ -2043,14 +2051,17 @@ def clear_phase_schedule(request, job_slug, slug):
         description = _get_clear_description(clear_type, clear_id, job, phase)
         slots = list(qs)
         before = [schedule_history.snapshot(s) for s in slots]
+        dates = _phase_date_snapshots([s.phase_id for s in slots])
         for s in slots:
             s.delete()
         schedule_history.record_deletes(
             request.user, before, action_type=ScheduleActionType.CLEAR
         )
+        # Shown straight away by the scheduler (no page reload here).
+        date_changes = _phase_date_changes(dates)
         count = len(before)
         logger.info("Schedule cleared by %s: %d slots — %s", request.user, count, description)
-        return JsonResponse({"form_is_valid": True, "deleted": count})
+        return JsonResponse({"form_is_valid": True, "deleted": count, "date_changes": date_changes})
 
     return JsonResponse({
         "count": qs.count(),
@@ -2206,6 +2217,37 @@ def _reschedulable(job, phase, qs):
 def _refuse_locked(form, notice):
     """Mark a bound bulk-tool form invalid because nothing can be rescheduled."""
     form.add_error(None, notice)
+
+
+def _phase_date_snapshots(phase_ids):
+    """{phase: date_snapshot} for the phases a delete is about to touch."""
+    return {
+        ph: ph.date_snapshot()
+        for ph in Phase.objects.filter(pk__in={p for p in phase_ids if p})
+        .select_related("job")
+    }
+
+
+def _phase_date_changes(snapshots):
+    """After a delete: one line per phase whose shown dates changed."""
+    lines = []
+    for ph, before in snapshots.items():
+        try:
+            ph.refresh_from_db()
+        except Phase.DoesNotExist:
+            continue
+        line = ph.describe_date_changes(before)
+        if line:
+            lines.append(line)
+    return lines
+
+
+def _announce_phase_date_changes(request, snapshots):
+    """Tell the user how phase dates moved (shown after the page reloads)."""
+    lines = _phase_date_changes(snapshots)
+    for line in lines:
+        messages.info(request, "Dates updated for {}".format(line))
+    return lines
 
 
 def _refresh_phase_dates(phase_ids):

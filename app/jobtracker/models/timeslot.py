@@ -685,6 +685,9 @@ class TimeSlot(models.Model):
                 return
             # Ok we're deleted... move the phase back to pending if it's now empty
             phase.revert_to_pending_if_unscheduled()
+            # Re-derive the start/QA/delivery dates from what's left (save()
+            # does it, as it does when a slot is created or moved).
+            phase.save()
 
     def save(self, *args, allow_closed_phase=False, **kwargs):
         if self.start > self.end:

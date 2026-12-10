@@ -1441,7 +1441,13 @@
             data: { clear_type: clearType, clear_id: clearId, csrfmiddlewaretoken: csrf },
             success: function (data) {
               if (data.form_is_valid) {
-                Swal.fire('Cleared', data.deleted + ' timeslot' + (data.deleted !== 1 ? 's' : '') + ' removed.', 'success');
+                var cleared = $('<div>').text(data.deleted + ' timeslot' + (data.deleted !== 1 ? 's' : '') + ' removed.');
+                if (data.date_changes && data.date_changes.length) {
+                  var ul = $('<ul class="text-start fs-9 mt-3 mb-0">');
+                  data.date_changes.forEach(function (line) { ul.append($('<li>').text(line)); });
+                  cleared.append($('<p class="fs-9 mt-3 mb-0 fw-semibold text-start">').text('Phase dates updated:'), ul);
+                }
+                Swal.fire({title: 'Cleared', html: cleared[0], icon: 'success'});
                 loadSlots(); loadMembers(); refreshCards();
               } else { Swal.fire('Error', 'Something went wrong.', 'error'); }
             }

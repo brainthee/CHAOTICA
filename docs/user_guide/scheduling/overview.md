@@ -90,6 +90,9 @@ Edits, drags and resizes run the **same overlap check as booking**: landing on s
 !!! info "Managed in RM"
     For people whose schedule comes from Resource Manager (RM), imported bookings and leave carry an **RM** badge and a lock. RM is the source of truth for them, so they can't be edited, moved or deleted here (the backend refuses it with "Managed in RM — change it there"). Change them in RM; the next sync updates CHAOTICA.
 
+!!! info "Phase dates follow the schedule"
+    A phase's start, Tech QA, Pres QA and delivery dates are worked out from its delivery and reporting slots. They update whenever a slot is booked, moved or **deleted** (including clearing a range or a job/phase schedule). After a delete, a message lists each phase whose dates changed, e.g. *5557-4: Tech QA Fri 9 Jan 2026 → Wed 7 Jan 2026*. Dates someone has set by hand on the phase aren't overridden.
+
 ## Clearing a range
 
 The right‑click **Clear range** (and the sidebar **Clear** tool on job/phase pages) shows a confirmation listing exactly what will be removed before anything is deleted. On job/phase pages you can also clear by **all / a specific user / a specific role**. Slots managed in RM are kept, and the confirmation says how many. Bookings on work you can't schedule (another unit's job someone is borrowed for) are kept too, and counted in the confirmation. With unit silos on, so are comments written under another silo: they aren't listed, only counted ("comments from another team will be kept"). Slots and comments for someone in no unit, or on a project with no unit, need a site-wide scheduler.
