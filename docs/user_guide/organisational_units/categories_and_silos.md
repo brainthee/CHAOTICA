@@ -42,6 +42,9 @@ With the **Unit silos** setting on:
   narrows people by the jobs you can open, so a filter can't tell you what a
   Busy block is or who worked for a client in another silo. Another silo's
   projects aren't listed or opened either.
+- **Open schedulers** pick up a change in what you may see (a silo switched
+  on, access to all silos granted or revoked, losing a job) within a minute
+  of the next live update; a job or phase board you've lost access to closes.
 - **Leave and internal time** aren't siloed. Leave still shows as
   *Unavailable* wherever the person's schedule is visible.
 - **Comments** follow the unit whose scheduling rights they were written

@@ -65,7 +65,16 @@ class ScheduleConsumer(AsyncJsonWebsocketConsumer):
     def _resolve_group(self, user):
         """Authorise the requested scope and return its broadcast group name, or
         None if the user may not view it."""
+        return self._authorise(user)
+
+    def _authorise(self, user):
+        """:meth:`_resolve_group`'s check, also re-run on every visibility
+        rebuild (so losing access to the job closes the board)."""
+        import time
+
         from .models import Job, Phase
+
+        self._vis_built = time.monotonic()
 
         kwargs = self.scope["url_route"]["kwargs"]
         job_id = kwargs.get("job_id")
@@ -108,16 +117,29 @@ class ScheduleConsumer(AsyncJsonWebsocketConsumer):
 
         now = time.monotonic()
         if now - getattr(self, "_vis_built", now) > VISIBILITY_TTL_SECONDS:
-            self.visibility = await database_sync_to_async(SlotDetailVisibility)(
-                self.scope["user"], jobs=getattr(self, "_vis_jobs", None)
-            )
             self._vis_built = now
-        elif not hasattr(self, "_vis_built"):
-            self._vis_built = now
+            if not await self._rebuild():
+                await self.close()
+                return
         delta = await database_sync_to_async(filter_delta_for_viewer)(
             event["delta"], self.visibility, self.people_only
         )
         await self.send_json({"type": "delta", "delta": delta})
+
+    async def _rebuild(self):
+        return await database_sync_to_async(self.refresh)()
+
+    def refresh(self):
+        """Re-read the user (their permissions are cached on the instance, so
+        a revoked grant would otherwise never land) and re-authorise the
+        scope; False when they may no longer view it."""
+        from chaotica_utils.models import User
+
+        user = User.objects.filter(pk=self.scope["user"].pk, is_active=True).first()
+        if user is None:
+            return False
+        self.scope["user"] = user
+        return self._authorise(user) is not None
 
 
 class MeConsumer(AsyncJsonWebsocketConsumer):

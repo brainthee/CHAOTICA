@@ -221,3 +221,35 @@ class SiloedProjectTests(AccessMatrixBase):
         with override_config(UNIT_SILOS_ENABLED=False):
             if mine in set(PolicyContext(self.a_consultant).scope("project.view", Project.objects.all())):
                 self.assertIn(project, set(PolicyContext(self.a_consultant).scope("project.view", Project.objects.all())))
+
+
+class SocketRebuildTests(AccessMatrixBase):
+    """A board's visibility rebuild re-reads the user and re-checks the scope."""
+
+    def _consumer(self, user, **route):
+        from jobtracker.consumers import ScheduleConsumer
+
+        consumer = ScheduleConsumer()
+        consumer.scope = {"user": user, "url_route": {"kwargs": route}}
+        return consumer
+
+    def test_losing_the_job_closes_the_board(self):
+        consumer = self._consumer(self.borrowed, job_id=self.job_b.pk)
+        self.assertEqual(
+            consumer._authorise(self.borrowed), "schedule_job_{}".format(self.job_b.pk)
+        )
+        self.assertTrue(hasattr(consumer, "_vis_built"))
+        self.assertTrue(consumer.refresh())
+        self.borrowed_slot.delete()  # no longer on job B's team
+        self.assertFalse(consumer.refresh())
+
+    def test_rebuild_sees_a_new_grant(self):
+        from django.contrib.auth.models import Permission
+
+        user = self.a_consultant
+        consumer = self._consumer(user)
+        consumer._authorise(user)
+        self.assertFalse(user.has_perm("jobtracker.view_all_silos"))  # caches perms
+        user.user_permissions.add(Permission.objects.get(codename="view_all_silos"))
+        self.assertTrue(consumer.refresh())
+        self.assertTrue(consumer.scope["user"].has_perm("jobtracker.view_all_silos"))
