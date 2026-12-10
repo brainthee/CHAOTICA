@@ -319,9 +319,16 @@ class ScheduleActionSerializer(serializers.Serializer):
             from ....schedule_history import _summarise
 
             data["summary"] = _summarise(action.action_type, payload)
-            vis = self.context.get("slot_visibility")
+        # Never name a job (or phase) the viewer can't open, whatever the
+        # payload kept.
+        vis = self.context.get("slot_visibility")
+        if vis is not None:
             if action.job_id and not vis.sees_job_id(action.job_id):
                 data["job"] = data["phase"] = None
+            elif action.phase_id:
+                phase = vis._phase(action.phase_id)
+                if phase is None or not vis._sees_phase(phase):
+                    data["phase"] = None
         return data
 
     @extend_schema_field(serializers.ListField(child=serializers.DictField()))

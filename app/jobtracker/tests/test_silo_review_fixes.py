@@ -352,3 +352,21 @@ class OwnClientStaysPickableTests(AccessMatrixBase):
             form = JobClientForm()
             limit_client_choices(form, user=viewer)
             self.assertNotIn(secret, form.fields["client"].queryset)
+
+
+class TimeslotFilterTests(AccessMatrixBase):
+    def test_detail_filters_dont_match_busy_bookings(self):
+        from constance.test import override_config
+
+        from jobtracker.models import UnitCategory
+
+        self.bravo.category = UnitCategory.objects.create(name="IR", is_siloed=True)
+        self.bravo.save()
+        c = self.http(self.a_scheduler)
+        ids = lambda resp: {r["id"] for r in resp.json()["results"]}
+        with override_config(UNIT_SILOS_ENABLED=True):
+            rows = c.get("/api/v1/timeslots/").json()["results"]
+            busy = {r["id"] for r in rows if r.get("redacted")}
+            self.assertIn(self.borrowed_slot.pk, busy)
+            self.assertNotIn(self.borrowed_slot.pk, ids(c.get("/api/v1/timeslots/", {"phase": self.phase_b.pk})))
+            self.assertIn(self.a_slot.pk, ids(c.get("/api/v1/timeslots/", {"phase": self.phase_a.pk})))

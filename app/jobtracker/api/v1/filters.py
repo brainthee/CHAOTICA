@@ -173,13 +173,31 @@ class TimeSlotFilter(django_filters.FilterSet):
     start = django_filters.IsoDateTimeFilter(field_name="end", lookup_expr="gt")
     end = django_filters.IsoDateTimeFilter(field_name="start", lookup_expr="lt")
     user = MeOrIdFilter(field_name="user")
-    phase = django_filters.NumberFilter(field_name="phase_id")
-    project = django_filters.NumberFilter(field_name="project_id")
-    slot_type = django_filters.NumberFilter(field_name="slot_type_id")
+    phase = django_filters.NumberFilter(method="filter_detail")
+    project = django_filters.NumberFilter(method="filter_detail")
+    slot_type = django_filters.NumberFilter(method="filter_detail")
 
     class Meta:
         model = TimeSlot
         fields = []
+
+    def filter_detail(self, qs, name, value):
+        """Filtering by what a booking is only matches bookings whose detail
+        the caller sees: a Busy slot can't be identified by trying ids."""
+        field = {"phase": "phase_id", "project": "project_id", "slot_type": "slot_type_id"}[name]
+        return _detail_visible(self.request.user, qs.filter(**{field: value}))
+
+
+def _detail_visible(user, qs):
+    """``qs`` of slots narrowed to those whose detail ``user`` sees
+    (:class:`~jobtracker.utils.SlotDetailVisibility`)."""
+    from ...utils import SlotDetailVisibility
+
+    vis = SlotDetailVisibility(user)
+    slots = list(qs.select_related("phase__job__unit__category", "phase__job__client",
+                                   "project__unit__category", "project__client"))
+    vis.prime(slots)
+    return qs.filter(pk__in=[s.pk for s in slots if vis.sees(s)])
 
 
 class TimeSlotCommentFilter(django_filters.FilterSet):
