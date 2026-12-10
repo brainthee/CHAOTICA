@@ -639,8 +639,15 @@ class AssignJobFramework(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super(AssignJobFramework, self).__init__(*args, **kwargs)
         self.helper = FormHelper(self)
-        self.fields["associated_framework"].queryset = (
-            FrameworkAgreement.objects.filter(client=self.instance.client)
+        # The modal template supplies the <form>; crispy must not nest another.
+        self.helper.form_tag = False
+        # Only open frameworks, but keep the job's current one selectable so
+        # saving an unrelated change doesn't silently drop it.
+        open_fw = FrameworkAgreement.open_q()
+        if self.instance.associated_framework_id:
+            open_fw |= Q(pk=self.instance.associated_framework_id)
+        self.fields["associated_framework"].queryset = FrameworkAgreement.objects.filter(
+            open_fw, client=self.instance.client
         )
         self.helper.layout = Layout(
             Div(

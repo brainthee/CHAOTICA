@@ -304,6 +304,14 @@ class FrameworkAgreement(models.Model):
         ordering = [Lower("name")]
         unique_together = ["client", "name"]
 
+    @staticmethod
+    def open_q(on_date=None):
+        """Q for frameworks that can take new jobs: not closed and not ended."""
+        on_date = on_date or timezone.localdate()
+        return models.Q(closed=False) & (
+            models.Q(end_date__isnull=True) | models.Q(end_date__gte=on_date)
+        )
+
     def get_absolute_url(self):
         return reverse(
             "client_framework_detail",
