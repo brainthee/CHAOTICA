@@ -272,8 +272,11 @@ class HolidayForm(forms.ModelForm):
         super(HolidayForm, self).__init__(*args, **kwargs)
         self.helper = FormHelper(self)
         self.helper.form_tag = False
-        self.fields["date"].widget = DatePickerInput()
-        self.fields["date"].label = ""
+        # Native date input: the datepicker-plus widget needs its form media,
+        # which an AJAX-loaded modal never loads, so it rendered as bare text.
+        self.fields["date"].widget = forms.DateInput(
+            attrs={"type": "date"}, format="%Y-%m-%d"
+        )
         self.helper.layout = Layout(
             Row(
                 Column(
