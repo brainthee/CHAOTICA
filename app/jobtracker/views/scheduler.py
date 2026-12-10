@@ -1774,6 +1774,13 @@ class _SlotDeletePermissionMixin:
             _verify_slot_unit_access(request, obj)
             if isinstance(obj, TimeSlot) and obj.rm_managed:
                 return _rm_managed_response(request)
+            if isinstance(obj, TimeSlot) and obj.is_leave():
+                # Deleting the slot would delete its leave request with it.
+                return JsonResponse({
+                    "form_is_valid": False,
+                    "error": "Annual leave can't be deleted from the scheduler — "
+                    "cancel it via the leave request.",
+                })
         return super().dispatch(request, *args, **kwargs)
 
 
