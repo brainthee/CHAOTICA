@@ -77,14 +77,17 @@ def _role(name):
 
 
 class AccessMatrixBase(TestCase):
-    def setUp(self):
-        super().setUp()
+    # Built once per class (each test gets fresh copies, and its database
+    # changes roll back): most of the suite's classes share this cast.
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         # First user is auto-promoted to superuser: keep it out of the cast.
-        self.root = User.objects.create_user(email="root@test.com", password="pw12345")
+        cls.root = User.objects.create_user(email="root@test.com", password="pw12345")
         user_group = _global_user_group()
 
-        self.alpha = OrganisationalUnit.objects.create(name="Alpha")
-        self.bravo = OrganisationalUnit.objects.create(name="Bravo")
+        cls.alpha = OrganisationalUnit.objects.create(name="Alpha")
+        cls.bravo = OrganisationalUnit.objects.create(name="Bravo")
         consultant, scheduler = _role("Consultant"), _role("Scheduler")
 
         def person(email, unit, *roles):
@@ -95,41 +98,45 @@ class AccessMatrixBase(TestCase):
             unit.sync_permissions(users=[u.pk])
             return User.objects.get(pk=u.pk)
 
-        self.a_consultant = person("a.consultant@test.com", self.alpha, consultant)
-        self.a_scheduler = person("a.scheduler@test.com", self.alpha, scheduler)
-        self.borrowed = person("borrowed@test.com", self.alpha, consultant)
-        self.b_consultant = person("b.consultant@test.com", self.bravo, consultant)
+        cls.a_consultant = person("a.consultant@test.com", cls.alpha, consultant)
+        cls.a_scheduler = person("a.scheduler@test.com", cls.alpha, scheduler)
+        cls.borrowed = person("borrowed@test.com", cls.alpha, consultant)
+        cls.b_consultant = person("b.consultant@test.com", cls.bravo, consultant)
 
-        self.client_obj = Client.objects.create(name="Shared Client")
+        cls.client_obj = Client.objects.create(name="Shared Client")
 
         def job(unit, title, phase_title):
-            j = Job.objects.create(unit=unit, client=self.client_obj, title=title,
-                                   created_by=self.root, account_manager=self.root)
+            j = Job.objects.create(unit=unit, client=cls.client_obj, title=title,
+                                   created_by=cls.root, account_manager=cls.root)
             p = Phase.objects.create(job=j, title=phase_title,
                                      status=PhaseStatuses.SCHEDULED_CONFIRMED)
             return j, p
 
-        self.job_a, self.phase_a = job(self.alpha, "Alpha Job", "Alpha Phase")
-        self.job_b, self.phase_b = job(self.bravo, B_JOB, B_PHASE)
-        self.job_b2, self.phase_b2 = job(self.bravo, B_OTHER_JOB, B_OTHER_PHASE)
+        cls.job_a, cls.phase_a = job(cls.alpha, "Alpha Job", "Alpha Phase")
+        cls.job_b, cls.phase_b = job(cls.bravo, B_JOB, B_PHASE)
+        cls.job_b2, cls.phase_b2 = job(cls.bravo, B_OTHER_JOB, B_OTHER_PHASE)
 
         # Monday of next week, so every booking lands on a working day.
         next_week = timezone.now() + timedelta(days=7)
-        self.start = (next_week - timedelta(days=next_week.weekday())).replace(
+        cls.start = (next_week - timedelta(days=next_week.weekday())).replace(
             hour=9, minute=0, second=0, microsecond=0
         )
-        self.end = self.start + timedelta(hours=8)
-        self.b_slot = self._slot(self.b_consultant, self.phase_b)
-        self.b_other_slot = self._slot(self.b_consultant, self.phase_b2, days=1)
-        self.borrowed_slot = self._slot(self.borrowed, self.phase_b)  # the guest booking
-        self.a_slot = self._slot(self.a_consultant, self.phase_a)
+        cls.end = cls.start + timedelta(hours=8)
+        cls.b_slot = cls._make_slot(cls.b_consultant, cls.phase_b)
+        cls.b_other_slot = cls._make_slot(cls.b_consultant, cls.phase_b2, days=1)
+        cls.borrowed_slot = cls._make_slot(cls.borrowed, cls.phase_b)  # the guest booking
+        cls.a_slot = cls._make_slot(cls.a_consultant, cls.phase_a)
 
-    def _slot(self, user, phase, days=0):
+    @classmethod
+    def _make_slot(cls, user, phase, days=0):
         return TimeSlot.objects.create(
             user=user, phase=phase, deliveryRole=TimeSlotDeliveryRole.DELIVERY,
             slot_type=TimeSlotType.get_builtin_object(DefaultTimeSlotTypes.DELIVERY),
-            start=self.start + timedelta(days=days), end=self.end + timedelta(days=days),
+            start=cls.start + timedelta(days=days), end=cls.end + timedelta(days=days),
         )
+
+    def _slot(self, user, phase, days=0):
+        return self._make_slot(user, phase, days=days)
 
     def http(self, user):
         c = TestClient(HTTP_HOST="localhost")

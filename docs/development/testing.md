@@ -23,6 +23,33 @@ cd app && python manage.py test jobtracker.tests.test_qualification_models.Quali
 
 The `--keepdb` flag reuses the test database between runs, significantly speeding up test execution.
 
+### Running in parallel
+
+```bash
+cd app && python manage.py test --keepdb --parallel 8
+```
+
+`--parallel N` runs the suite in N processes, each with its own copy of the
+test database (`test_<name>_1` … `_N`, kept between runs with `--keepdb`). The
+project's runner (`chaotica/test_runner.py`) also gives each worker its own
+Redis cache and channel-layer prefix, so `override_config` and live-update
+broadcasts don't leak between workers, and drops a worker's copy that's missing
+a migration (Django would otherwise reuse it as it is). Failures are reported
+through `tblib` (in `requirements-dev.txt`). The first parallel run, and the
+first after a new migration, spends a minute or two cloning the database.
+
+Two separate test runs at the same time on one database still deadlock (MySQL
+1213); use `--parallel` instead.
+
+### Keeping tests fast
+
+- Passwords are hashed with MD5 under test (`settings.py`, `if TESTING:`), so
+  creating users costs nothing.
+- Build fixtures a class shares in `setUpTestData` (once per class; each test
+  gets fresh copies of the objects and its database changes roll back), not in
+  `setUp` (once per test). `AccessMatrixBase` (`jobtracker/tests/test_access_matrix.py`)
+  is the example most silo and permission tests build on.
+
 ## Generating test data
 
 Two dev-only management commands seed data (both refuse to run with `DEBUG=False`

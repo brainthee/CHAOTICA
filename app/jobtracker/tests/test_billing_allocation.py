@@ -714,6 +714,9 @@ class BuildCohortCodeAllocationTests(TestCase):
         from django.db import connection
 
         u0, u1, u2, u3 = self.users
+        # Warm the settings cache first (a fresh test-run / worker cache
+        # prefix starts empty, so the first call also reads constance).
+        build_cohort_code_allocation([u1], *self.win)
         with CaptureQueriesContext(connection) as two:
             build_cohort_code_allocation([u2, u0], *self.win)
         with CaptureQueriesContext(connection) as four:

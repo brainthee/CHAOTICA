@@ -24,23 +24,24 @@ SECRET = "Secret Client"
 
 
 class RestrictedClientBase(AccessMatrixBase):
-    def setUp(self):
-        super().setUp()
-        self.secret = Client.objects.create(name=SECRET, is_restricted=True)
-        self.job_s = Job.objects.create(
-            unit=self.bravo, client=self.secret, title="Secret Job",
-            created_by=self.root, account_manager=self.root,
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.secret = Client.objects.create(name=SECRET, is_restricted=True)
+        cls.job_s = Job.objects.create(
+            unit=cls.bravo, client=cls.secret, title="Secret Job",
+            created_by=cls.root, account_manager=cls.root,
         )
-        self.phase_s = Phase.objects.create(
-            job=self.job_s, title="Secret Phase", status=PhaseStatuses.SCHEDULED_CONFIRMED
+        cls.phase_s = Phase.objects.create(
+            job=cls.job_s, title="Secret Phase", status=PhaseStatuses.SCHEDULED_CONFIRMED
         )
         # A Bravo colleague with a unit role but no involvement.
-        self.b2 = User.objects.create_user(email="b2@test.com", password="pw12345")
-        self.b2.groups.add(self.a_consultant.groups.first())
-        m = OrganisationalUnitMember.objects.create(unit=self.bravo, member=self.b2)
+        cls.b2 = User.objects.create_user(email="b2@test.com", password="pw12345")
+        cls.b2.groups.add(cls.a_consultant.groups.first())
+        m = OrganisationalUnitMember.objects.create(unit=cls.bravo, member=cls.b2)
         m.roles.add(_role("Consultant"))
-        self.b2 = User.objects.get(pk=self.b2.pk)
-        self.code = BillingCode.objects.create(code="SECRET-1", client=self.secret)
+        cls.b2 = User.objects.get(pk=cls.b2.pk)
+        cls.code = BillingCode.objects.create(code="SECRET-1", client=cls.secret)
 
 
 class RestrictedClientTests(RestrictedClientBase):
@@ -113,12 +114,13 @@ class RestrictedClientTests(RestrictedClientBase):
 class GuestPhaseBase(AccessMatrixBase):
     """borrowed is booked on phase_b of job B; job B gets a second phase."""
 
-    def setUp(self):
-        super().setUp()
-        self.phase_b3 = Phase.objects.create(
-            job=self.job_b, title="Bravo Third Phase", status=PhaseStatuses.SCHEDULED_CONFIRMED
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.phase_b3 = Phase.objects.create(
+            job=cls.job_b, title="Bravo Third Phase", status=PhaseStatuses.SCHEDULED_CONFIRMED
         )
-        self.b3_slot = self._slot(self.b_consultant, self.phase_b3, days=2)
+        cls.b3_slot = cls._make_slot(cls.b_consultant, cls.phase_b3, days=2)
 
 
 class GuestPhaseTests(GuestPhaseBase):
