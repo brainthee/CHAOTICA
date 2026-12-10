@@ -4,13 +4,16 @@ Organisational units are the teams and departments that own jobs and manage memb
 
 ## Unit list
 
-**Operations → Organisational Units** shows every unit you can see as a card with
-its leads, member count and job count. With a site role that grants
+**Operations → Organisational Units** shows every unit you can see, one table
+per [category](categories_and_silos.md) (uncategorised last), with each unit's
+leads, member count and job count. A category's header shows **Siloed** and
+**Shares schedules** when they're on; a unit that overrides its category's silo
+setting has its own **Siloed** / **Not siloed** badge. With more than six units
+a filter box narrows the list by unit or lead name. With a site role that grants
 `view_organisationalunit` that's every unit; otherwise it's the units where you
 hold a unit role (so a lead or member with no site role still finds their own
 unit here, and the menu item appears for them). Units you belong to carry a **Member**
 badge. **New unit** appears only for people with `add_organisationalunit`.
-Units are grouped by [category](categories_and_silos.md), uncategorised last.
 
 ### Service categories offered
 

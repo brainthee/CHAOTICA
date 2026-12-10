@@ -1,0 +1,35 @@
+{% comment %}One unit in the grouped unit list. Counts come from annotations on OrganisationalUnitListView.{% endcomment %}
+<tr class="unit-row" data-filter="{{ unit.name|lower }} {% for lead in unit.leads.all %}{{ lead.get_full_name|lower }} {% endfor %}">
+  <td class="py-2 ps-3">
+    <div class="d-flex align-items-center gap-2">
+      <a class="fw-bold text-body-emphasis" href="{{ unit.get_absolute_url }}">{{ unit.name }}</a>
+      {% if unit.pk in my_unit_ids %}
+        <span class="badge badge-phoenix badge-phoenix-success fs-10">Member</span>
+      {% endif %}
+      {% if unit.silo_mode != 'inherit' %}
+        {% if unit.effective_is_siloed %}
+          <span class="badge badge-phoenix badge-phoenix-warning fs-10" title="Set on this unit, not inherited from its category">Siloed</span>
+        {% else %}
+          <span class="badge badge-phoenix badge-phoenix-secondary fs-10" title="Set on this unit, not inherited from its category">Not siloed</span>
+        {% endif %}
+      {% endif %}
+    </div>
+    {% if unit.description %}
+      <div class="fs-10 text-body-tertiary line-clamp-1 rich-text-flush">{{ unit.description|striptags }}</div>
+    {% endif %}
+  </td>
+  <td class="py-2">
+    <div class="d-flex flex-wrap gap-1">
+      {% for lead in unit.leads.all %}
+        <a href="{{ lead.get_absolute_url }}" class="d-inline-flex align-items-center text-decoration-none bg-body-highlight rounded-pill py-1 pe-2 ps-1 border border-translucent" title="{{ lead.get_full_name }}">
+          <span class="avatar avatar-s me-1"><img class="rounded-circle" src="{{ lead.get_avatar_url }}" alt="" /></span>
+          <span class="fs-10 fw-semibold text-body-emphasis">{{ lead }}</span>
+        </a>
+      {% empty %}
+        <span class="text-body-tertiary">No leads</span>
+      {% endfor %}
+    </div>
+  </td>
+  <td class="py-2 text-end">{{ unit.active_member_count }}</td>
+  <td class="py-2 text-end pe-3">{{ unit.job_count }}</td>
+</tr>

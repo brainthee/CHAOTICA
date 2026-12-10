@@ -181,6 +181,7 @@ class OrganisationalUnitListView(
             # Someone seeing only their own units doesn't need the empty ones.
             groups = [g for g in groups if g["units"]]
         context["unit_groups"] = groups
+        context["unit_count"] = len(context["object_list"])
         return context
 
 
