@@ -586,8 +586,9 @@ def can_reverse_support_draws(user, job):
     while the job can still be cashed out (reversing on a closed job would
     free budget that can never be drawn again).
 
-    Members can't reverse their own draws — that would let them re-time or
-    re-price cash-outs at will."""
+    A member may also reverse their *own* cash-out: see
+    :func:`can_reverse_support_draw`. Every reversal is in the job's activity
+    log."""
 
     if job.status not in JobStatuses.SUPPORT_DRAWABLE_STATUSES:
         return False

@@ -896,13 +896,21 @@ class SupportIntegrityTests(SupportBudgetTestBase):
         self.http.force_login(self.member)
         resp = self.http.get(self._history_url())
         self.assertEqual(resp.status_code, 200)
-        self.assertNotIn("Reverse</button>", resp.json()["html_form"])
+        # Their own cash-out: they may undo it.
+        self.assertIn("Reverse</button>", resp.json()["html_form"])
         self.http.force_login(self.stranger)
         self.assertEqual(self.http.get(self._history_url()).status_code, 403)
 
-    def test_member_cannot_reverse_own_draw(self):
+    def test_member_can_reverse_own_draw(self):
         draw = self._draw()
         self.http.force_login(self.member)
+        resp = self.http.post(self._reverse_url(draw), {"user_action": "approve_action"})
+        self.assertTrue(resp.json()["form_is_valid"])
+        self.assertFalse(self.role.draws.exists())
+
+    def test_stranger_cannot_reverse_a_draw(self):
+        draw = self._draw()
+        self.http.force_login(self.stranger)
         resp = self.http.post(self._reverse_url(draw), {"user_action": "approve_action"})
         self.assertEqual(resp.status_code, 403)
         self.assertTrue(self.role.draws.exists())
