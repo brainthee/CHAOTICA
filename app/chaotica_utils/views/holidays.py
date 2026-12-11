@@ -219,10 +219,13 @@ def holiday_import_lib(request):
                         subdivs=entry["subdivs"],
                     )
                     created += 1
-                messages.success(
-                    request,
-                    "Added {} holiday(s) for {}.".format(created, countries.name(country)),
-                )
+                if created:
+                    messages.success(
+                        request,
+                        "Added {} holiday(s) for {}.".format(created, countries.name(country)),
+                    )
+                else:
+                    messages.info(request, "No holidays were ticked, so none were added.")
                 data["form_is_valid"] = True
                 return JsonResponse(data)
             template = "modals/holiday_import_preview.html"

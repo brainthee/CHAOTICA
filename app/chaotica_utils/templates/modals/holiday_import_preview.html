@@ -66,17 +66,28 @@
             <div class="modal-footer">
                 <button class="btn btn-link text-danger" type="button" data-bs-dismiss="modal">Cancel</button>
                 {% if new_count %}
-                    <button class="btn btn-sm btn-primary px-5" type="submit">Add ticked holidays</button>
+                    <button class="btn btn-sm btn-primary px-5 js-holiday-submit" type="submit">Add ticked holidays</button>
                 {% endif %}
             </div>
         </form>
     </div>
 </div>
 <script>
-    $(".js-holiday-pick").on("click", function () {
-        var mode = $(this).data("pick");
-        $(this).closest("form").find("input[name=pick]:not(:disabled)").each(function () {
-            this.checked = mode === "all" || (mode === "national" && $(this).data("national") === 1);
+    (function () {
+        var form = $("#mainModal form.js-submit-modal-form");
+        // Nothing new ticked: nothing to add, so no submit.
+        function syncSubmit() {
+            var any = form.find("input[name=pick]:checked:not(:disabled)").length > 0;
+            form.find(".js-holiday-submit").prop("disabled", !any);
+        }
+        form.find(".js-holiday-pick").on("click", function () {
+            var mode = $(this).data("pick");
+            form.find("input[name=pick]:not(:disabled)").each(function () {
+                this.checked = mode === "all" || (mode === "national" && $(this).data("national") === 1);
+            });
+            syncSubmit();
         });
-    });
+        form.on("change", "input[name=pick]", syncSubmit);
+        syncSubmit();
+    })();
 </script>
