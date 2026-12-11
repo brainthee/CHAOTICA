@@ -241,3 +241,77 @@ class TidyRangeTests(RangeToolBase):
         html = self.tidy(day(0), day(11), post=False)["html_form"]
         self.assertIn("Fri 5 Mar 17:30", html)
         self.assertEqual(list(TimeSlot.objects.filter(user=self.actor)), [slot])
+
+
+class ClearRangeClickedDaysTests(RangeToolBase):
+    """The timeline sends the days clicked; a person far ahead of the viewer
+    mustn't lose the next day as well."""
+
+    tz = pytz.timezone("Asia/Singapore")
+
+    def test_clicked_days_win_over_instants(self):
+        weekday = self.book(day(0), day(4))
+        saturday = self.book(day(5), day(5))
+        # Mon 09:00 - Fri 17:30 in London is Mon 17:00 - Sat 01:30 here.
+        params = {
+            "start": LONDON.localize(dt.datetime.combine(day(0), dt.time(9))).isoformat(),
+            "end": LONDON.localize(dt.datetime.combine(day(4), dt.time(17, 30))).isoformat(),
+            "first_day": day(0).isoformat(),
+            "last_day": day(4).isoformat(),
+            "resource_id": self.actor.pk,
+        }
+        url = reverse("clear_scheduler_range") + "?" + urlencode(params)
+        self.http.post(url, {"user_action": "approve_action"})
+        self.assertFalse(TimeSlot.objects.filter(pk=weekday.pk).exists())
+        self.assertTrue(TimeSlot.objects.filter(pk=saturday.pk).exists())
+
+
+class ClearRangeApplyTests(RangeToolBase):
+    def _request(self):
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.test import RequestFactory
+
+        request = RequestFactory().post("/")
+        request.user = self.actor
+        request.session = self.http.session
+        request._messages = FallbackStorage(request)
+        return request
+
+    def test_weekend_leftover_outside_range_is_kept(self):
+        TimeSlot.objects.create(
+            user=self.actor, slot_type=self.delivery_type, phase=self.phase,
+            deliveryRole=TimeSlotDeliveryRole.DELIVERY,
+            start=self.at(day(0), 9), end=self.at(day(5), 13),
+        )
+        ClearRangeTests.clear(self, day(0), day(4))
+        self.assertEqual(self.times(), [("Sat 06 00:00", "Sat 06 13:00")])
+
+    def test_stale_plan_items_are_skipped(self):
+        from jobtracker import schedule_tidy
+        from jobtracker.views.scheduler import _apply_plan
+        from jobtracker.models import ScheduleActionType
+
+        slot = self.book(day(0), day(4))
+        plan = schedule_tidy.plan_clear(self.actor, day(2), day(2), [slot])
+        # A second submit (or someone else) got there first.
+        TimeSlot.objects.filter(pk=slot.pk).update(end=self.at(day(1), 17, 30))
+        actions = ScheduleAction.objects.count()
+        self.assertEqual(_apply_plan(self._request(), plan, ScheduleActionType.CLEAR), 0)
+        self.assertEqual(TimeSlot.objects.filter(user=self.actor).count(), 1)
+        self.assertEqual(ScheduleAction.objects.count(), actions)
+
+    def test_bulk_clear_refreshes_each_phase_once(self):
+        from unittest import mock
+        from jobtracker.models import Phase
+
+        for n in range(5):
+            self.book(day(n), day(n))
+        with mock.patch.object(Phase, "refresh_stored_dates", autospec=True,
+                               side_effect=Phase.refresh_stored_dates) as refresh, \
+                mock.patch.object(Phase, "save", autospec=True, side_effect=Phase.save) as save:
+            ClearRangeTests.clear(self, day(0), day(4))
+        self.assertEqual(refresh.call_count, 1)
+        # Only the move back to Pending Scheduling saves the phase.
+        self.assertLessEqual(save.call_count, 1)
+        self.phase.refresh_from_db()
+        self.assertIsNone(self.phase._start_date)

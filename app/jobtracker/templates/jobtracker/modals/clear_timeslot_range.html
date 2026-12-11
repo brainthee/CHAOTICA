@@ -54,11 +54,17 @@
             {{ hidden_comment_count }} comment{{ hidden_comment_count|pluralize }} from another team will be kept.
           </p>
         {% endif %}
-        <p class="fs-9 text-body-tertiary mb-0">You can undo this from the schedule history.</p>
+        {% if plan %}
+          <p class="fs-9 text-body-tertiary mb-0">You can undo this from the schedule history.</p>
+        {% else %}
+          <div class="alert alert-phoenix-secondary fs-9 mb-0">Nothing to clear in this range.</div>
+        {% endif %}
       </div>
       <div class="modal-footer">
         <input type="hidden" name="user_action" value="" />
-        <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-phoenix-warning mb-0">Clear Range</button>
+        {% if plan %}
+          <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-phoenix-warning mb-0">Clear Range</button>
+        {% endif %}
         <button type="button" class="btn btn-light shadow-none mb-0" data-bs-dismiss="modal">Close</button>
       </div>
     </form>

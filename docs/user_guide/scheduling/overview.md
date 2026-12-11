@@ -98,7 +98,8 @@ Edits, drags and resizes run the **same overlap check as booking**: landing on s
 The right‑click **Clear range** removes **whole days** from the selected people's schedules: the days you selected, in each person's own timezone. Before anything changes, the confirmation lists every booking and comment it affects and **exactly what each becomes**:
 
 - A booking inside the range is removed.
-- A booking that runs past the range is **trimmed**, not deleted. The piece before ends at the close of the person's last working day before the range, and the piece after starts on their next working day, so leftover pieces never start or end on a weekend or public holiday. Pieces shorter than 15 minutes are dropped.
+- A booking that runs past the range is **trimmed**, not deleted. The piece before ends at the close of the person's last working day before the range, and the piece after starts on their next working day, so leftover pieces never start or end on a weekend or public holiday. Pieces shorter than 15 minutes are dropped. A leftover piece with no working time in it (the Saturday of a booking running Monday to Saturday when you clear Monday to Friday) is kept as it was, since it's outside the days you cleared. Times are shown in each person's own timezone, which is named when it isn't yours.
+- If a booking changes between opening the confirmation and confirming (or the confirmation is sent twice), it's left alone and you're told how many were cleared.
 - On a job or phase schedule page only that job's or phase's bookings are cleared (trimmed the same way) and comments are left alone.
 
 These are always **kept**, and the confirmation says how many:

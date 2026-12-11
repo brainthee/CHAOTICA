@@ -1052,10 +1052,22 @@
     var who = (ctxCtx.userIds.length > 1)
       ? 'batch_users=' + ctxCtx.userIds.join(',')
       : 'resource_id=' + parseInt(ctxCtx.userIds[0], 10);
+    // The range tools also get the days clicked, so each person's own days
+    // are cleared/tidied whatever their timezone.
+    var days = (key === 'clear' || key === 'tidy')
+      ? '&first_day=' + ctxCtx.firstDay + '&last_day=' + ctxCtx.lastDay
+      : '';
     loadModalForm(url + '?' + who +
           '&start=' + encodeURIComponent(ctxCtx.startISO) +
           '&end=' + encodeURIComponent(ctxCtx.endISO) +
-          createExtraParams);
+          days + createExtraParams);
+  }
+
+  // A Date's calendar day in the viewer's timezone, as YYYY-MM-DD.
+  function localDay(d) {
+    d = new Date(d);
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
 
   // Exposed for the Scheduling Assistant: open the phase booking modal prefilled
@@ -1108,7 +1120,9 @@
   // ctxCtx.userIds is the ordered list of selected resources (1 for a single row).
   function openMenuAt(userIds, startDate, endDate, pageX, pageY) {
     var r = snapRange(userIds[0], startDate, endDate);
-    ctxCtx = { userIds: userIds, startISO: r.start, endISO: r.end, pageX: pageX, pageY: pageY };
+    ctxCtx = { userIds: userIds, startISO: r.start, endISO: r.end,
+               firstDay: localDay(startDate), lastDay: localDay(endDate || startDate),
+               pageX: pageX, pageY: pageY };
     $('#vis-timeline').contextMenu({ x: pageX, y: pageY });
   }
 

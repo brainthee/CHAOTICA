@@ -108,10 +108,15 @@ class WorkingCalendar:
         return self.midnight(first), self.midnight(last + timedelta(days=1))
 
 
-def carve(start, end, cuts, cal):
+def carve(start, end, cuts, cal, keep_off_hours=False):
     """``[(start, end), ...]`` left of ``start``-``end`` once ``cuts`` are
     removed, with new edges moved onto working time (see module docs).
-    Returns ``[(start, end)]`` unchanged when no cut touches it."""
+    Returns ``[(start, end)]`` unchanged when no cut touches it.
+
+    A piece with no working time in it (say the Saturday left when a booking
+    running Monday to Saturday loses Monday to Friday) is dropped, unless
+    ``keep_off_hours``: then it stays as it was, since it lies outside what
+    was asked to be removed."""
     pieces = [(start, end, False, False)]  # (start, end, start is new, end is new)
     for cut_start, cut_end in sorted(cuts):
         out = []
@@ -125,12 +130,12 @@ def carve(start, end, cuts, cal):
                 out.append((cut_end, p_end, True, new_e))
         pieces = out
     result = []
-    for p_start, p_end, new_s, new_e in pieces:
-        if new_s:
-            p_start = cal.snap_start(p_start)
-        if new_e:
-            p_end = cal.snap_end(p_end)
+    for raw_start, raw_end, new_s, new_e in pieces:
+        p_start = cal.snap_start(raw_start) if new_s else raw_start
+        p_end = cal.snap_end(raw_end) if new_e else raw_end
         if p_start is None or p_end is None or p_end - p_start < MIN_PIECE:
+            if keep_off_hours and raw_end - raw_start >= MIN_PIECE:
+                result.append((raw_start, raw_end))
             continue
         result.append((p_start, p_end))
     return result
@@ -170,7 +175,10 @@ def plan_clear(user, first_day, last_day, items):
     removed (an empty ``pieces`` means it goes completely)."""
     cal = WorkingCalendar(user)
     cut = cal.whole_days(first_day, last_day)
-    return [(item, carve(item.start, item.end, [cut], cal)) for item in items]
+    return [
+        (item, carve(item.start, item.end, [cut], cal, keep_off_hours=True))
+        for item in items
+    ]
 
 
 def plan_tidy(user, first_day, last_day, slots, unavailable):
