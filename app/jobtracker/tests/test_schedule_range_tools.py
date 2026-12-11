@@ -315,3 +315,21 @@ class ClearRangeApplyTests(RangeToolBase):
         self.assertLessEqual(save.call_count, 1)
         self.phase.refresh_from_db()
         self.assertIsNone(self.phase._start_date)
+
+
+class LeaveSlotFormTests(RangeToolBase):
+    def test_leave_slot_form_has_no_delete(self):
+        from jobtracker.forms import NonDeliveryTimeSlotModalForm
+
+        leave_type = TimeSlotType.get_builtin_object(DefaultTimeSlotTypes.LEAVE)
+        leave = self.book(day(2), day(2), slot_type=leave_type, phase=None)
+        from django.urls import reverse as rev
+
+        internal_type = TimeSlotType.get_builtin_object(DefaultTimeSlotTypes.TRAINING)
+        internal = self.book(day(3), day(3), slot_type=internal_type, phase=None)
+        url = lambda s: rev("delete_scheduler_slot", kwargs={"pk": s.pk})
+        from crispy_forms.utils import render_crispy_form
+
+        html = lambda s: render_crispy_form(NonDeliveryTimeSlotModalForm(instance=s))
+        self.assertIn(url(internal), html(internal))
+        self.assertNotIn(url(leave), html(leave))

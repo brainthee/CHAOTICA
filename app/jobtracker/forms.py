@@ -1485,7 +1485,8 @@ class NonDeliveryTimeSlotModalForm(forms.ModelForm):
         self.helper = FormHelper(self)
         for fieldname in self.fields:
             self.fields[fieldname].help_text = None
-        if self.instance.pk:
+        # Leave is changed through its leave request, so it has no Delete.
+        if self.instance.pk and not self.instance.is_leave():
             delete_button = StrictButton(
                 "Delete",
                 type="button",

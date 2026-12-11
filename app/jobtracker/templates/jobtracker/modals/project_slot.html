@@ -69,10 +69,10 @@
                       refreshUserBreakdown();
                       refreshPhaseStatus();
                   } else {
-                      Swal.fire("Error", "The slot could not be deleted.", "error");
+                      Swal.fire("Error", (data && data.error) || "The slot could not be deleted.", "error");
                   }
               },
-              error: function() { Swal.fire("Error", "The slot could not be deleted.", "error"); }
+              error: function(xhr) { var data = xhr.responseJSON; Swal.fire("Error", (data && data.error) || "The slot could not be deleted.", "error"); }
           });
       });
   };
