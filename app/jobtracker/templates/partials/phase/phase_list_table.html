@@ -20,7 +20,7 @@
     {% for phase in phases %}
       {% if phase.pk in masked_phase_ids %}
       <tr class="text-body-tertiary">
-        <td><div class="d-flex px-2"><div class="my-auto">{{ phase.phase_number }}: <em>Not shared with you</em></div></div></td>
+        <td><div class="d-flex px-2"><div class="my-auto">{% if not service_view %}{{ phase.phase_number }}: {% endif %}<em>Not shared with you</em></div></div></td>
         {% if not service_view %}<td></td>{% endif %}<td></td><td></td><td></td><td></td><td></td>
         {% if service_view %}<td></td>{% endif %}
         {% if not no_schedule_bar %}<td></td>{% endif %}
@@ -57,7 +57,7 @@
         {% if service_view %}
           {% with hrs=phase.get_total_scoped_hours %}
           <td class="text-end text-nowrap" data-order="{{ hrs }}">
-            <span data-bs-toggle="tooltip" title="{{ hrs }} hours">{{ phase.get_total_scoped_days }}d</span>
+            <span data-bs-toggle="tooltip" title="{{ hrs }} hours, at the client's {{ phase.job.client.hours_in_day }}-hour day">{{ phase.get_total_scoped_days }}d</span>
           </td>
           {% endwith %}
         {% endif %}
