@@ -146,7 +146,7 @@ class ServicePhaseBucketTests(TestCase):
         html = self._bucket("active")
         self.assertIn("{}: Seen active".format(phase.phase_id), html)
         # 15h at the default 7.5h day = 2 days, hours in the tooltip.
-        self.assertIn('title="15.00 hours">2.00d', html)
+        self.assertIn('title="15.00 hours, at the client\'s 7.5-hour day">2.00d', html)
         self.assertNotIn("<th class=\"ps-2\">Service</th>", html)
 
     def test_tab_is_called_phases_and_summary_in_days(self):
