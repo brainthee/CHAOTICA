@@ -221,10 +221,14 @@ def diff_model(old_instance, new_instance, fields=None, readable=False):
         if old_value != new_value:
             if readable:
                 label = str(field.verbose_name)
-                changes[label[:1].upper() + label[1:]] = [
-                    _readable(old_instance, field),
-                    _readable(new_instance, field),
-                ]
+                label = label[:1].upper() + label[1:]
+                if isinstance(old_value, (dict, list)) or isinstance(new_value, (dict, list)):
+                    changes[label] = _readable_json(old_value, new_value)
+                else:
+                    changes[label] = [
+                        _readable(old_instance, field),
+                        _readable(new_instance, field),
+                    ]
             else:
                 changes[field.name] = [_jsonify(old_value), _jsonify(new_value)]
     return changes
@@ -252,9 +256,26 @@ def _readable(instance, field):
         if len(text) > _READABLE_TEXT_LIMIT:
             text = text[: _READABLE_TEXT_LIMIT - 1] + "\u2026"
         return text
-    if isinstance(value, (dict, list)):
-        return "(changed)"
     return _jsonify(value)
+
+
+def _readable_json(old, new):
+    """``[old, new]`` for a JSON field: its size, and for a dict which keys
+    changed (the values themselves can be large)."""
+
+    def size(value):
+        if value in (None, "", {}, []):
+            return None
+        n = len(value) if isinstance(value, (dict, list)) else 1
+        return "{} item{}".format(n, "" if n == 1 else "s")
+
+    after = size(new)
+    if isinstance(old, dict) and isinstance(new, dict):
+        keys = sorted(str(k) for k in set(old) | set(new) if old.get(k) != new.get(k))
+        if keys:
+            shown = ", ".join(keys[:8]) + (", \u2026" if len(keys) > 8 else "")
+            after = "{} (changed: {})".format(after or "empty", shown)
+    return [size(old), after]
 
 
 def _jsonify(value):
@@ -357,7 +378,7 @@ def audit_events_for_many(objs, viewer, limit=200):
             continue
         ct = ContentType.objects.get_for_model(obj.__class__)
         match |= Q(target_content_type=ct, target_id=str(obj.pk))
-    qs = AuditEvent.objects.filter(match)
+    qs = AuditEvent.objects.filter(match).select_related("actor")
     if not user_is_global_admin(viewer):
         qs = qs.exclude(category__in=SENSITIVE_CATEGORIES)
     return qs[:limit]
@@ -373,7 +394,9 @@ def audit_events_for(obj, viewer, limit=200):
     from .models import AuditEvent, SENSITIVE_CATEGORIES
 
     ct = ContentType.objects.get_for_model(obj.__class__)
-    qs = AuditEvent.objects.filter(target_content_type=ct, target_id=str(obj.pk))
+    qs = AuditEvent.objects.filter(
+        target_content_type=ct, target_id=str(obj.pk)
+    ).select_related("actor")
     if not user_is_global_admin(viewer):
         qs = qs.exclude(category__in=SENSITIVE_CATEGORIES)
     return qs[:limit]

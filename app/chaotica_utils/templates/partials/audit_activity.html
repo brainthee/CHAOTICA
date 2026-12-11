@@ -1,4 +1,4 @@
-{% load humanize %}
+{% load humanize audit_tags %}
 {% comment %}
 Generic audit-event timeline. Expects ``audit_events`` (an AuditEvent queryset,
 already permission-scoped by ObjectActivityMixin / audit_events_for). Reusable
@@ -58,14 +58,14 @@ on any object detail page.
             {% if event.changes %}
             <div class="fs-10 text-body-secondary">
                {% for field, delta in event.changes.items %}
-               <div><span class="fw-semibold">{{ field }}</span>:
+               <div><span class="fw-semibold">{{ field|audit_label }}</span>:
                   {% if delta.added or delta.removed %}
                      {% if delta.added %}<span class="text-success">+{{ delta.added|join:", " }}</span>{% endif %}
                      {% if delta.removed %}<span class="text-danger">&minus;{{ delta.removed|join:", " }}</span>{% endif %}
                   {% else %}
-                     <span class="text-danger">{{ delta.0|default_if_none:"∅" }}</span>
+                     <span class="text-danger">{{ delta.0|audit_value }}</span>
                      &rarr;
-                     <span class="text-success">{{ delta.1|default_if_none:"∅" }}</span>
+                     <span class="text-success">{{ delta.1|audit_value }}</span>
                   {% endif %}
                </div>
                {% endfor %}
