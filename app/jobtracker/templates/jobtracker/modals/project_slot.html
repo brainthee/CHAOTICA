@@ -43,7 +43,7 @@
       e.preventDefault();
       var btn = $(this);
       var url = btn.attr("data-url");
-      var form = $('.js-submit-modal-form');
+      var form = $('#mainModal .js-submit-modal-form');
       Swal.fire({
           title: "Delete time slot?",
           text: "This removes the booking from the schedule. You can undo it from the schedule history.",
@@ -77,7 +77,8 @@
       });
   };
 
-  $(".js-load-modal-form").click(deleteSlot);
+  // Only this modal's own Delete button, not every modal link on the page.
+  $("#mainModal .js-load-modal-form").click(deleteSlot);
 
   });
  </script>

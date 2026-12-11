@@ -57,12 +57,12 @@
                         $("#mainModal").modal("hide");
                     },
                     resubmit: function (f, reason) {
-                        $('.js-submit-modal-form').find('input[name="force"], input[name="override_reason"]').remove();
+                        $('#mainModal .js-submit-modal-form').find('input[name="force"], input[name="override_reason"]').remove();
                         $('<input>').attr({ type: 'hidden', id: 'force', name: 'force', value: '1' })
-                            .appendTo('.js-submit-modal-form');
+                            .appendTo('#mainModal .js-submit-modal-form');
                         $('<input>').attr({ type: 'hidden', name: 'override_reason', value: reason || '' })
-                            .appendTo('.js-submit-modal-form');
-                        $(".js-submit-modal-form").submit();
+                            .appendTo('#mainModal .js-submit-modal-form');
+                        $("#mainModal .js-submit-modal-form").submit();
                     },
                     onFormError: function (d) { $("#mainModalContent").html(d.html_form); }
                 });
@@ -75,7 +75,7 @@
         e.preventDefault();
         var btn = $(this);
         var url = btn.attr("data-url");
-        var form = $('.js-submit-modal-form');
+        var form = $('#mainModal .js-submit-modal-form');
         Swal.fire({
             title: "Delete time slot?",
             text: "This removes the booking from the schedule. You can undo it from the schedule history.",
@@ -124,9 +124,10 @@
         });
     };
 
-    $(".js-load-modal-form").click(deleteSlot);
+    // Only this modal's own Delete button, not every modal link on the page.
+    $("#mainModal .js-load-modal-form").click(deleteSlot);
 
-    $(".js-submit-modal-form").submit(saveSlotForm);
+    $("#mainModal .js-submit-modal-form").submit(saveSlotForm);
 
   });
  </script>

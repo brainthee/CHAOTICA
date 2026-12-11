@@ -1,6 +1,6 @@
 {% load widget_tweaks %}
 {% load crispy_forms_tags %}
-<div class="modal-dialog modal- modal-dialog-centered modal-" role="document">
+<div class="modal-dialog modal-dialog-centered" role="document">
     <div class="modal-content">
         <form method="post" action="{{ request.get_full_path }}" class="js-submit-modal-form">
           {{ form.media }}
@@ -55,7 +55,7 @@
       e.preventDefault();
       var btn = $(this);
       var url = btn.attr("data-url");
-      var form = $('.js-submit-modal-form');
+      var form = $('#mainModal .js-submit-modal-form');
       Swal.fire({
           title: "Delete comment?",
           text: "This removes the comment from the schedule.",
@@ -89,7 +89,8 @@
       });
     };
 
-    $(".js-load-modal-form").click(deleteComment);
+    // Only this modal's own Delete button, not every modal link on the page.
+    $("#mainModal .js-load-modal-form").click(deleteComment);
 
     var saveTimeslotForm = function() {
       var form = $(this);
