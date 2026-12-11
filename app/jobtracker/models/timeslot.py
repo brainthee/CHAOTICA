@@ -29,6 +29,42 @@ from decimal import Decimal
 import zoneinfo
 from simple_history.models import HistoricalRecords
 from django.db.models.functions import Lower
+from contextlib import contextmanager
+import contextvars
+
+# Phase ids whose stored dates still need refreshing, while a
+# deferred_phase_dates() block is open (None outside one).
+_deferred_phase_ids = contextvars.ContextVar("deferred_phase_dates", default=None)
+
+
+@contextmanager
+def deferred_phase_dates():
+    """Hold back phase date refreshes while many slots change.
+
+    Each slot save or delete normally refreshes its phase's dates (a save
+    re-saves the whole phase). In this block they only note the phase, and
+    each noted phase has its dates refreshed once when the block ends without
+    an error. A nested block joins the outer one."""
+    if _deferred_phase_ids.get() is not None:
+        yield
+        return
+    pending = set()
+    token = _deferred_phase_ids.set(pending)
+    try:
+        yield
+    finally:
+        _deferred_phase_ids.reset(token)
+    for phase in Phase.objects.filter(pk__in=pending):
+        phase.refresh_stored_dates()
+
+
+def _defer_phase_dates(phase_id):
+    """Note ``phase_id`` for refreshing later; False if not deferring."""
+    pending = _deferred_phase_ids.get()
+    if pending is None:
+        return False
+    pending.add(phase_id)
+    return True
 
 
 class TimeSlotType(models.Model):
@@ -685,9 +721,11 @@ class TimeSlot(models.Model):
                 return
             # Ok we're deleted... move the phase back to pending if it's now empty
             phase.revert_to_pending_if_unscheduled()
-            # Re-derive the start/QA/delivery dates from what's left (save()
-            # does it, as it does when a slot is created or moved).
-            phase.save()
+            # Re-derive the start/QA/delivery dates from what's left. Only the
+            # date columns are written: a full phase save() costs ~190 queries
+            # in signals, which a bulk delete would pay per slot.
+            if not _defer_phase_dates(phase.pk):
+                phase.refresh_stored_dates()
 
     def save(self, *args, allow_closed_phase=False, **kwargs):
         if self.start > self.end:
@@ -786,5 +824,6 @@ class TimeSlot(models.Model):
                 if self.phase.can_to_sched_tentative():
                     self.phase.to_sched_tentative()
 
-            # Lets update the dates in case...
-            self.phase.save()
+            # Lets update the dates in case... (once at the end, in a bulk change)
+            if not _defer_phase_dates(self.phase_id):
+                self.phase.save()

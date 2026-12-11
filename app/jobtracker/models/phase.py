@@ -589,6 +589,19 @@ class Phase(models.Model):
                 self.to_pending_sched()
                 self.save()
 
+    STORED_DATE_FIELDS = ("_start_date", "_due_to_techqa", "_due_to_presqa", "_delivery_date")
+
+    def refresh_stored_dates(self):
+        """Re-derive the stored dates from the schedule and write just those
+        columns. Unlike save() this fires no signals (notification
+        subscriptions, audit), which matters when many slots change at once."""
+        if not self.pk:
+            return
+        self.update_stored_dates()
+        type(self).objects.filter(pk=self.pk).update(
+            **{f: getattr(self, f) for f in self.STORED_DATE_FIELDS}
+        )
+
     def update_stored_dates(self):
         """Updates the stored _*_date fields based on the schedule"""
 

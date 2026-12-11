@@ -679,7 +679,9 @@ def revert(action, actor):
 
     # Atomic so a refused restore (e.g. a slot on a now-closed phase raises
     # ValidationError) leaves nothing half-reverted.
-    with transaction.atomic():
+    from .models.timeslot import deferred_phase_dates
+
+    with transaction.atomic(), deferred_phase_dates():
         inverse_before = []
         inverse_after = []
 

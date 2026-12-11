@@ -848,6 +848,7 @@ class User(AbstractUser):
         from django.utils import timezone
         from django.db import transaction
         from jobtracker.models import TimeSlot
+        from jobtracker.models.timeslot import deferred_phase_dates
         from django.forms.models import model_to_dict
 
         def _fragment(**kwargs):
@@ -891,7 +892,7 @@ class User(AbstractUser):
             queryset = queryset.exclude(pk__in=list(exclude_pks))
 
         # Process each overlapping timeslot
-        with transaction.atomic():
+        with transaction.atomic(), deferred_phase_dates():
             for slot in queryset:
                 affected_timeslots.append(slot)
 
