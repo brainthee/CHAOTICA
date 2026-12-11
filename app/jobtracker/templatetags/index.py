@@ -207,4 +207,5 @@ def hours_to_days(hours, hours_in_day=None):
         return ""
     if not hid:
         return ""
-    return (hours / hid).quantize(Decimal("0.01")).normalize()
+    # normalize() alone gives "1E+1" for 10; format as plain digits.
+    return format((hours / hid).quantize(Decimal("0.01")).normalize(), "f")

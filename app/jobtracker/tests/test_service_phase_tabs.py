@@ -153,3 +153,13 @@ class ServicePhaseBucketTests(TestCase):
         resp = self.http.get(reverse("service_detail", kwargs={"slug": self.service.slug}))
         self.assertContains(resp, "</span>Phases</a>")
         self.assertContains(resp, "Total Days")
+
+
+class HoursToDaysFilterTests(TestCase):
+    def test_round_tens_are_plain_numbers(self):
+        from jobtracker.templatetags.index import hours_to_days
+
+        self.assertEqual(hours_to_days(80, 8), "10")
+        self.assertEqual(hours_to_days(800, 8), "100")
+        self.assertEqual(hours_to_days(12, 8), "1.5")
+        self.assertEqual(hours_to_days(10, 7.5), "1.33")
