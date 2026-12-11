@@ -1376,6 +1376,9 @@ def job_update_workflow(request, slug, new_state):
         "slot_count": slot_count,
         "phase_count": phase_count,
         "require_reason": reopening or reinstating,
+        "reason_prompt": "Why is this being {}?".format(
+            "reinstated" if reinstating else "reopened"
+        ),
         "reason": reason,
         "reason_error": reason_error,
     }

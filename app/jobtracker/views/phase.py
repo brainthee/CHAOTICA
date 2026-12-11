@@ -1024,6 +1024,9 @@ def phase_update_workflow(request, job_slug, slug, new_state):
     reason_error = False
 
     if reinstating:
+        if phase.job.status not in JobStatuses.SCOPING_STATUSES:
+            # reinstate() moves it straight on to Pending Scheduling.
+            new_state_str = PhaseStatuses.CHOICES[PhaseStatuses.PENDING_SCHED][1]
         new_state_str = "{} (reinstate)".format(new_state_str)
         if phase.can_to_reinstate(request):
             if request.method == "POST":
@@ -1238,6 +1241,9 @@ def phase_update_workflow(request, job_slug, slug, new_state):
     context["new_state"] = new_state
     context["tasks"] = tasks
     context["require_reason"] = reopening or reinstating
+    context["reason_prompt"] = "Why is this being {}?".format(
+        "reinstated" if reinstating else "reopened"
+    )
     context["reason"] = reason
     context["reason_error"] = reason_error
     data["html_form"] = loader.render_to_string(
