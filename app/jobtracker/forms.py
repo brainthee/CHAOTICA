@@ -3403,20 +3403,33 @@ class ClientFrameworkForm(forms.ModelForm):
         ),
     )
 
+    previous_code = forms.ChoiceField(
+        choices=FrameworkAgreement.PREVIOUS_CODE_CHOICES,
+        initial=FrameworkAgreement.PREVIOUS_CODE_CLOSE,
+        required=False,
+        widget=forms.RadioSelect,
+        label="If you change the WBS, the current one on this framework's jobs:",
+    )
+
     def __init__(self, *args, **kwargs):
-        client = None
-        if "client" in kwargs:
-            client = kwargs.pop("client")
+        client = kwargs.pop("client", None)
+        user = kwargs.pop("user", None)
         super(ClientFrameworkForm, self).__init__(*args, **kwargs)
         self.helper = FormHelper(self)
         if client is None and self.instance.pk:
             client = self.instance.client
-        # Open codes for this client or client-less (internal WBS) codes; the
-        # current code stays valid even if it has since been closed.
+        if not self.instance.billing_code_id:
+            # Nothing to replace yet.
+            del self.fields["previous_code"]
+        # Open codes for this client or client-less (internal WBS) codes that
+        # the user can reach; the current code stays valid even if it has
+        # since been closed.
+        base = BillingCode.objects.for_user(user) if user is not None else BillingCode.objects.none()
         codes = Q(is_closed=False) & (Q(client=client) | Q(client__isnull=True))
+        allowed = Q(pk__in=base.filter(codes).values("pk"))
         if self.instance.billing_code_id:
-            codes |= Q(pk=self.instance.billing_code_id)
-        code_qs = BillingCode.objects.filter(codes).select_related("client")
+            allowed |= Q(pk=self.instance.billing_code_id)
+        code_qs = BillingCode.objects.filter(allowed).select_related("client")
         ac_url = reverse("billingcode-autocomplete")
         if client is not None:
             ac_url += "?client={}".format(client.pk)

@@ -87,10 +87,13 @@
                       <div class="col-12">
                         <div class="mb-2">
                           <div class="d-flex flex-wrap mb-2">
-                            <h5 class="mb-0 text-1000 me-2">WBS / Billing Code</h5>
+                            <h5 class="mb-0 me-2">WBS / Billing Code</h5>
                           </div>
                           {{ form.billing_code|as_crispy_field }}
-                          <p class="fs-9 text-body-tertiary mb-0">Added to every job assigned to this framework, including open jobs already on it.</p>
+                          <p class="fs-9 text-body-tertiary">Added to every job assigned to this framework, including open jobs already on it that you can edit.</p>
+                          {% if form.previous_code %}
+                            {{ form.previous_code|as_crispy_field }}
+                          {% endif %}
                         </div>
                       </div>
                     </div>

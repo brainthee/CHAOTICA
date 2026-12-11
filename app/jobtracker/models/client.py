@@ -313,11 +313,22 @@ class FrameworkAgreement(models.Model):
         ordering = [Lower("name")]
         unique_together = ["client", "name"]
 
-    def apply_billing_code(self, job, user=None):
+    # What happens to the previous code on the jobs when the code changes.
+    PREVIOUS_CODE_KEEP = "keep"
+    PREVIOUS_CODE_CLOSE = "close"
+    PREVIOUS_CODE_REPLACE = "replace"
+    PREVIOUS_CODE_CHOICES = (
+        (PREVIOUS_CODE_CLOSE, "End it yesterday: the new code applies from today"),
+        (PREVIOUS_CODE_KEEP, "Leave it on the jobs as well as the new code"),
+        (PREVIOUS_CODE_REPLACE, "Take it off the jobs: the new code applies throughout"),
+    )
+
+    def apply_billing_code(self, job, user=None, start_date=None):
         """Copy this framework's billing code onto ``job``.
 
-        Adds an undated :class:`BillingCodeAssignment` unless the job already
-        carries the code. Returns True when one was created.
+        Adds a :class:`BillingCodeAssignment` (undated, or from
+        ``start_date``) unless the job already carries the code. Returns
+        True when one was created.
         """
         from .financial import BillingCodeAssignment
 
@@ -326,20 +337,54 @@ class FrameworkAgreement(models.Model):
         if job.billing_code_assignments.filter(code_id=self.billing_code_id).exists():
             return False
         BillingCodeAssignment.objects.create(
-            code_id=self.billing_code_id, job=job, created_by=user
+            code_id=self.billing_code_id, job=job, created_by=user, start_date=start_date
         )
         return True
 
-    def apply_billing_code_to_jobs(self, user=None):
+    @staticmethod
+    def _retire_code(job, code_id, how, today):
+        """End (``close``) or remove (``replace``) ``code_id`` on ``job``."""
+        from .financial import BillingCodeAssignment
+
+        yesterday = today - timedelta(days=1)
+        for assignment in BillingCodeAssignment.objects.filter(job=job, code_id=code_id):
+            if how == FrameworkAgreement.PREVIOUS_CODE_REPLACE or (
+                assignment.start_date and assignment.start_date > yesterday
+            ):
+                assignment.delete()
+            elif assignment.end_date is None or assignment.end_date > yesterday:
+                assignment.end_date = yesterday
+                assignment.save()
+
+    def apply_billing_code_to_jobs(
+        self, user=None, previous_code_id=None, previous=PREVIOUS_CODE_KEEP, can_update=None
+    ):
         """Copy the billing code onto every live job on this framework.
 
-        Lost, deleted and archived jobs are left alone. Returns the number of
-        jobs that gained the code.
+        Lost, deleted and archived jobs are left alone, as are jobs
+        ``can_update(job)`` refuses. When the code replaces
+        ``previous_code_id``, ``previous`` says what happens to that code on
+        the jobs (see ``PREVIOUS_CODE_CHOICES``); when it's closed, the new
+        code starts today. Returns ``(jobs_changed, jobs_skipped)``.
         """
         from ..enums import JobStatuses
 
-        jobs = self.associated_jobs.exclude(status__in=JobStatuses.CLOSED_STATUSES)
-        return sum(1 for job in jobs if self.apply_billing_code(job, user))
+        today = timezone.localdate()
+        retire = bool(previous_code_id) and previous != self.PREVIOUS_CODE_KEEP
+        start = today if retire and previous == self.PREVIOUS_CODE_CLOSE else None
+        changed = skipped = 0
+        for job in self.associated_jobs.exclude(status__in=JobStatuses.CLOSED_STATUSES):
+            if can_update is not None and not can_update(job):
+                skipped += 1
+                continue
+            touched = False
+            if retire and job.billing_code_assignments.filter(code_id=previous_code_id).exists():
+                self._retire_code(job, previous_code_id, previous, today)
+                touched = True
+            if self.apply_billing_code(job, user, start_date=start):
+                touched = True
+            changed += touched
+        return changed, skipped
 
     @staticmethod
     def open_q(on_date=None):

@@ -92,7 +92,7 @@ class FrameworkBillingCodeTests(FrameworkAssignmentBase):
         Job.objects.filter(pk=lost.pk).update(status=JobStatuses.LOST)
         fw.billing_code = self.code
         fw.save()
-        self.assertEqual(fw.apply_billing_code_to_jobs(), 1)
+        self.assertEqual(fw.apply_billing_code_to_jobs(), (1, 0))
         self.assertTrue(self.job.billing_code_assignments.filter(code=self.code).exists())
         self.assertFalse(lost.billing_code_assignments.exists())
 
@@ -102,7 +102,92 @@ class FrameworkBillingCodeTests(FrameworkAssignmentBase):
 
         internal = BillingCode.objects.create(code="WBS-INT")
         other = BillingCode.objects.create(code="WBS-OTHER", client=Client.objects.create(name="C-other"))
-        qs = ClientFrameworkForm(instance=self.open_fw).fields["billing_code"].queryset
+        qs = ClientFrameworkForm(instance=self.open_fw, user=User.objects.get(email="su-fw@test.com")).fields["billing_code"].queryset
         self.assertIn(self.code, qs)
         self.assertIn(internal, qs)
         self.assertNotIn(other, qs)
+
+
+class FrameworkCodeChangeTests(FrameworkBillingCodeTests):
+    """Creating a framework with a client code, and changing a framework's
+    code on jobs already on it."""
+
+    def _update(self, code, previous):
+        from django.urls import reverse
+
+        url = reverse(
+            "client_framework_update",
+            kwargs={"client_slug": self.client_obj.slug, "pk": self.open_fw.pk},
+        )
+        return self.http.post(url, {
+            "name": self.open_fw.name,
+            "start_date": self.open_fw.start_date.isoformat(),
+            "total_days": 10,
+            "billing_code": code.pk,
+            "previous_code": previous,
+        })
+
+    def _on_framework(self):
+        self.job.associated_framework = self.open_fw
+        self.job.save()
+        self.open_fw.apply_billing_code(self.job)
+
+    def _new_code(self):
+        from jobtracker.models import BillingCode
+
+        return BillingCode.objects.create(code="WBS-FW-2", client=self.client_obj)
+
+    def test_create_accepts_the_clients_code(self):
+        from django.urls import reverse
+
+        url = reverse("client_framework_create", kwargs={"client_slug": self.client_obj.slug})
+        self.http.post(url, {
+            "name": "New",
+            "start_date": timezone.localdate().isoformat(),
+            "total_days": 5,
+            "billing_code": self.code.pk,
+        })
+        self.assertEqual(FrameworkAgreement.objects.get(name="New").billing_code, self.code)
+
+    def test_close_previous_code(self):
+        self._on_framework()
+        new = self._new_code()
+        self._update(new, FrameworkAgreement.PREVIOUS_CODE_CLOSE)
+        today = timezone.localdate()
+        old = self.job.billing_code_assignments.get(code=self.code)
+        self.assertEqual(old.end_date, today - datetime.timedelta(days=1))
+        self.assertEqual(self.job.billing_code_assignments.get(code=new).start_date, today)
+
+    def test_keep_previous_code(self):
+        self._on_framework()
+        new = self._new_code()
+        self._update(new, FrameworkAgreement.PREVIOUS_CODE_KEEP)
+        old = self.job.billing_code_assignments.get(code=self.code)
+        self.assertIsNone(old.end_date)
+        self.assertIsNone(self.job.billing_code_assignments.get(code=new).start_date)
+
+    def test_replace_previous_code(self):
+        self._on_framework()
+        new = self._new_code()
+        self._update(new, FrameworkAgreement.PREVIOUS_CODE_REPLACE)
+        self.assertEqual(list(self.job.charge_codes), [new])
+
+    def test_jobs_the_editor_cant_update_are_skipped(self):
+        self._on_framework()
+        self.open_fw.billing_code = self._new_code()
+        self.open_fw.save()
+        changed, skipped = self.open_fw.apply_billing_code_to_jobs(
+            previous_code_id=self.code.pk,
+            previous=FrameworkAgreement.PREVIOUS_CODE_REPLACE,
+            can_update=lambda job: False,
+        )
+        self.assertEqual((changed, skipped), (0, 1))
+        self.assertEqual(list(self.job.charge_codes), [self.code])
+
+    def test_form_hides_codes_the_user_cant_reach(self):
+        from jobtracker.forms import ClientFrameworkForm
+
+        nobody = User.objects.create_user(email="nobody-fw@test.com", password="pw")
+        qs = ClientFrameworkForm(instance=self.open_fw, user=nobody).fields["billing_code"].queryset
+        # Only the framework's current code, which stays valid.
+        self.assertEqual(list(qs), [self.code])
