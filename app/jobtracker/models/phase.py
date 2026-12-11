@@ -422,6 +422,10 @@ class Phase(models.Model):
         blank=True,
         help_text="When the phase was cancelled based on state change",
     )
+    cancelled_with_job = models.BooleanField(
+        default=False,
+        help_text="Cancelled because its job was marked Lost (reinstating the job brings it back)",
+    )
     pre_checks_done_date = models.DateTimeField(
         "Pre-checks Completed Date",
         null=True,
@@ -2491,6 +2495,7 @@ class Phase(models.Model):
             verb=AuditVerb.STATUS_CHANGE,
         )
         self.cancellation_date = None
+        self.cancelled_with_job = False
         self.fire_status_notification(PhaseStatuses.DRAFT)
 
     def can_proceed_to_reinstate(self):

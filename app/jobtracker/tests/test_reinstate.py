@@ -64,6 +64,30 @@ class ReinstateJobTests(CascadeTestBase):
         self.assertIsNone(self.live.cancellation_date)
 
 
+    def test_phase_cancelled_after_the_loss_stays_cancelled(self):
+        later = self._phase(PhaseStatuses.POSTPONED)
+        Phase.objects.filter(pk=later.pk).update(
+            status=PhaseStatuses.CANCELLED, cancellation_date=timezone.now() + timedelta(days=2)
+        )
+        self.assertEqual(list(self.job.phases_cancelled_by_loss()), [self.live])
+        self.live.refresh_from_db()
+        self.assertTrue(self.live.cancelled_with_job)
+
+    def test_unmarked_legacy_loss_uses_a_bounded_window(self):
+        Phase.objects.filter(job=self.job).update(cancelled_with_job=False)
+        lost_at = self.job.status_changed_date
+        later = self._phase(PhaseStatuses.POSTPONED)
+        Phase.objects.filter(pk=later.pk).update(
+            status=PhaseStatuses.CANCELLED, cancellation_date=lost_at + timedelta(hours=1)
+        )
+        self.assertEqual(list(self.job.phases_cancelled_by_loss()), [self.live])
+
+    def test_reinstate_clears_the_marker(self):
+        self.http.post(self.url, {"reason": "Client came back"})
+        self.live.refresh_from_db()
+        self.assertFalse(self.live.cancelled_with_job)
+
+
 class ReinstatePhaseTests(CascadeTestBase):
     def setUp(self):
         super().setUp()

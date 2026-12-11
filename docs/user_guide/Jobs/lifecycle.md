@@ -28,7 +28,7 @@ job again straight away.
 **Lost** jobs show a **Reinstate Job** button (anyone who can update the job).
 It asks for a **reason** (recorded in the Activity log) and moves the job back
 to **Scoping**. The phases that were cancelled when the job was lost come back
-as **Draft**. Phases cancelled earlier, for their own reasons, stay cancelled,
+as **Draft**. Phases cancelled earlier or later, for their own reasons, stay cancelled,
 and delivered phases are left alone. Losing a job removed its phases' bookings,
 so sign the scope off again and reschedule the reinstated phases.
 

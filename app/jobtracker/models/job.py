@@ -1271,18 +1271,23 @@ class Job(models.Model):
         self.fire_status_notification(JobStatuses.IN_PROGRESS)
 
     # REINSTATE (LOST -> SCOPING)
-    # Phases cancelled up to this long before the job was marked Lost count as
-    # cancelled *by* the loss (to_lost cancels them just before the job saves).
+    # For jobs lost before phases were marked ``cancelled_with_job``: phases
+    # cancelled in this window around the job being marked Lost count as
+    # cancelled by the loss (to_lost cancels them just before the job saves).
     LOSS_CANCEL_WINDOW = timedelta(minutes=5)
+    LOSS_CANCEL_GRACE = timedelta(minutes=1)
 
     def phases_cancelled_by_loss(self):
         """The phases that were cancelled when this job was marked Lost."""
         qs = self.phases.filter(status=PhaseStatuses.CANCELLED)
-        if self.status_changed_date:
-            qs = qs.filter(
-                cancellation_date__gte=self.status_changed_date - self.LOSS_CANCEL_WINDOW
-            )
-        return qs
+        if qs.filter(cancelled_with_job=True).exists():
+            return qs.filter(cancelled_with_job=True)
+        if not self.status_changed_date:
+            return qs.none()
+        return qs.filter(
+            cancellation_date__gte=self.status_changed_date - self.LOSS_CANCEL_WINDOW,
+            cancellation_date__lte=self.status_changed_date + self.LOSS_CANCEL_GRACE,
+        )
 
     @transition(field=status, source=JobStatuses.LOST, target=JobStatuses.SCOPING)
     def to_reinstate(self, user=None, reason=""):
@@ -1354,6 +1359,7 @@ class Job(models.Model):
         ):
             if phase.can_to_cancelled():
                 phase.to_cancelled(user=user)
+                phase.cancelled_with_job = True
                 phase.save()
         self.fire_status_notification(JobStatuses.LOST)
 
