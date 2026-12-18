@@ -176,7 +176,7 @@
             <a class="nav-link" id="performance-tab" data-bs-toggle="tab" href="#performance" role="tab" aria-controls="tab-performance" aria-selected="false" tabindex="-1"><span class="fa-solid fa-chart-line me-2 tab-icon-color"></span>Performance</a>
           </li> {% endcomment %}
           <li class="nav-item text-nowrap me-2" role="presentation">
-            <a class="nav-link" id="engagements-tab" data-bs-toggle="tab" href="#engagements" role="tab" aria-controls="tab-engagements" aria-selected="false" tabindex="-1"><span class="fa-solid fa-clipboard me-2 tab-icon-color"></span>Jobs</a>
+            <a class="nav-link" id="engagements-tab" data-bs-toggle="tab" href="#engagements" role="tab" aria-controls="tab-engagements" aria-selected="false" tabindex="-1"><span class="fa-solid fa-layer-group me-2 tab-icon-color"></span>Phases</a>
           </li>
           <li class="nav-item text-nowrap me-2" role="presentation">
             <a class="nav-link" id="activity-tab" data-bs-toggle="tab" href="#activity" role="tab" aria-controls="tab-activity" aria-selected="false" tabindex="-1"><span class="fa-solid fa-clock-rotate-left me-2 tab-icon-color"></span>Activity</a>
@@ -1049,10 +1049,10 @@
 
                   <div class="col-md-3">
                     <div class="card text-center" data-bs-toggle="tooltip"
-                         title="Total hours allocated across all phases for this service (delivery, reporting, management, QA, etc.)">
+                         title="{{ analytics.total_allocated_hours }} hours scoped across all phases for this service (delivery, reporting, management, QA, etc.), at {{ hours_in_day }} hours a day">
                       <div class="card-body py-3">
-                        <h4 class="mb-1 text-warning">{{ analytics.total_allocated_hours }}</h4>
-                        <p class="fs-10 mb-0 text-muted">Total Hours</p>
+                        <h4 class="mb-1 text-warning">{{ analytics.total_allocated_hours|hours_to_days:hours_in_day }}</h4>
+                        <p class="fs-10 mb-0 text-muted">Total Days</p>
                         <small class="text-muted d-block">Allocated</small>
                       </div>
                     </div>
@@ -1084,7 +1084,7 @@
                             <div>
                               <span class="badge bg-primary-subtle text-primary me-2">{{ client.phase_count }} phases</span>
                               {% if client.total_hours %}
-                                <span class="badge bg-info-subtle text-info">{{ client.total_hours }}h</span>
+                                <span class="badge bg-info-subtle text-info" data-bs-toggle="tooltip" title="{{ client.total_hours }} delivery hours, at {{ hours_in_day }} hours a day">{{ client.total_hours|hours_to_days:hours_in_day }}d</span>
                               {% endif %}
                             </div>
                           </div>
@@ -1107,7 +1107,7 @@
                             <div>
                               <span class="badge bg-primary-subtle text-primary me-2">{{ unit.phase_count }} phases</span>
                               {% if unit.total_hours %}
-                                <span class="badge bg-info-subtle text-info">{{ unit.total_hours }}h</span>
+                                <span class="badge bg-info-subtle text-info" data-bs-toggle="tooltip" title="{{ unit.total_hours }} delivery hours, at {{ hours_in_day }} hours a day">{{ unit.total_hours|hours_to_days:hours_in_day }}d</span>
                               {% endif %}
                             </div>
                           </div>
@@ -1331,8 +1331,8 @@
   }
   {% endwith %}
 
-  // Jobs tab phase lists: each pill loads once, the first time it's shown
-  // (Active when the Jobs tab opens). jQuery .html() so the table can init.
+  // Phases tab lists: each pill loads once, the first time it's shown
+  // (Active when the Phases tab opens). jQuery .html() so the table can init.
   (function () {
     function loadPhases(pane) {
       if (!pane || pane.dataset.loaded) return;
@@ -1347,6 +1347,8 @@
               {% include 'js/dtDefaultConfig.js' %}
             });
           }
+          // Delegated, so rows on later table pages get tooltips too.
+          new bootstrap.Tooltip(pane, {selector: '[data-bs-toggle="tooltip"]'});
         })
         .catch(function () {
           pane.innerHTML = '<div class="text-center py-4 text-danger">Failed to load. Please refresh the page.</div>';

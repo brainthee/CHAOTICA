@@ -89,7 +89,11 @@ class HolidayManager(models.Manager):
         matches = self.filter(date__gte=start_date, date__lte=end_date)
 
         if country:
-            matches.filter(country=country)
+            # The country's own holidays plus global (country-less) ones.
+            matches = matches.filter(
+                models.Q(country=country) | models.Q(country__isnull=True)
+                | models.Q(country="")
+            )
 
         data = matches.values_list("date", flat=True)
         return data

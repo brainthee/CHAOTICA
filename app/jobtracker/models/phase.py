@@ -422,6 +422,10 @@ class Phase(models.Model):
         blank=True,
         help_text="When the phase was cancelled based on state change",
     )
+    cancelled_with_job = models.BooleanField(
+        default=False,
+        help_text="Cancelled because its job was marked Lost (reinstating the job brings it back)",
+    )
     pre_checks_done_date = models.DateTimeField(
         "Pre-checks Completed Date",
         null=True,
@@ -542,6 +546,41 @@ class Phase(models.Model):
             or self.job.status in JobStatuses.CLOSED_STATUSES
         )
 
+    @property
+    def is_dead_end(self):
+        """The phase is finished with for good: cancelled, deleted or archived,
+        or its job is lost, deleted or archived. People can't be assigned to it.
+        (Postponed isn't a dead end: it can be rescheduled.)"""
+        return (
+            self.status in PhaseStatuses.DEAD_END_STATUSES or self.job.is_dead_end
+        )
+
+    DATE_LABELS = (
+        ("start_date", "Start"),
+        ("due_to_techqa", "Tech QA"),
+        ("due_to_presqa", "Pres QA"),
+        ("delivery_date", "Delivery"),
+    )
+
+    def date_snapshot(self):
+        """The dates people see for this phase (set dates win over derived)."""
+        return {attr: getattr(self, attr) for attr, _ in self.DATE_LABELS}
+
+    def describe_date_changes(self, before):
+        """Plain-English summary of how the shown dates moved since ``before``
+        (a :meth:`date_snapshot`), or None if nothing changed."""
+        after = self.date_snapshot()
+        parts = []
+        for attr, label in self.DATE_LABELS:
+            old, new = before.get(attr), after.get(attr)
+            if old == new:
+                continue
+            fmt = lambda d: d.strftime("%a %-d %b %Y") if d else "not set"
+            parts.append("{} {} \u2192 {}".format(label, fmt(old), fmt(new)))
+        if not parts:
+            return None
+        return "{}: {}".format(self.get_id(), "; ".join(parts))
+
     def revert_to_pending_if_unscheduled(self):
         """Move a Scheduled phase back to Pending Scheduling once it has no slots."""
         if self.timeslots.exists():
@@ -553,6 +592,19 @@ class Phase(models.Model):
             if self.can_to_pending_sched():
                 self.to_pending_sched()
                 self.save()
+
+    STORED_DATE_FIELDS = ("_start_date", "_due_to_techqa", "_due_to_presqa", "_delivery_date")
+
+    def refresh_stored_dates(self):
+        """Re-derive the stored dates from the schedule and write just those
+        columns. Unlike save() this fires no signals (notification
+        subscriptions, audit), which matters when many slots change at once."""
+        if not self.pk:
+            return
+        self.update_stored_dates()
+        type(self).objects.filter(pk=self.pk).update(
+            **{f: getattr(self, f) for f in self.STORED_DATE_FIELDS}
+        )
 
     def update_stored_dates(self):
         """Updates the stored _*_date fields based on the schedule"""
@@ -2422,6 +2474,66 @@ class Phase(models.Model):
                 messages.add_message(notify_request, messages.ERROR, self.INVALID_STATE)
             _can_proceed = False
         return _can_proceed
+
+    #####################
+    ## REINSTATE (CANCELLED -> DRAFT)
+    #####################
+    @transition(field=status, source=PhaseStatuses.CANCELLED, target=PhaseStatuses.DRAFT)
+    def to_reinstate(self, user=None, reason=""):
+        """Bring a cancelled phase back as Draft. Its bookings were removed when
+        it was cancelled, so it needs scheduling again (see :meth:`reinstate`,
+        which moves it on to Pending Scheduling when the job is ready)."""
+        log_system_activity(
+            self,
+            "Reinstated: moved from {} to {}. Reason: {}".format(
+                PhaseStatuses.CHOICES[PhaseStatuses.CANCELLED][1],
+                PhaseStatuses.CHOICES[PhaseStatuses.DRAFT][1],
+                reason or "none given",
+            ),
+            author=user,
+            category=AuditCategory.WORKFLOW,
+            verb=AuditVerb.STATUS_CHANGE,
+        )
+        self.cancellation_date = None
+        self.cancelled_with_job = False
+        self.fire_status_notification(PhaseStatuses.DRAFT)
+
+    def can_proceed_to_reinstate(self):
+        return can_proceed(self.to_reinstate)
+
+    def can_to_reinstate(self, notify_request=None):
+        _can_proceed = True
+        if self.job.status in JobStatuses.CLOSED_STATUSES:
+            if notify_request:
+                messages.add_message(
+                    notify_request,
+                    messages.ERROR,
+                    "The job is {}: reinstate the job instead.".format(
+                        self.job.get_status_display()
+                    ),
+                )
+            _can_proceed = False
+        elif notify_request:
+            messages.add_message(
+                notify_request,
+                messages.INFO,
+                "The phase's bookings were removed when it was cancelled, so it "
+                "will need scheduling again.",
+            )
+        if not can_proceed(self.to_reinstate):
+            if notify_request:
+                messages.add_message(notify_request, messages.ERROR, self.INVALID_STATE)
+            _can_proceed = False
+        return _can_proceed
+
+    def reinstate(self, user=None, reason=""):
+        """Reinstate this cancelled phase and save it. If the job's scope is
+        already signed off, it goes straight on to Pending Scheduling."""
+        self.to_reinstate(user=user, reason=reason)
+        self.save()
+        if self.job.status not in JobStatuses.SCOPING_STATUSES and self.can_to_pending_sched():
+            self.to_pending_sched(user)
+            self.save()
 
     #####################
     ## CANCELLED

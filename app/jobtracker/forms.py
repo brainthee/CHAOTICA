@@ -639,8 +639,15 @@ class AssignJobFramework(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super(AssignJobFramework, self).__init__(*args, **kwargs)
         self.helper = FormHelper(self)
-        self.fields["associated_framework"].queryset = (
-            FrameworkAgreement.objects.filter(client=self.instance.client)
+        # The modal template supplies the <form>; crispy must not nest another.
+        self.helper.form_tag = False
+        # Only open frameworks, but keep the job's current one selectable so
+        # saving an unrelated change doesn't silently drop it.
+        open_fw = FrameworkAgreement.open_q()
+        if self.instance.associated_framework_id:
+            open_fw |= Q(pk=self.instance.associated_framework_id)
+        self.fields["associated_framework"].queryset = FrameworkAgreement.objects.filter(
+            open_fw, client=self.instance.client
         )
         self.helper.layout = Layout(
             Div(
@@ -1478,7 +1485,8 @@ class NonDeliveryTimeSlotModalForm(forms.ModelForm):
         self.helper = FormHelper(self)
         for fieldname in self.fields:
             self.fields[fieldname].help_text = None
-        if self.instance.pk:
+        # Leave is changed through its leave request, so it has no Delete.
+        if self.instance.pk and not self.instance.is_leave():
             delete_button = StrictButton(
                 "Delete",
                 type="button",
@@ -3396,12 +3404,52 @@ class ClientFrameworkForm(forms.ModelForm):
         ),
     )
 
+    previous_code = forms.ChoiceField(
+        choices=FrameworkAgreement.PREVIOUS_CODE_CHOICES,
+        initial=FrameworkAgreement.PREVIOUS_CODE_CLOSE,
+        required=False,
+        widget=forms.RadioSelect,
+        label="If you change the WBS, the current one on this framework's jobs:",
+    )
+
     def __init__(self, *args, **kwargs):
-        client = None
-        if "client" in kwargs:
-            client = kwargs.pop("client")
+        client = kwargs.pop("client", None)
+        user = kwargs.pop("user", None)
         super(ClientFrameworkForm, self).__init__(*args, **kwargs)
         self.helper = FormHelper(self)
+        if client is None and self.instance.pk:
+            client = self.instance.client
+        if not self.instance.billing_code_id:
+            # Nothing to replace yet.
+            del self.fields["previous_code"]
+        # Open codes for this client or client-less (internal WBS) codes that
+        # the user can reach; the current code stays valid even if it has
+        # since been closed.
+        base = BillingCode.objects.for_user(user) if user is not None else BillingCode.objects.none()
+        codes = Q(is_closed=False) & (Q(client=client) | Q(client__isnull=True))
+        allowed = Q(pk__in=base.filter(codes).values("pk"))
+        if self.instance.billing_code_id:
+            allowed |= Q(pk=self.instance.billing_code_id)
+        code_qs = BillingCode.objects.filter(allowed).select_related("client")
+        ac_url = reverse("billingcode-autocomplete")
+        if client is not None:
+            ac_url += "?client={}".format(client.pk)
+        self.fields["billing_code"].queryset = code_qs
+        self.fields["billing_code"].widget = s2forms.ModelSelect2Widget(
+            queryset=code_qs,
+            search_fields=["code__icontains"],
+            attrs={
+                "class": "select2-widget form-select",
+                "data-minimum-input-length": 0,
+                "data-ajax--url": ac_url,
+                "data-ajax--cache": "true",
+                "data-ajax--type": "GET",
+                "data-placeholder": "No WBS / billing code",
+                "data-allow-clear": "true",
+                "data-width": "100%",
+            },
+        )
+        self.fields["billing_code"].label = False
         self.fields["name"].required = True
         self.fields["start_date"].required = True
         self.fields["total_days"].required = True
@@ -3423,6 +3471,7 @@ class ClientFrameworkForm(forms.ModelForm):
             "total_days",
             "allow_over_allocation",
             "closed",
+            "billing_code",
         ]
 
 

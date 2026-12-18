@@ -25,7 +25,7 @@ phases:
 **Cancelled**, **Postponed**, **Deleted** and **Archived** are closed statuses:
 
 - Cancelling, postponing or deleting a phase deletes its scheduled timeslots.
-- A closed phase can't be cancelled or postponed again. In particular, a cancelled, deleted or archived phase can no longer be "revived" by postponing it and then moving it back to *Pending Scheduling*. Only a **Postponed** phase can return to *Pending Scheduling*.
+- A closed phase can't be cancelled or postponed again. In particular, a cancelled, deleted or archived phase can no longer be "revived" by postponing it and then moving it back to *Pending Scheduling*. Only a **Postponed** phase can return to *Pending Scheduling*. A **Cancelled** phase can be brought back with **Reinstate Phase** (below).
 - Closed phases can't take new scheduler bookings, and slots can't be moved onto them (see [Booking & Validation](../../scheduling/validation.md)).
 - Only phases from **Pending Scheduling** to the end of QA can take new bookings. Completed and Delivered phases are locked in the scheduler too; a Draft phase's existing (pencilled-in) bookings show an hourglass and can still be moved until the scope is signed off.
 
@@ -40,6 +40,17 @@ up on the dashboard and in the QA/delivery queues again. Once the phase is
 delivered again, the job completes automatically as usual.
 
 Phases on Lost, Deleted or Archived jobs can't be reopened.
+
+## Reinstating a cancelled phase
+
+**Cancelled** phases show a **Reinstate Phase** button (anyone who can update
+the job). It asks for a **reason**, recorded in the phase's Activity log. The
+phase comes back as **Draft**, or goes straight on to **Pending Scheduling** if
+the job's scope is already signed off. Its bookings were removed when it was
+cancelled, so it needs scheduling again.
+
+A phase on a **Lost** job can't be reinstated on its own: reinstate the job,
+which brings back the phases cancelled when it was lost.
 
 ## The job's status matters too
 

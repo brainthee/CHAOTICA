@@ -1,4 +1,4 @@
-from django.http import JsonResponse
+from django.http import HttpResponseForbidden, JsonResponse
 from django.template import loader
 from ..models import Contact, Phase, Job
 from ..enums import PhaseStatuses
@@ -17,6 +17,13 @@ logger = logging.getLogger(__name__)
 
 
 def _process_assign_user(request, obj, prop, multiple=False, users=None):
+    if getattr(obj, "is_dead_end", False):
+        # Lost/cancelled/deleted/archived work: no assigning people to it.
+        return HttpResponseForbidden(
+            "People can't be assigned to a {} that is {}.".format(
+                obj._meta.verbose_name, obj.get_status_display().lower()
+            )
+        )
     data = dict()
     help_text = ""
     if users is None:

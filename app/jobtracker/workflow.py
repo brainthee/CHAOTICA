@@ -57,6 +57,13 @@ JOB_TRANSITIONS = {
             needs_reason=True,
             icon="fa-solid fa-rotate-left",
         ),
+        Transition(
+            "to_reinstate",
+            "Reinstate Job",
+            "warning",
+            needs_reason=True,
+            icon="fa-solid fa-rotate-left",
+        ),
         Transition("to_lost", "Close as Lost", "warning", menu=True),
         Transition("to_delete", "Delete Job", "danger", menu=True),
     )
@@ -80,6 +87,13 @@ PHASE_TRANSITIONS = {
         Transition(
             "to_reopen",
             "Reopen Phase",
+            "warning",
+            needs_reason=True,
+            icon="fa-solid fa-rotate-left",
+        ),
+        Transition(
+            "to_reinstate",
+            "Reinstate Phase",
             "warning",
             needs_reason=True,
             icon="fa-solid fa-rotate-left",
@@ -165,9 +179,10 @@ def _ready(obj, name):
 
 def can_reach(obj, target):
     """Whether the FSM lets ``obj`` move to status ``target`` now by a forward
-    transition (reopening is its own action)."""
+    transition (reopening and reinstating are their own actions)."""
     return any(
-        t.target == target and t.name not in ("to_reopen", "to_reopen_for_phase")
+        t.target == target
+        and t.name not in ("to_reopen", "to_reopen_for_phase", "to_reinstate")
         for t in obj.get_available_status_transitions()
     )
 

@@ -58,6 +58,8 @@ Each job contains:
    - **Deputy Account Manager**: Backup contact (optional)
    - **Project Lead**: Technical lead for the job
 
+   People can't be assigned to a job that is **Lost**, **Deleted** or **Archived**, or to a phase that is **Cancelled**, **Deleted** or **Archived**. Their assign links are hidden and unfilled roles show a dash. A **Postponed** phase can still be assigned.
+
 ## Job Status Workflow
 
 Jobs follow a strict status workflow with defined transitions:

@@ -59,14 +59,20 @@ For example, with the setting on and *Incident Response* offered by the IR
 unit, only IR jobs can pick IR services; pentest units that haven't been set
 up keep seeing all the other services.
 
-## Jobs tab
+## Phases tab
 
-The **Jobs** tab summarises the phases that use the service, then lists them.
+The **Phases** tab summarises the phases that use the service, then lists them.
 Everything on the tab covers only phases on jobs **you can see**, so the counts
 always match the lists.
 
-**Summary cards:** total phases, Active, Upcoming, Completed, and total allocated
-hours, plus the **Top Clients** and **Top Units** by number of phases.
+**Summary cards:** total phases, Active, Upcoming, Completed, and total scoped
+**days**, plus the **Top Clients** and **Top Units** by number of phases with
+their delivery days. Effort is shown in days (at the default day length); hover
+a figure to see the hours.
+
+Each list shows the phase's **full ID** (e.g. *5557-4*), its client, lead,
+author, dates, **scoped days** (hover for hours; the column sorts by hours) and
+status.
 
 **Phase lists**, one per pill:
 

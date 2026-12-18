@@ -26,8 +26,10 @@ Coverage includes:
   changes, and global-role (group) membership changes.
 - **Finance** — billing-code changes, per-user cost/rate changes, and job
   charge-code assignments.
-- **Configuration** — services, skills, teams, org units, qualifications,
-  email templates, report definitions/schedules and notification rules.
+- **Configuration** — services (including their owners, required/desired
+  skills and qualifications, and skill requirement groups), scoping templates,
+  fields and macros, skills, teams, org units, qualifications, email templates,
+  report definitions/schedules and notification rules.
 - **Workflow** — leave request approve / decline / cancel, and the existing
   job/phase lifecycle transitions.
 - **Schedule** — every timeslot change (create / update / delete) across **all**
@@ -47,6 +49,13 @@ Coverage includes:
 Job, Phase, Project, Client, Organisational Unit, Service, Skill, Team, Billing
 Code and Report detail pages each carry an **Activity** tab (or card) showing
 that object's history, newest first.
+
+Changes are shown readably: a changed link shows the old and new names (e.g.
+*Category: Web → Infrastructure*), choices show their labels, long text is
+shortened, and added/removed list entries (skills, owners…) are named. A
+service's Activity tab also includes changes to its skill requirement groups and
+to its scoping template and that template's fields. A template shared by several
+services shows on each of them.
 
 Visibility follows the object's own permissions — if you can view the object you
 can see its activity. **Sensitive rows** (authentication, security and finance
@@ -92,7 +101,9 @@ record_audit(
   propagated.
 - To add a plain model to automatic create/update/delete auditing, add one line
   to `_AUDITED_MODELS` in `chaotica_utils/signals.py`; for a relation, add to
-  `_AUDITED_M2M`.
+  `_AUDITED_M2M`. A child row that should appear on its parent's page (e.g. a
+  service's skill requirement group) goes in `_AUDIT_PARENTS` too: its events
+  are then recorded against the parent.
 - `log_system_activity(obj, msg, ...)` accepts optional `category` / `verb`
   overrides. Callers that know an event's domain should set them so the Activity
   Log's category filter finds it — e.g. `TimeSlot.save()`/`delete()` pass

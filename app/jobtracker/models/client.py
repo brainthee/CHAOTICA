@@ -299,10 +299,100 @@ class FrameworkAgreement(models.Model):
     total_days = models.IntegerField("Total Days")
     allow_over_allocation = models.BooleanField("Allow Over Allocation", default=True)
     closed = models.BooleanField("Closed", default=False)
+    billing_code = models.ForeignKey(
+        "BillingCode",
+        verbose_name="WBS / Billing Code",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="framework_agreements",
+        help_text="Copied onto every job assigned to this framework.",
+    )
 
     class Meta:
         ordering = [Lower("name")]
         unique_together = ["client", "name"]
+
+    # What happens to the previous code on the jobs when the code changes.
+    PREVIOUS_CODE_KEEP = "keep"
+    PREVIOUS_CODE_CLOSE = "close"
+    PREVIOUS_CODE_REPLACE = "replace"
+    PREVIOUS_CODE_CHOICES = (
+        (PREVIOUS_CODE_CLOSE, "End it yesterday: the new code applies from today"),
+        (PREVIOUS_CODE_KEEP, "Leave it on the jobs as well as the new code"),
+        (PREVIOUS_CODE_REPLACE, "Take it off the jobs: the new code applies throughout"),
+    )
+
+    def apply_billing_code(self, job, user=None, start_date=None):
+        """Copy this framework's billing code onto ``job``.
+
+        Adds a :class:`BillingCodeAssignment` (undated, or from
+        ``start_date``) unless the job already carries the code. Returns
+        True when one was created.
+        """
+        from .financial import BillingCodeAssignment
+
+        if not self.billing_code_id:
+            return False
+        if job.billing_code_assignments.filter(code_id=self.billing_code_id).exists():
+            return False
+        BillingCodeAssignment.objects.create(
+            code_id=self.billing_code_id, job=job, created_by=user, start_date=start_date
+        )
+        return True
+
+    @staticmethod
+    def _retire_code(job, code_id, how, today):
+        """End (``close``) or remove (``replace``) ``code_id`` on ``job``."""
+        from .financial import BillingCodeAssignment
+
+        yesterday = today - timedelta(days=1)
+        for assignment in BillingCodeAssignment.objects.filter(job=job, code_id=code_id):
+            if how == FrameworkAgreement.PREVIOUS_CODE_REPLACE or (
+                assignment.start_date and assignment.start_date > yesterday
+            ):
+                assignment.delete()
+            elif assignment.end_date is None or assignment.end_date > yesterday:
+                assignment.end_date = yesterday
+                assignment.save()
+
+    def apply_billing_code_to_jobs(
+        self, user=None, previous_code_id=None, previous=PREVIOUS_CODE_KEEP, can_update=None
+    ):
+        """Copy the billing code onto every live job on this framework.
+
+        Lost, deleted and archived jobs are left alone, as are jobs
+        ``can_update(job)`` refuses. When the code replaces
+        ``previous_code_id``, ``previous`` says what happens to that code on
+        the jobs (see ``PREVIOUS_CODE_CHOICES``); when it's closed, the new
+        code starts today. Returns ``(jobs_changed, jobs_skipped)``.
+        """
+        from ..enums import JobStatuses
+
+        today = timezone.localdate()
+        retire = bool(previous_code_id) and previous != self.PREVIOUS_CODE_KEEP
+        start = today if retire and previous == self.PREVIOUS_CODE_CLOSE else None
+        changed = skipped = 0
+        for job in self.associated_jobs.exclude(status__in=JobStatuses.CLOSED_STATUSES):
+            if can_update is not None and not can_update(job):
+                skipped += 1
+                continue
+            touched = False
+            if retire and job.billing_code_assignments.filter(code_id=previous_code_id).exists():
+                self._retire_code(job, previous_code_id, previous, today)
+                touched = True
+            if self.apply_billing_code(job, user, start_date=start):
+                touched = True
+            changed += touched
+        return changed, skipped
+
+    @staticmethod
+    def open_q(on_date=None):
+        """Q for frameworks that can take new jobs: not closed and not ended."""
+        on_date = on_date or timezone.localdate()
+        return models.Q(closed=False) & (
+            models.Q(end_date__isnull=True) | models.Q(end_date__gte=on_date)
+        )
 
     def get_absolute_url(self):
         return reverse(

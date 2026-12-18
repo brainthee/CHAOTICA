@@ -20,14 +20,14 @@
             {% endif %}
          
             <h5>
-            {% if job.account_manager %}{{ job.account_manager }}{% else %}None Assigned{% endif %}
+            {% if job.account_manager %}{{ job.account_manager }}{% elif job.is_dead_end %}&mdash;{% else %}None Assigned{% endif %}
             </h5>
 
-            <a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
+            {% if job.is_dead_end %}<span>Manager</span>{% else %}<a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
                data-url="{% url 'assign_job_field' job.slug 'account_manager' %}" href="#!">
                Manager
                <span class="fa-solid fa-caret-down text-800 fs-9 ms-2"></span>
-            </a>
+            </a>{% endif %}
          </div>
       </div>
 
@@ -49,13 +49,13 @@
             {% endif %}
 
             <h5>
-            {% if job.dep_account_manager %}{{ job.dep_account_manager }}{% else %}None Assigned{% endif %}
+            {% if job.dep_account_manager %}{{ job.dep_account_manager }}{% elif job.is_dead_end %}&mdash;{% else %}None Assigned{% endif %}
             </h5>
-            <a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
+            {% if job.is_dead_end %}<span>Deputy Manager</span>{% else %}<a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
                data-url="{% url 'assign_job_field' job.slug 'dep_account_manager' %}" href="#!">
                Deputy Manager
                <span class="fa-solid fa-caret-down text-800 fs-9 ms-2"></span>
-            </a>
+            </a>{% endif %}
          </div>
       </div>
    </div>
@@ -94,14 +94,14 @@
                </div>
                
                <h5>
-               None Assigned
+               {% if job.is_dead_end %}&mdash;{% else %}None Assigned{% endif %}
                </h5>
             {% endif %}
-            <a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
+            {% if job.is_dead_end %}<span>Scoped By</span>{% else %}<a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
                data-url="{% url 'assign_job_field' job.slug 'scoped_by' %}" href="#!">
                Scoped By
                <span class="fa-solid fa-caret-down text-800 fs-9 ms-2"></span>
-            </a>
+            </a>{% endif %}
          </div>
       </div>
 
@@ -123,7 +123,7 @@
             {% endif %}
          
             <h5>
-            {% if job.scoped_signed_off_by %}{{ job.scoped_signed_off_by }}{% else %}None Assigned{% endif %}
+            {% if job.scoped_signed_off_by %}{{ job.scoped_signed_off_by }}{% elif job.is_dead_end %}&mdash;{% else %}None Assigned{% endif %}
             </h5>
             <a class="text-800 dropdown-toggle text-decoration-none dropdown-caret-none" href="#!">
                Signed Off Scope

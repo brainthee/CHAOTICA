@@ -1,0 +1,24 @@
+{% comment %}
+A range tool's plan: each booking or comment and what it becomes. ``plan`` is
+a list of rows from _plan_rows (times already in the person's own timezone);
+no pieces means it is removed.
+{% endcomment %}
+<ul class="fs-9 mb-3">
+  {% for row in plan %}
+    <li>
+      {{ row.item }}
+      <span class="text-body-tertiary">({{ row.user }}{% if row.tz %}, times in {{ row.tz }}{% endif %})</span>
+      <br><span class="text-body-tertiary">{{ row.was }}</span>
+      {% if row.pieces %}
+        &rarr;
+        {% for piece in row.pieces %}
+          <span class="badge badge-phoenix badge-phoenix-info">{{ piece }}</span>
+        {% endfor %}
+      {% else %}
+        &rarr; <span class="badge badge-phoenix badge-phoenix-danger">removed</span>
+      {% endif %}
+    </li>
+  {% empty %}
+    <li><span class="badge badge-phoenix badge-phoenix-secondary">None</span></li>
+  {% endfor %}
+</ul>

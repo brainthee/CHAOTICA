@@ -500,6 +500,14 @@ class JobStatuses:
 
     # Jobs that are closed for work: their phases can't progress or be booked.
     CLOSED_STATUSES = [LOST, DELETED, ARCHIVED]
+    # Before the scope is signed off: phases stay Draft until then.
+    SCOPING_STATUSES = [
+        DRAFT,
+        PENDING_SCOPE,
+        SCOPING,
+        SCOPING_ADDITIONAL_INFO_REQUIRED,
+        PENDING_SCOPING_SIGNOFF,
+    ]
 
     BS_COLOURS = (
         (DRAFT, "secondary"),
@@ -845,6 +853,8 @@ class PhaseStatuses:
         (ARCHIVED, []),
     )
 
+    # Finished for good: nobody can be assigned (POSTPONED can come back).
+    DEAD_END_STATUSES = [CANCELLED, DELETED, ARCHIVED]
     INACTIVE_STATUSES = [
         CANCELLED,
         POSTPONED,

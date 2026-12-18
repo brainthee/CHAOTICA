@@ -1052,10 +1052,22 @@
     var who = (ctxCtx.userIds.length > 1)
       ? 'batch_users=' + ctxCtx.userIds.join(',')
       : 'resource_id=' + parseInt(ctxCtx.userIds[0], 10);
+    // The range tools also get the days clicked, so each person's own days
+    // are cleared/tidied whatever their timezone.
+    var days = (key === 'clear' || key === 'tidy')
+      ? '&first_day=' + ctxCtx.firstDay + '&last_day=' + ctxCtx.lastDay
+      : '';
     loadModalForm(url + '?' + who +
           '&start=' + encodeURIComponent(ctxCtx.startISO) +
           '&end=' + encodeURIComponent(ctxCtx.endISO) +
-          createExtraParams);
+          days + createExtraParams);
+  }
+
+  // A Date's calendar day in the viewer's timezone, as YYYY-MM-DD.
+  function localDay(d) {
+    d = new Date(d);
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
 
   // Exposed for the Scheduling Assistant: open the phase booking modal prefilled
@@ -1094,6 +1106,7 @@
           assign_internal: { name: 'Assign internal', icon: 'fas fa-briefcase fs-8 me-2' },
           add_comment: { name: 'Add comment', icon: 'fas fa-comment fs-8 me-2' },
           sep1: '---------',
+          tidy: { name: 'Tidy up range', icon: 'fas fa-broom fs-8 me-2' },
           clear: { name: 'Clear range', icon: 'fas fa-eraser fs-8 me-2' }
         }
       };
@@ -1107,7 +1120,9 @@
   // ctxCtx.userIds is the ordered list of selected resources (1 for a single row).
   function openMenuAt(userIds, startDate, endDate, pageX, pageY) {
     var r = snapRange(userIds[0], startDate, endDate);
-    ctxCtx = { userIds: userIds, startISO: r.start, endISO: r.end, pageX: pageX, pageY: pageY };
+    ctxCtx = { userIds: userIds, startISO: r.start, endISO: r.end,
+               firstDay: localDay(startDate), lastDay: localDay(endDate || startDate),
+               pageX: pageX, pageY: pageY };
     $('#vis-timeline').contextMenu({ x: pageX, y: pageY });
   }
 
@@ -1441,7 +1456,13 @@
             data: { clear_type: clearType, clear_id: clearId, csrfmiddlewaretoken: csrf },
             success: function (data) {
               if (data.form_is_valid) {
-                Swal.fire('Cleared', data.deleted + ' timeslot' + (data.deleted !== 1 ? 's' : '') + ' removed.', 'success');
+                var cleared = $('<div>').text(data.deleted + ' timeslot' + (data.deleted !== 1 ? 's' : '') + ' removed.');
+                if (data.date_changes && data.date_changes.length) {
+                  var ul = $('<ul class="text-start fs-9 mt-3 mb-0">');
+                  data.date_changes.forEach(function (line) { ul.append($('<li>').text(line)); });
+                  cleared.append($('<p class="fs-9 mt-3 mb-0 fw-semibold text-start">').text('Phase dates updated:'), ul);
+                }
+                Swal.fire({title: 'Cleared', html: cleared[0], icon: 'success'});
                 loadSlots(); loadMembers(); refreshCards();
               } else { Swal.fire('Error', 'Something went wrong.', 'error'); }
             }

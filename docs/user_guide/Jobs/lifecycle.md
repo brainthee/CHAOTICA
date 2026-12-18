@@ -23,6 +23,17 @@ normal. It deliberately goes to Scoping rather than In Progress: with every
 existing phase still finished, the auto-complete task would otherwise close the
 job again straight away.
 
+## Reinstating a lost job
+
+**Lost** jobs show a **Reinstate Job** button (anyone who can update the job).
+It asks for a **reason** (recorded in the Activity log) and moves the job back
+to **Scoping**. The phases that were cancelled when the job was lost come back
+as **Draft**. Phases cancelled earlier or later, for their own reasons, stay cancelled,
+and delivered phases are left alone. Losing a job removed its phases' bookings,
+so sign the scope off again and reschedule the reinstated phases.
+
+Deleted and Archived jobs can't be reinstated.
+
 New phases can't be added to (or cloned onto) a job that is Completed, Lost,
 Deleted or Archived, or before scoping has started — reopen it first. This
 stops new work hiding behind a Completed job, where it wouldn't appear on the

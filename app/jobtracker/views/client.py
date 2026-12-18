@@ -558,7 +558,40 @@ class ClientFrameworkCreateView(
             kwargs["client"] = get_object_or_404(
                 Client, slug=self.kwargs["client_slug"]
             )
+        kwargs["user"] = self.request.user
         return kwargs
+
+
+def _apply_framework_code(request, framework, previous_code_id=None, previous=None):
+    """Copy a framework's billing code onto the live jobs the editor may
+    update (dealing with the code it replaces as asked) and say so."""
+    from ..policy import PolicyContext
+
+    policy = PolicyContext(request.user)
+    changed, skipped = framework.apply_billing_code_to_jobs(
+        request.user,
+        previous_code_id=previous_code_id,
+        previous=previous or FrameworkAgreement.PREVIOUS_CODE_KEEP,
+        can_update=lambda job: policy.can("job.update", job),
+    )
+    if changed:
+        messages.info(
+            request,
+            "Updated the WBS on {} job{} on this framework.".format(
+                changed, "" if changed == 1 else "s"
+            ),
+        )
+    if skipped:
+        messages.warning(
+            request,
+            "{} job{} on this framework {} left as {} (you can't edit {}).".format(
+                skipped,
+                "" if skipped == 1 else "s",
+                "was" if skipped == 1 else "were",
+                "it was" if skipped == 1 else "they were",
+                "it" if skipped == 1 else "them",
+            ),
+        )
 
 
 class ClientFrameworkUpdateView(
@@ -570,6 +603,23 @@ class ClientFrameworkUpdateView(
     permission_required = "jobtracker.change_frameworkagreement"
     accept_global_perms = True
     return_403 = True
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+    def form_valid(self, form):
+        previous_code_id = form.initial.get("billing_code")
+        response = super().form_valid(form)
+        if "billing_code" in form.changed_data:
+            _apply_framework_code(
+                self.request,
+                self.object,
+                previous_code_id=previous_code_id,
+                previous=form.cleaned_data.get("previous_code"),
+            )
+        return response
 
 
 class ClientFrameworkDeleteView(

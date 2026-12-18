@@ -15,12 +15,23 @@ Framework agreements are created from the client detail page under the Framework
 | `total_days` | The total day budget for the agreement |
 | `allow_over_allocation` | Whether scheduling beyond the budget is permitted (default: yes) |
 | `closed` | Whether the agreement is closed to new scheduling (default: no) |
+| `billing_code` | WBS / billing code for the agreement (optional). Copied onto the jobs assigned to it |
 
 ## Associating Jobs
 
 Jobs have an optional `associated_framework` field. When a job is linked to a framework agreement, all delivery time slots scheduled against that job's phases count toward the framework's day budget.
 
-To associate a job with a framework, set the framework field when creating or editing the job.
+To associate a job with a framework, use the framework field's edit button on the job page. Only **open** frameworks are offered: closed ones, and ones whose end date has passed, are hidden. A job that is already on a closed framework keeps it.
+
+### WBS / billing code
+
+If the framework has a WBS / billing code, assigning a job to the framework adds that code to the job's billing codes (undated, so it covers the whole job). Its phases then inherit it as usual. Setting or changing the framework's code later adds it to every job already on the framework, except Lost, Deleted and Archived ones and jobs you can't edit (you're told how many were skipped). A job that already has the code isn't given a duplicate. The codes you can pick are the client's open codes, and internal codes, that you can see.
+
+When you **change** an existing code, choose what happens to the old one on those jobs:
+
+- **End it yesterday** (the default): the old code stays for past work, and the new one applies from today.
+- **Leave it on the jobs**: both codes apply, so hours are split between them.
+- **Take it off the jobs**: the old code is removed and the new one applies to the whole job. Moving a job to another framework, or removing the framework, does **not** remove the old code: remove it under the job's **Billing Codes** if it no longer applies.
 
 ## Budget Tracking
 

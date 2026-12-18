@@ -135,6 +135,7 @@
                   </button></li>
                 </ul>
               </div>
+              {% if not phase.is_dead_end %}
               <button type="button" class="btn btn-sm btn-phoenix-secondary js-assistant-assign"
                       data-user="{{ c.user.pk }}" data-label="Lead"
                       data-url="{% url 'assign_phase_field' phase.job.slug phase.slug 'project_lead' %}">
@@ -145,6 +146,7 @@
                       data-url="{% url 'assign_phase_field' phase.job.slug phase.slug 'report_author' %}">
                 Author
               </button>
+              {% endif %}
             </div>
           {% endif %}
         </div>

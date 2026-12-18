@@ -201,10 +201,13 @@ def audit_status(target, old, new, *, message="", category=None, **kwargs):
 # --- Diff helper --------------------------------------------------------------
 
 
-def diff_model(old_instance, new_instance, fields=None):
+def diff_model(old_instance, new_instance, fields=None, readable=False):
     """Return a diff-only dict ``{field: [old, new]}`` of changed concrete fields.
 
     FK fields are compared by their raw ``*_id`` value (JSON-serialisable).
+    With ``readable`` the stored values are what a person reads instead: the
+    related object's name for FKs, the label for choice fields, and long text
+    shortened.
     """
     if old_instance is None or new_instance is None:
         return {}
@@ -216,8 +219,63 @@ def diff_model(old_instance, new_instance, fields=None):
         old_value = getattr(old_instance, attname, None)
         new_value = getattr(new_instance, attname, None)
         if old_value != new_value:
-            changes[field.name] = [_jsonify(old_value), _jsonify(new_value)]
+            if readable:
+                label = str(field.verbose_name)
+                label = label[:1].upper() + label[1:]
+                if isinstance(old_value, (dict, list)) or isinstance(new_value, (dict, list)):
+                    changes[label] = _readable_json(old_value, new_value)
+                else:
+                    changes[label] = [
+                        _readable(old_instance, field),
+                        _readable(new_instance, field),
+                    ]
+            else:
+                changes[field.name] = [_jsonify(old_value), _jsonify(new_value)]
     return changes
+
+
+_READABLE_TEXT_LIMIT = 120
+
+
+def _readable(instance, field):
+    """A field's value as a person would read it (JSON-safe)."""
+    value = getattr(instance, field.attname, None)
+    if value is None:
+        return None
+    if field.is_relation:
+        try:
+            return str(getattr(instance, field.name))
+        except Exception:  # dangling FK
+            return _jsonify(value)
+    if field.choices:
+        return str(dict(field.flatchoices).get(value, value))
+    if isinstance(value, str):
+        from django.utils.html import strip_tags
+
+        text = " ".join(strip_tags(value).split())
+        if len(text) > _READABLE_TEXT_LIMIT:
+            text = text[: _READABLE_TEXT_LIMIT - 1] + "\u2026"
+        return text
+    return _jsonify(value)
+
+
+def _readable_json(old, new):
+    """``[old, new]`` for a JSON field: its size, and for a dict which keys
+    changed (the values themselves can be large)."""
+
+    def size(value):
+        if value in (None, "", {}, []):
+            return None
+        n = len(value) if isinstance(value, (dict, list)) else 1
+        return "{} item{}".format(n, "" if n == 1 else "s")
+
+    after = size(new)
+    if isinstance(old, dict) and isinstance(new, dict):
+        keys = sorted(str(k) for k in set(old) | set(new) if old.get(k) != new.get(k))
+        if keys:
+            shown = ", ".join(keys[:8]) + (", \u2026" if len(keys) > 8 else "")
+            after = "{} (changed: {})".format(after or "empty", shown)
+    return [size(old), after]
 
 
 def _jsonify(value):
@@ -308,6 +366,24 @@ def object_audit_events(obj, limit=200):
     ]
 
 
+def audit_events_for_many(objs, viewer, limit=200):
+    """Like :func:`audit_events_for`, merged across several objects."""
+    from django.contrib.contenttypes.models import ContentType
+    from django.db.models import Q
+    from .models import AuditEvent, SENSITIVE_CATEGORIES
+
+    match = Q(pk__in=[])
+    for obj in objs:
+        if obj is None:
+            continue
+        ct = ContentType.objects.get_for_model(obj.__class__)
+        match |= Q(target_content_type=ct, target_id=str(obj.pk))
+    qs = AuditEvent.objects.filter(match).select_related("actor")
+    if not user_is_global_admin(viewer):
+        qs = qs.exclude(category__in=SENSITIVE_CATEGORIES)
+    return qs[:limit]
+
+
 def audit_events_for(obj, viewer, limit=200):
     """Permission-scoped AuditEvents for ``obj``, newest first.
 
@@ -318,7 +394,9 @@ def audit_events_for(obj, viewer, limit=200):
     from .models import AuditEvent, SENSITIVE_CATEGORIES
 
     ct = ContentType.objects.get_for_model(obj.__class__)
-    qs = AuditEvent.objects.filter(target_content_type=ct, target_id=str(obj.pk))
+    qs = AuditEvent.objects.filter(
+        target_content_type=ct, target_id=str(obj.pk)
+    ).select_related("actor")
     if not user_is_global_admin(viewer):
         qs = qs.exclude(category__in=SENSITIVE_CATEGORIES)
     return qs[:limit]

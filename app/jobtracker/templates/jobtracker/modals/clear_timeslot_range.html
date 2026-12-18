@@ -1,6 +1,6 @@
 {% load widget_tweaks %}
 {% load crispy_forms_tags %}
-<div class="modal-dialog modal- modal-dialog-centered modal-" role="document">
+<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
   <div class="modal-content">
     <form method="post" action="{{ request.get_full_path }}" class="js-submit-modal-form">
       {% csrf_token %}
@@ -17,23 +17,26 @@
         {% endif %}
 
         <p>
-          <span class="badge badge-phoenix badge-phoenix-primary">{{ start }}</span> to <span class="badge badge-phoenix badge-phoenix-primary">{{ end }}</span>
+          <span class="badge badge-phoenix badge-phoenix-primary">{{ start|date:"D j M Y" }}</span> to <span class="badge badge-phoenix badge-phoenix-primary">{{ end|date:"D j M Y" }}</span>
+          <span class="fs-9 text-body-tertiary">(whole days, in each person's own timezone)</span>
         </p>
 
-        <p>
-          This will modify the overlapping slots:
-          <ul>
-            {% for timeslot in timeslots %}
-              <li>{{ timeslot }}</li>
-              {% empty %}
-              <li><span class="badge badge-phoenix badge-phoenix-secondary">None</span></li>
-            {% endfor %}
-          </ul>
-        </p>
+        <p class="mb-1">Bookings:</p>
+        {% include 'partials/scheduler/range_plan.html' with plan=timeslots %}
         {% if rm_managed_count %}
           <p class="text-body-secondary fs-9">
             <span class="badge badge-phoenix badge-phoenix-info">Managed in RM</span>
             {{ rm_managed_count }} slot{{ rm_managed_count|pluralize }} from Resource Manager will be kept &ndash; change {{ rm_managed_count|pluralize:"it,them" }} in RM.
+          </p>
+        {% endif %}
+        {% if leave_count %}
+          <p class="text-body-secondary fs-9">
+            {{ leave_count }} leave booking{{ leave_count|pluralize }} will be kept &ndash; change leave through its leave request.
+          </p>
+        {% endif %}
+        {% if locked_count %}
+          <p class="text-body-secondary fs-9">
+            {{ locked_count }} booking{{ locked_count|pluralize }} on finished or closed phases will be kept.
           </p>
         {% endif %}
         {% if not_schedulable_count %}
@@ -42,25 +45,26 @@
           </p>
         {% endif %}
 
-        <p>
-          This will modify the overlapping comments:
-          <ul>
-            {% for comment in comments %}
-              <li>{{ comment }}</li>
-              {% empty %}
-              <li><span class="badge badge-phoenix badge-phoenix-secondary">None</span></li>
-            {% endfor %}
-          </ul>
-        </p>
+        {% if comment_plan or hidden_comment_count %}
+          <p class="mb-1">Comments:</p>
+          {% include 'partials/scheduler/range_plan.html' with plan=comment_plan %}
+        {% endif %}
         {% if hidden_comment_count %}
           <p class="text-body-secondary fs-9">
             {{ hidden_comment_count }} comment{{ hidden_comment_count|pluralize }} from another team will be kept.
           </p>
         {% endif %}
+        {% if plan %}
+          <p class="fs-9 text-body-tertiary mb-0">You can undo this from the schedule history.</p>
+        {% else %}
+          <div class="alert alert-phoenix-secondary fs-9 mb-0">Nothing to clear in this range.</div>
+        {% endif %}
       </div>
       <div class="modal-footer">
         <input type="hidden" name="user_action" value="" />
-        <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-phoenix-warning mb-0">Clear Range</button>
+        {% if plan %}
+          <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-phoenix-warning mb-0">Clear Range</button>
+        {% endif %}
         <button type="button" class="btn btn-light shadow-none mb-0" data-bs-dismiss="modal">Close</button>
       </div>
     </form>

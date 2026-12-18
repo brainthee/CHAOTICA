@@ -90,9 +90,38 @@ Edits, drags and resizes run the **same overlap check as booking**: landing on s
 !!! info "Managed in RM"
     For people whose schedule comes from Resource Manager (RM), imported bookings and leave carry an **RM** badge and a lock. RM is the source of truth for them, so they can't be edited, moved or deleted here (the backend refuses it with "Managed in RM — change it there"). Change them in RM; the next sync updates CHAOTICA.
 
+!!! info "Phase dates follow the schedule"
+    A phase's start, Tech QA, Pres QA and delivery dates are worked out from its delivery and reporting slots. They update whenever a slot is booked, moved or **deleted** (including clearing a range or a job/phase schedule). After a delete, a message lists each phase whose dates changed, e.g. *5557-4: Tech QA Fri 9 Jan 2026 → Wed 7 Jan 2026*. Dates someone has set by hand on the phase aren't overridden.
+
 ## Clearing a range
 
-The right‑click **Clear range** (and the sidebar **Clear** tool on job/phase pages) shows a confirmation listing exactly what will be removed before anything is deleted. On job/phase pages you can also clear by **all / a specific user / a specific role**. Slots managed in RM are kept, and the confirmation says how many. Bookings on work you can't schedule (another unit's job someone is borrowed for) are kept too, and counted in the confirmation. With unit silos on, so are comments written under another silo: they aren't listed, only counted ("comments from another team will be kept"). Slots and comments for someone in no unit, or on a project with no unit, need a site-wide scheduler.
+The right‑click **Clear range** removes **whole days** from the selected people's schedules: the days you selected, in each person's own timezone. Before anything changes, the confirmation lists every booking and comment it affects and **exactly what each becomes**:
+
+- A booking inside the range is removed.
+- A booking that runs past the range is **trimmed**, not deleted. The piece before ends at the close of the person's last working day before the range, and the piece after starts on their next working day, so leftover pieces never start or end on a weekend or public holiday. Pieces shorter than 15 minutes are dropped. A leftover piece with no working time in it (the Saturday of a booking running Monday to Saturday when you clear Monday to Friday) is kept as it was, since it's outside the days you cleared. Times are shown in each person's own timezone, which is named when it isn't yours.
+- If a booking changes between opening the confirmation and confirming (or the confirmation is sent twice), it's left alone and you're told how many were cleared.
+- On a job or phase schedule page only that job's or phase's bookings are cleared (trimmed the same way) and comments are left alone.
+
+These are always **kept**, and the confirmation says how many:
+
+- **Leave**: change it through its leave request. Leave can't be deleted from the scheduler at all, because that would delete the leave request too.
+- Slots managed in RM.
+- Bookings on **finished or closed phases** (Completed, Delivered, Cancelled…, or on a closed job).
+- Bookings on work you can't schedule (another unit's job someone is borrowed for). With unit silos on, so are comments written under another silo: they aren't listed, only counted ("comments from another team will be kept").
+
+Slots and comments for someone in no unit, or on a project with no unit, need a site-wide scheduler. A clear is one entry in the schedule history, and **Undo** puts everything back as it was. Phase dates are recalculated afterwards (see above). The sidebar **Clear** tool on job/phase pages (all / a specific user / a specific role) still removes whole bookings.
+
+## Tidying up a range
+
+The right‑click **Tidy up range** cleans up the selected people's bookings over the selected days. It splits each booking so it doesn't cover:
+
+- days the person doesn't work: weekends, or whatever days their unit doesn't work;
+- public holidays (their country's, plus global ones);
+- time they're on **leave** or otherwise unavailable (any non-working slot, including half days).
+
+For example, a booking from Monday to the following Friday becomes two bookings, Monday–Friday and Monday–Friday. A booking with a day's leave in the middle is split either side of it, and one with a morning off resumes at lunchtime. Leftover pieces keep to working hours, and only the days in the range are changed.
+
+The confirmation shows exactly what each booking becomes before anything changes, or says there's nothing to tidy. Leave itself, RM-managed slots, bookings on finished or closed phases, and bookings on work you can't schedule are never changed. On a job or phase schedule page only that job's or phase's bookings are tidied. It is one entry in the schedule history, so **Undo** puts it all back, and phase dates are recalculated afterwards.
 
 ## Management tools (job & phase schedules)
 

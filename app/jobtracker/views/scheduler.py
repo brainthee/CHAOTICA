@@ -51,11 +51,13 @@ from ..utils import (
     viewable_schedule_user_pks,
     user_has_unit_perms,
 )
-from .. import schedule_history
+from .. import schedule_history, schedule_tidy
+from django.template.defaultfilters import pluralize
 import logging
 from django.contrib.auth.decorators import login_required
 from chaotica_utils.utils import (
     clean_int,
+    clean_date,
     clean_datetime,
     clean_fullcalendar_datetime,
     datetime_startofday,
@@ -1637,15 +1639,226 @@ def create_scheduler_comment(request):
     return JsonResponse(data)
 
 
+def _range_days(request, user, start, end):
+    """The selected scheduler range as ``(first_day, last_day)``.
+
+    The timeline sends the days that were clicked (``first_day`` /
+    ``last_day``, in the viewer's calendar) and those days are used for
+    everyone. Without them the days are read from the ``start``/``end``
+    instants in ``user``'s own timezone."""
+    first = clean_date(request.GET.get("first_day"))
+    last = clean_date(request.GET.get("last_day"))
+    if first is None or last is None:
+        first = schedule_tidy.local_day(user, start)
+        last = schedule_tidy.local_day(user, end)
+    return (first, last) if first <= last else (last, first)
+
+
+def _range_scope(request):
+    """Phases a job/phase-scoped schedule page restricts a range tool to."""
+    job_id = clean_int(request.GET.get("job") or request.POST.get("job"))
+    phase_id = clean_int(request.GET.get("phase") or request.POST.get("phase"))
+    if phase_id:
+        return Phase.objects.filter(pk=phase_id)
+    if job_id:
+        return Phase.objects.filter(job_id=job_id)
+    return None
+
+
+class _SchedulePerms:
+    """``_can_schedule_slot`` with each unit's answer worked out once (a
+    range tool asks for every slot of every person)."""
+
+    def __init__(self, user):
+        self.user = user
+        self._units = {}
+        self._members = {}
+
+    def _allowed(self, unit):
+        key = unit.pk if unit is not None else None
+        if key not in self._units:
+            if unit is None:
+                self._units[key] = self.user.has_perm("jobtracker.can_schedule_job")
+            else:
+                self._units[key] = self.user.has_perm("jobtracker.can_schedule_job", unit)
+        return self._units[key]
+
+    def _slot_units(self, slot):
+        if getattr(slot, "phase", None) or getattr(slot, "project", None):
+            return _slot_units(slot)
+        if slot.user_id not in self._members:
+            self._members[slot.user_id] = _slot_units(slot)
+        return self._members[slot.user_id]
+
+    def can_schedule(self, slot):
+        units = self._slot_units(slot)
+        allowed = any(self._allowed(u) for u in units) if units else self._allowed(None)
+        if allowed and isinstance(slot, TimeSlotComment):
+            from ..silo import SiloViewer
+
+            allowed = SiloViewer(self.user).comment_ok(slot)
+        return allowed
+
+
+def _range_windows(request, users, start, end):
+    """``{user_pk: (first_day, last_day, lo, hi)}`` for a range tool: each
+    person's days and the instants bounding them in their timezone."""
+    from django.db.models import prefetch_related_objects
+    from chaotica_utils.utils.leave import prime_holidays
+
+    prefetch_related_objects(users, "unit_memberships__unit")
+    prime_holidays(users)
+    windows = {}
+    for resource in users:
+        first, last = _range_days(request, resource, start, end)
+        lo, hi = schedule_tidy.WorkingCalendar(resource).whole_days(first, last)
+        windows[resource.pk] = (first, last, lo, hi)
+    return windows
+
+
+def _in_window(obj, windows):
+    _first, _last, lo, hi = windows[obj.user_id]
+    return obj.start < hi and obj.end > lo
+
+
+def _range_slots(request, windows, scope_phases, perms):
+    """Slots a range tool may change, and what it must leave alone.
+
+    Returns ``(slots_by_user, kept)``: ``kept`` maps a reason to a count.
+    Resource Manager-owned slots, leave (owned by its leave request),
+    bookings on work the requester can't schedule and bookings on finished
+    or closed phases are never changed."""
+    lo = min(w[2] for w in windows.values())
+    hi = max(w[3] for w in windows.values())
+    qs = TimeSlot.objects.filter(user_id__in=windows.keys(), start__lt=hi, end__gt=lo)
+    if scope_phases is not None:
+        qs = qs.filter(phase__in=scope_phases)
+    rm_managed = set(qs.filter(TimeSlot.rm_managed_q()).values_list("pk", flat=True))
+    rows = [
+        s
+        for s in qs.select_related("phase__job__unit", "project__unit", "slot_type", "user")
+        .order_by("user_id", "start")
+        if _in_window(s, windows)
+    ]
+    kept = {"rm_managed": 0, "leave": 0, "not_schedulable": 0, "locked": 0}
+    candidates = []
+    for slot in rows:
+        if slot.pk in rm_managed:
+            kept["rm_managed"] += 1
+        elif slot.slot_type_id == DefaultTimeSlotTypes.LEAVE:
+            kept["leave"] += 1
+        else:
+            candidates.append(slot)
+    reschedulable = set(
+        Phase.objects.filter(
+            Phase.reschedulable_q(), pk__in={s.phase_id for s in candidates if s.phase_id}
+        ).values_list("pk", flat=True)
+    )
+    slots_by_user = {pk: [] for pk in windows}
+    for slot in candidates:
+        if not perms.can_schedule(slot):
+            kept["not_schedulable"] += 1
+        elif slot.phase_id and slot.phase_id not in reschedulable:
+            kept["locked"] += 1
+        else:
+            slots_by_user[slot.user_id].append(slot)
+    return slots_by_user, kept
+
+
+def _plan_rows(plan, users):
+    """The plan as rows for ``range_plan.html``, with each person's times in
+    their own timezone (named when it isn't the viewer's)."""
+    from django.utils import timezone as dj_tz
+
+    viewer_tz = dj_tz.get_current_timezone_name()
+    by_pk = {u.pk: u for u in users}
+    cals = {}
+    fmt = "%a %-d %b %H:%M"
+
+    def cal_for(user_id):
+        if user_id not in cals:
+            cals[user_id] = schedule_tidy.WorkingCalendar(by_pk[user_id])
+        return cals[user_id]
+
+    rows = []
+    for item, pieces in plan:
+        cal = cal_for(item.user_id)
+        span = lambda a, b: "{} \u2013 {}".format(cal.local(a).strftime(fmt), cal.local(b).strftime(fmt))
+        tz_name = str(cal.tz)
+        rows.append(
+            {
+                "item": item,
+                "user": by_pk[item.user_id],
+                "tz": tz_name if tz_name != viewer_tz else "",
+                "was": span(item.start, item.end),
+                "pieces": [span(a, b) for a, b in pieces],
+            }
+        )
+    return rows
+
+
+def _lock_live(plan):
+    """The plan items still as planned, locked until the transaction ends.
+
+    A second submit of the same plan waits here for the first to finish,
+    then finds its rows gone (or moved) and skips them. Returns a set of
+    ``(model, pk)``."""
+    live = set()
+    for model in (TimeSlot, TimeSlotComment):
+        items = [item for item, _ in plan if isinstance(item, model)]
+        if not items:
+            continue
+        current = {
+            pk: (start, end)
+            for pk, start, end in model.objects.select_for_update()
+            .filter(pk__in=[i.pk for i in items])
+            .values_list("pk", "start", "end")
+        }
+        live |= {(model, i.pk) for i in items if current.get(i.pk) == (i.start, i.end)}
+    return live
+
+
+def _apply_plan(request, plan, action_type):
+    """Carry out ``[(item, pieces), ...]`` as one transaction and record one
+    undoable action. Phase dates are refreshed once per phase at the end, and
+    how they moved is queued as messages (the page reloads).
+
+    Returns the number of items changed."""
+    from ..models.timeslot import deferred_phase_dates
+
+    dates = _phase_date_snapshots(
+        [getattr(item, "phase_id", None) for item, _ in plan]
+    )
+    before, created = [], []
+    with transaction.atomic():
+        with deferred_phase_dates():
+            live = _lock_live(plan)
+            for item, pieces in plan:
+                if (type(item), item.pk) not in live:
+                    continue
+                before.append(schedule_history._snap(item))
+                created.extend(schedule_tidy.replace_with_pieces(item, pieces))
+        if before:
+            schedule_history.record(
+                request.user,
+                action_type,
+                before,
+                [schedule_history._snap(obj) for obj in created],
+            )
+    _announce_phase_date_changes(request, dates)
+    return len(before)
+
+
 @unit_permission_required_or_403("jobtracker.can_schedule_job")
 def clear_scheduler_range(request):
-    """Clears the range specified in the schedule. Ignore's time and focuses on day only.
+    """Clear whole days from people's schedules.
 
-    Args:
-        request (request): Django request
-
-    Returns:
-        JsonResponse: _description_
+    Days are each person's own calendar days. Bookings that run past the
+    range are trimmed (the pieces left keep to working time); ones inside it
+    go. One undoable action is recorded. Leave, Resource Manager-owned
+    slots, bookings the requester can't schedule and bookings on finished
+    phases are kept. On a job/phase schedule page only that job/phase's
+    bookings are cleared, and comments are left alone.
     """
     data = dict()
     start = clean_datetime(request.GET.get("start", None))
@@ -1653,93 +1866,151 @@ def clear_scheduler_range(request):
     users = _selected_users(request)
     if start is None or end is None or not users:
         return HttpResponseBadRequest()
-    start = datetime_startofday(start)
-    end = datetime_endofday(end)
 
-    # Optional job/phase scope — restrict clearing to that job/phase's slots.
-    job_id = clean_int(request.GET.get("job") or request.POST.get("job"))
-    phase_id = clean_int(request.GET.get("phase") or request.POST.get("phase"))
-    scope_phases = None
-    if phase_id:
-        scope_phases = Phase.objects.filter(pk=phase_id)
-    elif job_id:
-        scope_phases = Phase.objects.filter(job_id=job_id)
+    scope_phases = _range_scope(request)
 
     # Verify requester can schedule for each resource's units
     _verify_users_schedulable(request, users)
 
-    # Preview querysets across all selected users. Resource Manager-owned
-    # slots are never cleared here (clear_timeslots_in_range skips them too).
-    rm_managed = TimeSlot.objects.filter(
-        TimeSlot.rm_managed_q(), user__in=users, start__lt=end, end__gt=start
-    )
-    timeslots = TimeSlot.objects.filter(
-        user__in=users, start__lt=end, end__gt=start
-    ).exclude(TimeSlot.rm_managed_q())
-    if scope_phases is not None:
-        timeslots = timeslots.filter(phase__in=scope_phases)
-    # Bookings on work the requester can't schedule (another unit's job a
-    # borrowed person is on) are left alone, and only counted in the preview.
-    timeslots = list(
-        timeslots.select_related("phase__job__unit", "project__unit", "slot_type", "user")
-    )
-    kept = [s for s in timeslots if not _can_schedule_slot(request.user, s)]
-    kept_pks = {s.pk for s in kept}
-    timeslots = [s for s in timeslots if s.pk not in kept_pks]
-    # Comments aren't job/phase-bound, so only clear them for an unscoped range clear
-    comments = (
-        list(
-            TimeSlotComment.objects.filter(
-                user__in=users, start__lt=end, end__gt=start
-            ).select_related("unit__category", "user")
-        )
-        if scope_phases is None
-        else []
-    )
-    # Another silo's comments are neither shown nor cleared (D15).
-    hidden_comments = [c for c in comments if not _can_schedule_slot(request.user, c)]
-    hidden_comment_pks = {c.pk for c in hidden_comments}
-    comments = [c for c in comments if c.pk not in hidden_comment_pks]
+    perms = _SchedulePerms(request.user)
+    windows = _range_windows(request, users, start, end)
+    slots_by_user, kept_total = _range_slots(request, windows, scope_phases, perms)
+
+    comments_by_user = {pk: [] for pk in windows}
+    hidden_comment_count = 0
+    # Comments aren't job/phase-bound: only an unscoped clear touches them.
+    if scope_phases is None:
+        lo = min(w[2] for w in windows.values())
+        hi = max(w[3] for w in windows.values())
+        for c in (
+            TimeSlotComment.objects.filter(user_id__in=windows.keys(), start__lt=hi, end__gt=lo)
+            .select_related("unit__category", "user")
+            .order_by("user_id", "start")
+        ):
+            if not _in_window(c, windows):
+                continue
+            # Another silo's comments are neither shown nor cleared (D15).
+            if perms.can_schedule(c):
+                comments_by_user[c.user_id].append(c)
+            else:
+                hidden_comment_count += 1
+
+    plan = []
+    for resource in users:
+        first, last, _lo, _hi = windows[resource.pk]
+        items = slots_by_user[resource.pk] + comments_by_user[resource.pk]
+        plan += schedule_tidy.plan_clear(resource, first, last, items)
 
     if request.method == "POST":
         if request.POST.get("user_action") == "approve_action":
-            # Snapshot everything about to be cleared so the CLEAR action is
-            # reversible and can be broadcast.
-            before = [schedule_history.snapshot(s) for s in timeslots]
-            if scope_phases is None:
-                before += [schedule_history.snapshot_comment(c) for c in comments]
-                # Per-user split-aware clear (also clears comments)
-                for resource in users:
-                    resource.clear_timeslots_in_range(start, end, exclude_pks=kept_pks)
-                    resource.clear_timeslot_comments_in_range(
-                        start, end, exclude_pks=hidden_comment_pks
-                    )
-            else:
-                # Per-row delete() so emptied phases revert to Pending
-                # Scheduling (bulk .delete() bypasses TimeSlot.delete()).
-                for slot in timeslots:
-                    slot.delete()
-            schedule_history.record_deletes(
-                request.user, before, action_type=ScheduleActionType.CLEAR
-            )
+            changed = _apply_plan(request, plan, ScheduleActionType.CLEAR) if plan else 0
+            if changed < len(plan):
+                messages.warning(
+                    request,
+                    "Some bookings had already changed, so {} of {} were cleared.".format(
+                        changed, len(plan)
+                    ),
+                )
+            data["form_is_valid"] = True
+        else:
+            data["form_is_valid"] = False
+
+    rows = _plan_rows(plan, users)
+    context = {
+        "start": min(w[0] for w in windows.values()),
+        "end": max(w[1] for w in windows.values()),
+        "resource": users[0] if len(users) == 1 else None,
+        "users": users,
+        "batch": len(users) > 1,
+        "plan": plan,
+        "timeslots": [r for r in rows if isinstance(r["item"], TimeSlot)],
+        "comment_plan": [r for r in rows if isinstance(r["item"], TimeSlotComment)],
+        "rm_managed_count": kept_total.get("rm_managed", 0),
+        "leave_count": kept_total.get("leave", 0),
+        "locked_count": kept_total.get("locked", 0),
+        "not_schedulable_count": kept_total.get("not_schedulable", 0),
+        "hidden_comment_count": hidden_comment_count,
+    }
+    data["html_form"] = loader.render_to_string(
+        "jobtracker/modals/clear_timeslot_range.html", context, request=request
+    )
+    return JsonResponse(data)
+
+
+@unit_permission_required_or_403("jobtracker.can_schedule_job")
+def tidy_scheduler_range(request):
+    """Tidy people's bookings over a range of days.
+
+    Splits bookings so they don't cover the person's non-working days
+    (weekends, or whatever their unit doesn't work, and public holidays) or
+    time they're on leave or otherwise unavailable. GET previews what each
+    booking becomes; POST with ``user_action=approve_action`` applies it as
+    one undoable action. Keeps to the same rules as Clear range: leave, RM
+    slots, other units' work and finished phases are never changed.
+    """
+    data = dict()
+    start = clean_datetime(request.GET.get("start", None))
+    end = clean_datetime(request.GET.get("end", None))
+    users = _selected_users(request)
+    if start is None or end is None or not users:
+        return HttpResponseBadRequest()
+    scope_phases = _range_scope(request)
+    _verify_users_schedulable(request, users)
+
+    perms = _SchedulePerms(request.user)
+    windows = _range_windows(request, users, start, end)
+    slots_by_user, kept_total = _range_slots(request, windows, scope_phases, perms)
+
+    lo = min(w[2] for w in windows.values())
+    hi = max(w[3] for w in windows.values())
+    unavailable_by_user = {pk: [] for pk in windows}
+    for u in TimeSlot.objects.filter(
+        user_id__in=windows.keys(), start__lt=hi, end__gt=lo, slot_type__is_working=False
+    ):
+        if _in_window(u, windows):
+            unavailable_by_user[u.user_id].append(u)
+
+    plan = []
+    for resource in users:
+        first, last, _lo, _hi = windows[resource.pk]
+        working = [s for s in slots_by_user[resource.pk] if s.slot_type.is_working]
+        plan += schedule_tidy.plan_tidy(
+            resource, first, last, working, unavailable_by_user[resource.pk]
+        )
+
+    if request.method == "POST":
+        if request.POST.get("user_action") == "approve_action":
+            changed = _apply_plan(request, plan, ScheduleActionType.BATCH) if plan else 0
+            if changed:
+                messages.success(
+                    request, "Tidied {} booking{}.".format(changed, pluralize(changed))
+                )
+            if changed < len(plan):
+                messages.warning(
+                    request,
+                    "{} booking{} had already changed and {} left alone.".format(
+                        len(plan) - changed,
+                        pluralize(len(plan) - changed),
+                        pluralize(len(plan) - changed, "was,were"),
+                    ),
+                )
             data["form_is_valid"] = True
         else:
             data["form_is_valid"] = False
 
     context = {
-        "start": start,
-        "end": end,
+        "start": min(w[0] for w in windows.values()),
+        "end": max(w[1] for w in windows.values()),
         "resource": users[0] if len(users) == 1 else None,
         "users": users,
         "batch": len(users) > 1,
-        "timeslots": timeslots,
-        "rm_managed_count": rm_managed.count(),
-        "not_schedulable_count": len(kept),
-        "comments": comments,
-        "hidden_comment_count": len(hidden_comments),
+        "plan": _plan_rows(plan, users),
+        "rm_managed_count": kept_total.get("rm_managed", 0),
+        "locked_count": kept_total.get("locked", 0),
+        "not_schedulable_count": kept_total.get("not_schedulable", 0),
     }
     data["html_form"] = loader.render_to_string(
-        "jobtracker/modals/clear_timeslot_range.html", context, request=request
+        "jobtracker/modals/tidy_timeslot_range.html", context, request=request
     )
     return JsonResponse(data)
 
@@ -1772,6 +2043,13 @@ class _SlotDeletePermissionMixin:
             _verify_slot_unit_access(request, obj)
             if isinstance(obj, TimeSlot) and obj.rm_managed:
                 return _rm_managed_response(request)
+            if isinstance(obj, TimeSlot) and obj.is_leave():
+                # Deleting the slot would delete its leave request with it.
+                return JsonResponse({
+                    "form_is_valid": False,
+                    "error": "Annual leave can't be deleted from the scheduler — "
+                    "cancel it via the leave request.",
+                })
         return super().dispatch(request, *args, **kwargs)
 
 
@@ -1782,13 +2060,19 @@ class JobSlotDeleteView(_SlotDeletePermissionMixin, ChaoticaBaseView, DeleteView
     template_name = "jobtracker/modals/job_slot_delete.html"
 
     def form_valid(self, form):
-        before = schedule_history.snapshot(self.get_object())
+        slot = self.get_object()
+        before = schedule_history.snapshot(slot)
+        dates = _phase_date_snapshots([slot.phase_id])
         response = super().form_valid(form)
         schedule_history.record_deletes(self.request.user, [before])
         # Deletes are triggered over AJAX from the schedule modal — hand back JSON
-        # so the client can close the modal and refresh in place (not a redirect).
+        # so the client can close the modal and refresh in place (not a redirect);
+        # it shows the date changes itself.
         if self.request.headers.get("x-requested-with") == "XMLHttpRequest":
-            return JsonResponse({"form_is_valid": True})
+            return JsonResponse(
+                {"form_is_valid": True, "date_changes": _phase_date_changes(dates)}
+            )
+        _announce_phase_date_changes(self.request, dates)
         return response
 
     def get_success_url(self):
@@ -1993,6 +2277,20 @@ def _get_clear_description(clear_type, clear_id, job, phase):
         return f"all slots on {scope}"
 
 
+def _delete_slots(request, slots, before):
+    """Delete ``slots`` as one transaction and record one CLEAR action;
+    each phase's dates are refreshed once at the end."""
+    from ..models.timeslot import deferred_phase_dates
+
+    with transaction.atomic():
+        with deferred_phase_dates():
+            for s in slots:
+                s.delete()
+        schedule_history.record_deletes(
+            request.user, before, action_type=ScheduleActionType.CLEAR
+        )
+
+
 @job_permission_required_or_403("jobtracker.can_schedule_job", (Job, "slug", "slug"))
 def clear_job_schedule(request, slug):
     """Clear timeslots for a job schedule. GET returns count, POST performs deletion."""
@@ -2009,16 +2307,15 @@ def clear_job_schedule(request, slug):
         description = _get_clear_description(clear_type, clear_id, job, None)
         # Iterate + delete() per row so history/logging/phase-status recalc fire
         # (bulk .delete() bypasses them); emit one CLEAR ScheduleAction.
-        slots = list(qs)
+        slots = list(qs.select_related("phase__job", "slot_type", "user"))
         before = [schedule_history.snapshot(s) for s in slots]
-        for s in slots:
-            s.delete()
-        schedule_history.record_deletes(
-            request.user, before, action_type=ScheduleActionType.CLEAR
-        )
+        dates = _phase_date_snapshots([s.phase_id for s in slots])
+        _delete_slots(request, slots, before)
+        # Shown straight away by the scheduler (no page reload here).
+        date_changes = _phase_date_changes(dates)
         count = len(before)
         logger.info("Schedule cleared by %s: %d slots — %s", request.user, count, description)
-        return JsonResponse({"form_is_valid": True, "deleted": count})
+        return JsonResponse({"form_is_valid": True, "deleted": count, "date_changes": date_changes})
 
     return JsonResponse({
         "count": qs.count(),
@@ -2041,16 +2338,15 @@ def clear_phase_schedule(request, job_slug, slug):
 
     if request.method == "POST":
         description = _get_clear_description(clear_type, clear_id, job, phase)
-        slots = list(qs)
+        slots = list(qs.select_related("phase__job", "slot_type", "user"))
         before = [schedule_history.snapshot(s) for s in slots]
-        for s in slots:
-            s.delete()
-        schedule_history.record_deletes(
-            request.user, before, action_type=ScheduleActionType.CLEAR
-        )
+        dates = _phase_date_snapshots([s.phase_id for s in slots])
+        _delete_slots(request, slots, before)
+        # Shown straight away by the scheduler (no page reload here).
+        date_changes = _phase_date_changes(dates)
         count = len(before)
         logger.info("Schedule cleared by %s: %d slots — %s", request.user, count, description)
-        return JsonResponse({"form_is_valid": True, "deleted": count})
+        return JsonResponse({"form_is_valid": True, "deleted": count, "date_changes": date_changes})
 
     return JsonResponse({
         "count": qs.count(),
@@ -2206,6 +2502,34 @@ def _reschedulable(job, phase, qs):
 def _refuse_locked(form, notice):
     """Mark a bound bulk-tool form invalid because nothing can be rescheduled."""
     form.add_error(None, notice)
+
+
+def _phase_date_snapshots(phase_ids):
+    """{phase: date_snapshot} for the phases a delete is about to touch."""
+    return {
+        ph: ph.date_snapshot()
+        for ph in Phase.objects.filter(pk__in={p for p in phase_ids if p})
+        .select_related("job")
+    }
+
+
+def _phase_date_changes(snapshots):
+    """After a delete: one line per phase whose shown dates changed."""
+    befores = {ph.pk: before for ph, before in snapshots.items()}
+    lines = []
+    for ph in Phase.objects.filter(pk__in=befores).select_related("job").order_by("pk"):
+        line = ph.describe_date_changes(befores[ph.pk])
+        if line:
+            lines.append(line)
+    return lines
+
+
+def _announce_phase_date_changes(request, snapshots):
+    """Tell the user how phase dates moved (shown after the page reloads)."""
+    lines = _phase_date_changes(snapshots)
+    for line in lines:
+        messages.info(request, "Dates updated for {}".format(line))
+    return lines
 
 
 def _refresh_phase_dates(phase_ids):

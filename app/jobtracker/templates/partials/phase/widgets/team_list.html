@@ -19,14 +19,14 @@
                </div>
             {% endif %}
             <h5>
-            {% if job.account_manager %}{{ job.account_manager }}{% else %}None Assigned{% endif %}
+            {% if job.account_manager %}{{ job.account_manager }}{% elif job.is_dead_end %}&mdash;{% else %}None Assigned{% endif %}
             </h5>
 
-            <a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
+            {% if job.is_dead_end %}<span>Manager</span>{% else %}<a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
                data-url="{% url 'assign_job_field' job.slug 'account_manager' %}" href="#!">
                Manager
                <span class="fa-solid fa-caret-down text-800 fs-9 ms-2"></span>
-            </a>
+            </a>{% endif %}
          </div>
       </div>
       <!-- Deputy Account Manager -->
@@ -46,13 +46,13 @@
                </div>
             {% endif %}
             <h5>
-            {% if job.dep_account_manager %}{{ job.dep_account_manager }}{% else %}None Assigned{% endif %}
+            {% if job.dep_account_manager %}{{ job.dep_account_manager }}{% elif job.is_dead_end %}&mdash;{% else %}None Assigned{% endif %}
             </h5>
-            <a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
+            {% if job.is_dead_end %}<span>Deputy Manager</span>{% else %}<a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
                data-url="{% url 'assign_job_field' job.slug 'dep_account_manager' %}" href="#!">
                Deputy Manager
                <span class="fa-solid fa-caret-down text-800 fs-9 ms-2"></span>
-            </a>
+            </a>{% endif %}
          </div>
       </div>
    </div>
@@ -75,13 +75,13 @@
                </div>
             {% endif %}
             <h5>
-            {% if phase.project_lead %}{{ phase.project_lead }}{% else %}None Assigned{% endif %}
+            {% if phase.project_lead %}{{ phase.project_lead }}{% elif phase.is_dead_end %}&mdash;{% else %}None Assigned{% endif %}
             </h5>
-            <a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
+            {% if phase.is_dead_end %}<span>Job Lead</span>{% else %}<a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
                data-url="{% url 'assign_phase_field' job.slug phase.slug 'project_lead' %}" href="#!">
                Job Lead
                <span class="fa-solid fa-caret-down text-800 fs-9 ms-2"></span>
-            </a>
+            </a>{% endif %}
          </div>
       </div>
       <!-- Report Author -->
@@ -101,13 +101,13 @@
                </div>
             {% endif %}
             <h5>
-            {% if phase.report_author %}{{ phase.report_author }}{% else %}None Assigned{% endif %}
+            {% if phase.report_author %}{{ phase.report_author }}{% elif phase.is_dead_end %}&mdash;{% else %}None Assigned{% endif %}
             </h5>
-            <a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
+            {% if phase.is_dead_end %}<span>Report Author</span>{% else %}<a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
                data-url="{% url 'assign_phase_field' job.slug phase.slug 'report_author' %}" href="#!">
                Report Author
                <span class="fa-solid fa-caret-down text-800 fs-9 ms-2"></span>
-            </a>
+            </a>{% endif %}
          </div>
       </div>
    </div>
@@ -130,13 +130,13 @@
                </div>
             {% endif %}
             <h5>
-            {% if phase.techqa_by %}{{ phase.techqa_by }}{% else %}None Assigned{% endif %}
+            {% if phase.techqa_by %}{{ phase.techqa_by }}{% elif phase.is_dead_end %}&mdash;{% else %}None Assigned{% endif %}
             </h5>
-            <a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
+            {% if phase.is_dead_end %}<span>Tech QA</span>{% else %}<a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
                data-url="{% url 'assign_phase_field' job.slug phase.slug 'techqa_by' %}" href="#!">
                Tech QA
                <span class="fa-solid fa-caret-down text-800 fs-9 ms-2"></span>
-            </a>
+            </a>{% endif %}
          </div>
       </div>
 
@@ -157,13 +157,13 @@
                </div>
             {% endif %}
             <h5>
-            {% if phase.presqa_by %}{{ phase.presqa_by }}{% else %}None Assigned{% endif %}
+            {% if phase.presqa_by %}{{ phase.presqa_by }}{% elif phase.is_dead_end %}&mdash;{% else %}None Assigned{% endif %}
             </h5>
-            <a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
+            {% if phase.is_dead_end %}<span>Pres QA</span>{% else %}<a class="text-800 dropdown-toggle js-load-modal-form text-decoration-none dropdown-caret-none" 
                data-url="{% url 'assign_phase_field' job.slug phase.slug 'presqa_by' %}" href="#!">
                Pres QA
                <span class="fa-solid fa-caret-down text-800 fs-9 ms-2"></span>
-            </a>
+            </a>{% endif %}
          </div>
       </div>
    </div>

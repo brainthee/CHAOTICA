@@ -1,6 +1,6 @@
 {% load widget_tweaks %}
 {% load crispy_forms_tags %}
-<div class="modal-dialog modal- modal-dialog-centered modal-" role="document">
+<div class="modal-dialog modal-dialog-centered" role="document">
     <div class="modal-content">
         <form method="post" action="{{ request.get_full_path }}" class="js-submit-modal-form">
             {% csrf_token %}            

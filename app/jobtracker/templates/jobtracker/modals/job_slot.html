@@ -57,12 +57,12 @@
                         $("#mainModal").modal("hide");
                     },
                     resubmit: function (f, reason) {
-                        $('.js-submit-modal-form').find('input[name="force"], input[name="override_reason"]').remove();
+                        $('#mainModal .js-submit-modal-form').find('input[name="force"], input[name="override_reason"]').remove();
                         $('<input>').attr({ type: 'hidden', id: 'force', name: 'force', value: '1' })
-                            .appendTo('.js-submit-modal-form');
+                            .appendTo('#mainModal .js-submit-modal-form');
                         $('<input>').attr({ type: 'hidden', name: 'override_reason', value: reason || '' })
-                            .appendTo('.js-submit-modal-form');
-                        $(".js-submit-modal-form").submit();
+                            .appendTo('#mainModal .js-submit-modal-form');
+                        $("#mainModal .js-submit-modal-form").submit();
                     },
                     onFormError: function (d) { $("#mainModalContent").html(d.html_form); }
                 });
@@ -75,7 +75,7 @@
         e.preventDefault();
         var btn = $(this);
         var url = btn.attr("data-url");
-        var form = $('.js-submit-modal-form');
+        var form = $('#mainModal .js-submit-modal-form');
         Swal.fire({
             title: "Delete time slot?",
             text: "This removes the booking from the schedule. You can undo it from the schedule history.",
@@ -101,26 +101,34 @@
                     if (data && data.form_is_valid) {
                         // Close straight away; the schedule/card refreshes run in
                         // the background so the modal doesn't hang on them.
-                        Swal.close();
+                        if (data.date_changes && data.date_changes.length) {
+                            var ul = $('<ul class="text-start fs-9 mb-0">');
+                            data.date_changes.forEach(function (line) { ul.append($('<li>').text(line)); });
+                            Swal.fire({title: "Phase dates updated", html: ul[0], icon: "info"});
+                        } else {
+                            Swal.close();
+                        }
                         $("#mainModal").modal("hide");
                         calendar.refetchEvents();
                         refreshUtilisation();
                         refreshUserBreakdown();
                         refreshPhaseStatus();
                     } else {
-                        Swal.fire("Error", "The slot could not be deleted.", "error");
+                        Swal.fire("Error", (data && data.error) || "The slot could not be deleted.", "error");
                     }
                 },
-                error: function() {
-                    Swal.fire("Error", "The slot could not be deleted.", "error");
+                error: function(xhr) {
+                    var data = xhr.responseJSON;
+                    Swal.fire("Error", (data && data.error) || "The slot could not be deleted.", "error");
                 }
             });
         });
     };
 
-    $(".js-load-modal-form").click(deleteSlot);
+    // Only this modal's own Delete button, not every modal link on the page.
+    $("#mainModal .js-load-modal-form").click(deleteSlot);
 
-    $(".js-submit-modal-form").submit(saveSlotForm);
+    $("#mainModal .js-submit-modal-form").submit(saveSlotForm);
 
   });
  </script>

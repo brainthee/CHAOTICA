@@ -22,6 +22,7 @@ from model_utils.fields import MonitorField
 from django.db.models import JSONField
 from django.contrib import messages
 import uuid
+from datetime import timedelta
 from chaotica_utils.models import AuditCategory, AuditVerb, Note, User, get_sentinel_user
 from notifications.utils import AppNotification, send_notifications
 from notifications.enums import NotificationTypes
@@ -584,6 +585,11 @@ class Job(models.Model):
             .distinct()
         )
         return my_slots
+
+    @property
+    def is_dead_end(self):
+        """Lost, deleted or archived: nobody can be assigned to the job."""
+        return self.status in JobStatuses.CLOSED_STATUSES
 
     def get_hours_in_day(self):
         # Priority is client
@@ -1264,6 +1270,69 @@ class Job(models.Model):
         )
         self.fire_status_notification(JobStatuses.IN_PROGRESS)
 
+    # REINSTATE (LOST -> SCOPING)
+    # For jobs lost before phases were marked ``cancelled_with_job``: phases
+    # cancelled in this window around the job being marked Lost count as
+    # cancelled by the loss (to_lost cancels them just before the job saves).
+    LOSS_CANCEL_WINDOW = timedelta(minutes=5)
+    LOSS_CANCEL_GRACE = timedelta(minutes=1)
+
+    def phases_cancelled_by_loss(self):
+        """The phases that were cancelled when this job was marked Lost."""
+        qs = self.phases.filter(status=PhaseStatuses.CANCELLED)
+        if qs.filter(cancelled_with_job=True).exists():
+            return qs.filter(cancelled_with_job=True)
+        if not self.status_changed_date:
+            return qs.none()
+        return qs.filter(
+            cancellation_date__gte=self.status_changed_date - self.LOSS_CANCEL_WINDOW,
+            cancellation_date__lte=self.status_changed_date + self.LOSS_CANCEL_GRACE,
+        )
+
+    @transition(field=status, source=JobStatuses.LOST, target=JobStatuses.SCOPING)
+    def to_reinstate(self, user=None, reason=""):
+        """Bring a lost job back. It returns to Scoping (its bookings were
+        cleared when it was lost, so the scope needs another look and sign-off),
+        and the phases cancelled by the loss come back as Draft. Phases that
+        were cancelled earlier, for their own reasons, stay cancelled."""
+        phases = list(self.phases_cancelled_by_loss())
+        log_system_activity(
+            self,
+            "Reinstated: moved from {} to {}, with {} phase(s) restored. Reason: {}".format(
+                JobStatuses.CHOICES[JobStatuses.LOST][1],
+                JobStatuses.CHOICES[JobStatuses.SCOPING][1],
+                len(phases),
+                reason or "none given",
+            ),
+            author=user,
+            category=AuditCategory.WORKFLOW,
+            verb=AuditVerb.STATUS_CHANGE,
+        )
+        for phase in phases:
+            phase.to_reinstate(user=user, reason="job reinstated: {}".format(reason))
+            phase.save()
+        self.fire_status_notification(JobStatuses.SCOPING)
+
+    def can_proceed_to_reinstate(self):
+        return can_proceed(self.to_reinstate)
+
+    def can_to_reinstate(self, notify_request=None):
+        _can_proceed = True
+        if notify_request:
+            count = self.phases_cancelled_by_loss().count()
+            messages.add_message(
+                notify_request,
+                messages.INFO,
+                "The job goes back to Scoping and {} phase(s) cancelled when it was "
+                "lost come back as Draft. Their bookings were removed, so they need "
+                "scheduling again once the scope is signed off.".format(count),
+            )
+        if not can_proceed(self.to_reinstate):
+            if notify_request:
+                messages.add_message(notify_request, messages.ERROR, self.STATE_ERROR)
+            _can_proceed = False
+        return _can_proceed
+
     # LOST
     @transition(
         field=status,
@@ -1290,6 +1359,7 @@ class Job(models.Model):
         ):
             if phase.can_to_cancelled():
                 phase.to_cancelled(user=user)
+                phase.cancelled_with_job = True
                 phase.save()
         self.fire_status_notification(JobStatuses.LOST)
 

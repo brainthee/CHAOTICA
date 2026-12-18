@@ -1,0 +1,50 @@
+<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
+  <div class="modal-content">
+    <form method="post" action="{{ request.get_full_path }}" class="js-submit-modal-form">
+      {% csrf_token %}
+      <div class="modal-header">
+        <h6 class="modal-title" id="modal-title-default">Tidy up bookings</h6>
+        <button type="button" class="btn-close text-body-emphasis" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="fs-9">
+          Splits bookings so they don't cover weekends (or other days the person's unit doesn't work), public
+          holidays, or time they're on leave or otherwise unavailable. Leftover pieces keep to working hours.
+        </p>
+        {% if batch %}
+          <p class="fs-9 text-body-secondary mb-2">{% for u in users %}{{ u }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+        {% else %}
+          <p class="fs-9 text-body-secondary mb-2">{{ resource }}</p>
+        {% endif %}
+        <p>
+          <span class="badge badge-phoenix badge-phoenix-primary">{{ start|date:"D j M Y" }}</span> to <span class="badge badge-phoenix badge-phoenix-primary">{{ end|date:"D j M Y" }}</span>
+        </p>
+
+        {% if plan %}
+          <p class="mb-1">These bookings change:</p>
+          {% include 'partials/scheduler/range_plan.html' with plan=plan %}
+        {% else %}
+          <div class="alert alert-phoenix-success fs-9">Nothing to tidy: no bookings in this range cover non-working days or leave.</div>
+        {% endif %}
+
+        {% if rm_managed_count %}
+          <p class="text-body-secondary fs-9">{{ rm_managed_count }} slot{{ rm_managed_count|pluralize }} managed in RM {{ rm_managed_count|pluralize:"is,are" }} left alone &ndash; change {{ rm_managed_count|pluralize:"it,them" }} in RM.</p>
+        {% endif %}
+        {% if locked_count %}
+          <p class="text-body-secondary fs-9">{{ locked_count }} booking{{ locked_count|pluralize }} on finished or closed phases {{ locked_count|pluralize:"is,are" }} left alone.</p>
+        {% endif %}
+        {% if not_schedulable_count %}
+          <p class="text-body-secondary fs-9">{{ not_schedulable_count }} booking{{ not_schedulable_count|pluralize }} on work you can't schedule {{ not_schedulable_count|pluralize:"is,are" }} left alone.</p>
+        {% endif %}
+        {% if plan %}<p class="fs-9 text-body-tertiary mb-0">You can undo this from the schedule history.</p>{% endif %}
+      </div>
+      <div class="modal-footer">
+        <input type="hidden" name="user_action" value="" />
+        {% if plan %}
+          <button type="submit" onclick="this.form.user_action.value=this.value" value="approve_action" class="btn btn-phoenix-primary mb-0">Tidy up</button>
+        {% endif %}
+        <button type="button" class="btn btn-light shadow-none mb-0" data-bs-dismiss="modal">Close</button>
+      </div>
+    </form>
+  </div>
+</div>
