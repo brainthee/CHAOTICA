@@ -31,7 +31,7 @@ cryptography==50.0.2
 cssselect2==0.10.1
 defusedxml==0.7.1
 diff-match-patch==20241021
-Django==5.2.19  # NOTE: pinned to 5.2.x LTS — the git-pinned django-cron fork (jorenham) requires django<6.0, so 6.x is blocked until that fork supports it. 5.2.19 is the latest 5.2 LTS.
+Django==5.2.20  # NOTE: pinned to 5.2.x LTS — the git-pinned django-cron fork (jorenham) requires django<6.0, so 6.x is blocked until that fork supports it. 5.2.20 is the latest 5.2 LTS (fixes CVE-2026-132092 SQLi).
 django-appconf==1.2.0
 django-auth-adfs==1.16.0
 django-autocomplete-light==5.0.0
